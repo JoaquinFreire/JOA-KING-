@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url'
 import { isIP } from 'net'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
+import { rememberHtmlAppSource } from '../lib/html-app-source.js'
 
 const handler = async (m, { conn }) => {
   try {
@@ -19,7 +20,7 @@ const handler = async (m, { conn }) => {
       return conn.reply(m.chat, `No se pudo preparar IP User:\n${detail}`, m)
     }
 
-    await sendHtmlApp(conn, m.chat, appHtml, {
+    const sent = await sendHtmlApp(conn, m.chat, appHtml, {
       title: 'JOA-KING | IP User STUN',
       label: 'Diagnóstico STUN con aceptación',
       url: 'https://ipinfo.io',
@@ -30,6 +31,7 @@ const handler = async (m, { conn }) => {
       scrollButtons: { target: '#ip-panel' },
       guard: true
     })
+    await rememberHtmlAppSource(sent?.key?.id, appHtml, 'JOA-KING | IP User STUN')
   } catch (error) {
     const detail = [error?.name, error?.code, error?.message || String(error)].filter(Boolean).join(' | ').slice(0, 1200)
     console.error('[IP USER] Error completo:', error?.stack || error)
@@ -86,13 +88,14 @@ handler.before = async function (m, { conn }) {
     const report = checkHtmlApp(resultHtml, { maxBytes: 256 * 1024 })
     if (!report.ok) throw new Error(report.problems.join('; '))
 
-    await sendHtmlApp(conn, m.chat, resultHtml, {
+    const sent = await sendHtmlApp(conn, m.chat, resultHtml, {
       title: 'IP User | GeoIP aproximada',
       label: 'Diagnóstico de red recibido',
       autoHeight: { min: 520, max: 900, settleMs: 180, maxReports: 24 },
       scrollButtons: { target: '#report' },
       guard: true
     })
+    await rememberHtmlAppSource(sent?.key?.id, resultHtml, 'IP User | GeoIP aproximada')
   } catch (error) {
     console.error('[IP USER] GeoIP del diagnóstico falló:', error)
     await conn.reply(m.chat, 'No se pudo consultar GeoIP en este momento. El diagnóstico de red sí fue recibido.', m)

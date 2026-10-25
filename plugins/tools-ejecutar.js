@@ -1,5 +1,6 @@
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
+import { rememberHtmlAppSource } from '../lib/html-app-source.js'
 
 const MAX_HTML_BYTES = 256 * 1024
 const APP_AUTO_HEIGHT = { min: 720, max: 900, settleMs: 180, maxReports: 24 }
@@ -69,7 +70,7 @@ const handler = async (m, { conn, isROwner, usedPrefix, command }) => {
       return conn.reply(m.chat, `No se puede enviar esta mini-app:\n${detail}${networkHint}`, m)
     }
 
-    await sendHtmlApp(conn, m.chat, html, {
+    const sent = await sendHtmlApp(conn, m.chat, html, {
       title: 'JOA-KING | Mini app',
       label: 'Mini app interactiva (WhatsApp Android)',
       autoHeight: APP_AUTO_HEIGHT,
@@ -80,6 +81,7 @@ const handler = async (m, { conn, isROwner, usedPrefix, command }) => {
         guard: false
       } : { guard: true })
     })
+    await rememberHtmlAppSource(sent?.key?.id, html, 'JOA-KING | Mini app')
   } catch (error) {
     const detail = [error?.name, error?.code, error?.message || String(error)].filter(Boolean).join(' | ').slice(0, 1200)
     console.error('[EJECUTAR HTML] Error completo:', error?.stack || error)

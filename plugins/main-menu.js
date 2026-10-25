@@ -1,3 +1,6 @@
+import fs from 'fs/promises'
+import path from 'path'
+
 const toRegionalText = (text) => text
 .split(' ')
 .map((word) => Array.from(word).map((character) => {
@@ -114,6 +117,10 @@ let txt = `
 > 𓃦 Generar audio con voz argentina, alternativa o anime; también puedes responder a un mensaje.
  ✿  *#ejecutar* + [HTML] o respondiendo a un mensaje con HTML
 > 𓃦 Enviar una mini-app interactiva para WhatsApp Android.
+ ✿  *%codi* {respondiendo a un mensaje}
+> 𓃦 Extraer el codigo de un mensaje citado.
+ ✿  *%intcode <nombre> + <seccion> + <descripcion>* {owner; respondiendo a HTML}
+> 𓃦 Registrar una mini-app HTML y mostrar su descripcion en el menu.
  ✿  *#setmeta* + [autor] | [pack]
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
@@ -357,7 +364,7 @@ let txt = `
  ✿  *%votarpj <personaje>*
 > 𓃦 Votar una vez cada 24 horas para sumar 125 (50 si ya está reclamado) y habilitar una tirada.
  ✿  *%addpj / %sugpj / %aceptarpj / %denegarpj / %addalbum / %editpj / %delpj / %delalbum*
-> 𓃦 Cualquiera puede sugerir personajes con imagen (una solicitud cada 15 s por usuario); el owner las revisa y los admins agregan directamente.
+> 𓃦 Sugerí personajes con imagen; admins agregan normales y solo el owner puede agregar gifts con GIF/video.
  ✿  *%onmudae • %offmudae*
 > 𓃦 Activar o desactivar Mudae en este grupo (owner).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -519,7 +526,23 @@ const footerEnd = txt.indexOf('\n', sectionEnd + 1)
 const section = txt.slice(sectionStart + 1, footerEnd < 0 ? txt.length : footerEnd)
 txt = `${intro}\n\n${section}`
 }
-await conn.sendMessage(m.chat, { 
+ const customAppsPath = path.resolve('lib/custom-html-apps.json')
+ let customApps = []
+ try {
+   const registry = JSON.parse(await fs.readFile(customAppsPath, 'utf8'))
+   customApps = Array.isArray(registry.apps) ? registry.apps : []
+ } catch (error) {
+   if (error.code !== 'ENOENT') console.error('[MENU] No se pudieron cargar las mini apps:', error?.message || error)
+ }
+ for (const app of customApps) {
+   const headingIndex = txt.indexOf(`${toRegionalText(String(app.section || '').toUpperCase())}✰`)
+   if (headingIndex < 0) continue
+   const sectionEnd = txt.indexOf('\n╰', headingIndex)
+   if (sectionEnd < 0) continue
+   const menuLine = `\n ✿  *${usedPrefix}${app.name}*\n> 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
+   txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
+ }
+ await conn.sendMessage(m.chat, { 
 text: txt.replaceAll('#', usedPrefix),
 contextInfo: {
 mentionedJid: [userId]

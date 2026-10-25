@@ -1,4 +1,5 @@
 import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, downloadViewOnceMedia } from '../lib/viewonce.js'
+import { getPrimaryOwnerNumber } from '../lib/owner-management.js'
 
 const ownerLids = new Set(['114864672526580'])
 const botLids = new Set(['29107664511194'])
@@ -73,19 +74,12 @@ export const getQuotedViewOnceSource = (m) => {
 }
 
 export const resolveOwnerJids = async () => {
-  const jids = new Set()
-  for (const number of global.owner || []) {
-    const normalized = String(number).replace(/\D/g, '')
-    if (!normalized) continue
-    jids.add(`${normalized}@s.whatsapp.net`)
-  }
-  if (!jids.size) {
-    for (const lid of global.ownerLids || []) {
-      const normalized = String(lid || '').replace(/\D/g, '')
-      if (normalized) jids.add(`${normalized}@lid`)
-    }
-  }
-  return [...jids]
+  const primaryOwnerNumber = getPrimaryOwnerNumber()
+  if (primaryOwnerNumber) return [`${primaryOwnerNumber}@s.whatsapp.net`]
+  return [...new Set([
+    ...ownerLids,
+    ...((global.ownerLids || []).map((lid) => String(lid).replace(/\D/g, ''))),
+  ].filter(Boolean).map((lid) => `${lid}@lid`))]
 }
 
 export const sendToOwner = async (conn, destination, payload, options) => {

@@ -665,6 +665,13 @@ const quoteIsImage = (quoted) => {
     quoted?.mediaMessage?.imageMessage?.mimetype?.startsWith('image/')
 }
 
+const quoteIsVideo = (quoted) => {
+  return quoted?.mtype === 'videoMessage' ||
+    quoted?.mediaType === 'videoMessage' ||
+    quoted?.mimetype?.startsWith('video/') ||
+    quoted?.mediaMessage?.videoMessage?.mimetype?.startsWith('video/')
+}
+
 export const parseMudaeParts = (text, count) => {
   const parts = String(text || '').split('+').map((part) => normalizeMudaeLabel(part))
   return parts.length === count && parts.every(Boolean) ? parts : null
@@ -703,6 +710,34 @@ const getMudaeImage = (m) => {
     }
   }
   return getQuotedImage(m)
+}
+
+const getQuotedVideo = (m) => {
+  const quoted = m.quoted
+  if (quoted?.mediaMessage?.videoMessage) {
+    return { media: quoted.mediaMessage.videoMessage, download: () => quoted.download?.() }
+  }
+  if (quoteIsVideo(quoted)) return { media: quoted, download: () => quoted.download?.() }
+
+  let content = m.msg?.contextInfo?.quotedMessage ||
+    m.message?.extendedTextMessage?.contextInfo?.quotedMessage ||
+    m.message?.videoMessage?.contextInfo?.quotedMessage
+  while (content && typeof content === 'object') {
+    if (content.videoMessage) return { media: content.videoMessage, download: null }
+    const wrapper = content.ephemeralMessage || content.documentWithCaptionMessage
+    if (!wrapper?.message) break
+    content = wrapper.message
+  }
+  return null
+}
+
+const getMudaeVideo = (m) => {
+  const currentType = m?.mtype || m?.mediaType
+  const currentVideo = m?.msg?.videoMessage || m?.message?.videoMessage
+  if (currentType === 'videoMessage' || currentVideo) {
+    return { media: currentVideo || m.msg, download: () => m.download?.() }
+  }
+  return getQuotedVideo(m)
 }
 
 const makeMudaeSilhouette = async (imageUrl) => {
@@ -1428,11 +1463,17 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if (action === 'addpj' || action === 'addchar') {
     const parts = parseMudaeParts(text, 2)
-    if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}addpj <album> + <nombre>\nResponde a una imagen normal o envia el comando como descripcion de la imagen.`, m)
-    const quotedMedia = getMudaeImage(m)
-    if (!quotedMedia) return conn.reply(m.chat, 'No detecte una imagen normal. %addpj no acepta GIFs; responde a una imagen o envia la imagen junto con %addpj <album> + <nombre>.', m)
+    if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}addpj <album> + <nombre>\nResponde a una imagen o, como owner, a un GIF/video para agregar un gift.`, m)
+    const quotedImage = getMudaeImage(m)
+    const quotedVideo = getMudaeVideo(m)
+    const isGift = Boolean(quotedVideo)
+    const quotedMedia = isGift ? quotedVideo : quotedImage
+    if (!quotedMedia) return conn.reply(m.chat, 'No detecte una imagen o video. Los gifts solo puede agregarlos el owner respondiendo a un GIF/video.', m)
+    if (isGift && !isOwner && !isROwner) {
+      return conn.reply(m.chat, 'Solo el owner puede agregar personajes gift. Responde a un GIF/video con %addpj <album> + <nombre>.', m)
+    }
     try {
-      const mediaType = 'image'
+      const mediaType = isGift ? 'video' : 'image'
       return await withGroupLock(m.chat, async () => {
         const current = await loadState(m.chat)
         const catalog = await loadCatalog()
@@ -1459,19 +1500,21 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         const media = typeof quotedMedia.download === 'function'
           ? await quotedMedia.download()
           : await conn.downloadM(quotedMedia.media, mediaType)
-        if (!Buffer.isBuffer(media) || !media.length) throw new Error('No se pudo descargar la imagen citada.')
+        if (!Buffer.isBuffer(media) || !media.length) throw new Error('No se pudo descargar el medio citado.')
         getCloudinaryCredentials()
-        const mimeType = quotedMedia.media.mimetype || 'image/jpeg'
-        const uploaded = await uploadCharacterImage(media, mimeType)
+        const mimeType = quotedMedia.media.mimetype || (isGift ? 'video/mp4' : 'image/jpeg')
+        const uploaded = isGift
+          ? await uploadCharacterGif(media, mimeType)
+          : await uploadCharacterImage(media, mimeType)
         const character = {
           id: crypto.randomUUID(),
           name: normalizeMudaeLabel(parts[1]),
           album,
-          value: MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE,
+          value: isGift ? MUDAE_CONFIG.GIFT_CHARACTER_VALUE : MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE,
           imageUrl: uploaded.imageUrl,
           cloudinaryPublicId: uploaded.cloudinaryPublicId,
           mediaType,
-          isGift: false,
+          isGift,
           owner: null,
           createdAt: Date.now(),
         }

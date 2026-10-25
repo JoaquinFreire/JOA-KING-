@@ -2,7 +2,7 @@ import fs from 'fs/promises'
 import path from 'path'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { decodeAIRich, sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
-import { findHtmlAppSource } from '../lib/html-app-source.js'
+import { decorateHtmlApp, findHtmlAppSource } from '../lib/html-app-source.js'
 
 const registryPath = path.resolve('lib/custom-html-apps.json')
 const maxHtmlBytes = 256 * 1024
@@ -201,11 +201,14 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, isROwner }
   }
   const source = await getQuotedCode(m)
   if (!source) return conn.reply(m.chat, `Responde al codigo HTML y usa ${usedPrefix}intcode <nombre> + <seccion>.`, m)
-  const html = prepareHtmlApp(source)
-
   const name = parts[0].toLowerCase()
   const section = parts[1].toLowerCase()
   const description = parts[2].replace(/\s+/g, ' ').trim()
+  const html = decorateHtmlApp(prepareHtmlApp(source), {
+    botName: global.botname || 'JOA-KING',
+    appName: name,
+    description,
+  })
   try {
     validateHtml(html)
     const registry = await readRegistry()

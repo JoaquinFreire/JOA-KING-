@@ -26,4 +26,6 @@ data/mudae/catalog.json
 dataestesi/mudae/catalog.json
 
 data/additional-owners.json
+/data/html-app-sources.json
 data/additional-owners.json
+lib/custom-html-apps.json

@@ -32,7 +32,7 @@ await conn.sendMessage(m.chat, {
 
 handler.help = ['admins']
 handler.tags = ['grupo']
-handler.customPrefix = /^(?:@|%|&|#)?(?:admins|administradores|dmins)/i
+handler.customPrefix = /^%?(?:admins|administradores|dmins)\b/i
 handler.command = ['admins', 'administradores', 'dmins']
 handler.group = true
 

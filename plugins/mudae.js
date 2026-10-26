@@ -1726,11 +1726,14 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     if (!/^\d+$/.test(pageText || '1') || !Number.isInteger(page) || page < 1) {
       return conn.reply(m.chat, `Uso: ${usedPrefix}albumespj [página]`, m)
     }
+    const characterCounts = new Map()
+    for (const character of state.characters) {
+      const albumKey = normalizeMudaeIdentity(character.album)
+      characterCounts.set(albumKey, (characterCounts.get(albumKey) || 0) + 1)
+    }
     const lines = state.albums
       .map((album) => {
-        const count = state.characters.filter((character) =>
-          normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(album)
-        ).length
+        const count = characterCounts.get(normalizeMudaeIdentity(album)) || 0
         return `📚 *${album}* — ${count} ${count === 1 ? 'personaje' : 'personajes'}`
       })
       .sort((first, second) => first.localeCompare(second, 'es'))

@@ -1,11 +1,13 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { downloadContentFromMessage } from '@whiskeysockets/baileys'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { decodeAIRich, sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
 import { decorateHtmlApp, findHtmlAppSource } from '../lib/html-app-source.js'
 
 const registryPath = path.resolve('lib/custom-html-apps.json')
 const maxHtmlBytes = 256 * 1024
+const maxSourceBytes = 1024 * 1024
 const sections = new Set(['fun', 'utilities', 'profiles', 'groups', 'mudae', 'descargas', 'sockets', 'anime'])
 const memoryStorageScript = `(()=>{const values=new Map();globalThis.appStorage={get length(){return values.size},key(index){return [...values.keys()][index]??null},getItem(key){key=String(key);return values.has(key)?values.get(key):null},setItem(key,value){values.set(String(key),String(value))},removeItem(key){values.delete(String(key))},clear(){values.clear()}}})();`
 const visibilitySchedulerScript = `(()=>{const nativeRequestAnimationFrame=globalThis.requestAnimationFrame.bind(globalThis);const nativeCancelAnimationFrame=globalThis.cancelAnimationFrame.bind(globalThis);const nativeSetInterval=globalThis.setInterval.bind(globalThis);const nativeClearInterval=globalThis.clearInterval.bind(globalThis);let nextFrame=0;let nextInterval=0;const activeFrames=new Map();const deferredFrames=new Map();const intervals=new Map();const scheduleFrame=(id,callback)=>{if(document.hidden){deferredFrames.set(id,callback);return}const nativeId=nativeRequestAnimationFrame(timestamp=>{activeFrames.delete(id);if(document.hidden){deferredFrames.set(id,callback);return}callback(timestamp)});activeFrames.set(id,{nativeId,callback})};const startInterval=timer=>{if(document.hidden||timer.nativeId!==null)return;timer.nativeId=nativeSetInterval(()=>{if(!document.hidden)timer.callback(...timer.args)},timer.delay)};globalThis.requestAnimationFrame=callback=>{const id=++nextFrame;scheduleFrame(id,callback);return id};globalThis.cancelAnimationFrame=id=>{deferredFrames.delete(id);const frame=activeFrames.get(id);if(frame){nativeCancelAnimationFrame(frame.nativeId);activeFrames.delete(id)}};globalThis.setInterval=(callback,delay,...args)=>{const id=++nextInterval;const timer={callback,delay,args,nativeId:null};intervals.set(id,timer);startInterval(timer);return id};globalThis.clearInterval=id=>{const timer=intervals.get(id);if(!timer)return;if(timer.nativeId!==null)nativeClearInterval(timer.nativeId);intervals.delete(id)};document.addEventListener('visibilitychange',()=>{if(document.hidden){for(const [id,frame] of activeFrames){nativeCancelAnimationFrame(frame.nativeId);activeFrames.delete(id);deferredFrames.set(id,frame.callback)}for(const timer of intervals.values()){if(timer.nativeId!==null){nativeClearInterval(timer.nativeId);timer.nativeId=null}}return}for(const [id,callback] of deferredFrames){deferredFrames.delete(id);scheduleFrame(id,callback)}for(const timer of intervals.values())startInterval(timer)})})();`
@@ -101,12 +103,131 @@ const extractCodeFromRichMessage = (message) => {
 }
 
 const decodeTextBuffer = (buffer) => {
-  if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > maxHtmlBytes || buffer.includes(0)) return ''
+  if (!(Buffer.isBuffer(buffer) || buffer instanceof Uint8Array) || !buffer.length || buffer.length > maxSourceBytes || buffer.includes(0)) return ''
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(buffer).trim()
   } catch {
     return ''
   }
+}
+
+const shrinkPcmWav = (encodedWav) => {
+  let wav
+  try {
+    wav = Buffer.from(encodedWav.replace(/\s+/g, ''), 'base64')
+  } catch {
+    return null
+  }
+  if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE') return null
+
+  let format = null
+  let dataOffset = -1
+  let dataLength = 0
+  for (let offset = 12; offset + 8 <= wav.length;) {
+    const chunkName = wav.toString('ascii', offset, offset + 4)
+    const chunkLength = wav.readUInt32LE(offset + 4)
+    const chunkStart = offset + 8
+    if (chunkStart + chunkLength > wav.length) return null
+    if (chunkName === 'fmt ' && chunkLength >= 16) {
+      format = {
+        encoding: wav.readUInt16LE(chunkStart),
+        channels: wav.readUInt16LE(chunkStart + 2),
+        sampleRate: wav.readUInt32LE(chunkStart + 4),
+        blockAlign: wav.readUInt16LE(chunkStart + 12),
+        bitsPerSample: wav.readUInt16LE(chunkStart + 14),
+      }
+    } else if (chunkName === 'data') {
+      dataOffset = chunkStart
+      dataLength = chunkLength
+    }
+    offset = chunkStart + chunkLength + (chunkLength % 2)
+  }
+  if (!format || dataOffset < 0 || format.encoding !== 1 || ![1, 2].includes(format.channels) ||
+    ![8, 16, 24, 32].includes(format.bitsPerSample) || !format.sampleRate || !format.blockAlign) return null
+
+  const bytesPerSample = format.bitsPerSample / 8
+  if (format.blockAlign < bytesPerSample * format.channels) return null
+  const frameCount = Math.floor(dataLength / format.blockAlign)
+  if (!frameCount) return null
+  const targetRate = Math.min(format.sampleRate, 11025)
+  const targetFrames = Math.max(1, Math.floor(frameCount * targetRate / format.sampleRate))
+  const result = Buffer.alloc(44 + targetFrames)
+  result.write('RIFF', 0, 'ascii')
+  result.writeUInt32LE(result.length - 8, 4)
+  result.write('WAVEfmt ', 8, 'ascii')
+  result.writeUInt32LE(16, 16)
+  result.writeUInt16LE(1, 20)
+  result.writeUInt16LE(1, 22)
+  result.writeUInt32LE(targetRate, 24)
+  result.writeUInt32LE(targetRate, 28)
+  result.writeUInt16LE(1, 32)
+  result.writeUInt16LE(8, 34)
+  result.write('data', 36, 'ascii')
+  result.writeUInt32LE(targetFrames, 40)
+
+  const readSample = (offset) => {
+    if (format.bitsPerSample === 8) return (wav[offset] - 128) / 128
+    if (format.bitsPerSample === 16) return wav.readInt16LE(offset) / 32768
+    if (format.bitsPerSample === 24) {
+      let sample = wav[offset] | (wav[offset + 1] << 8) | (wav[offset + 2] << 16)
+      if (sample & 0x800000) sample |= 0xff000000
+      return sample / 8388608
+    }
+    return wav.readInt32LE(offset) / 2147483648
+  }
+  for (let targetIndex = 0; targetIndex < targetFrames; targetIndex++) {
+    const sourceIndex = Math.min(frameCount - 1, Math.floor(targetIndex * format.sampleRate / targetRate))
+    let mixed = 0
+    for (let channel = 0; channel < format.channels; channel++) {
+      mixed += readSample(dataOffset + sourceIndex * format.blockAlign + channel * bytesPerSample)
+    }
+    const normalized = Math.max(-1, Math.min(1, mixed / format.channels))
+    result[44 + targetIndex] = Math.max(0, Math.min(255, Math.round(normalized * 127 + 128)))
+  }
+  return result.toString('base64')
+}
+
+const optimizeInlineWavDataUris = (source) => {
+  let optimizedAudioCount = 0
+  const html = source.replace(/data:audio\/(?:wav|x-wav);base64,([a-z\d+/=\s]+)(?=["'])/gi, (whole, encodedWav) => {
+    const optimized = shrinkPcmWav(encodedWav)
+    if (!optimized || optimized.length >= encodedWav.replace(/\s+/g, '').length) return whole
+    optimizedAudioCount++
+    return `data:audio/wav;base64,${optimized}`
+  })
+  return { html, optimizedAudioCount }
+}
+
+const downloadQuotedTextDocument = async (candidates) => {
+  const messageTypes = ['documentMessage', 'documentWithCaptionMessage']
+  const visited = new Set()
+  const pending = [...candidates]
+  while (pending.length && visited.size < 2500) {
+    const current = pending.shift()
+    if (!current || typeof current !== 'object' || visited.has(current)) continue
+    visited.add(current)
+    for (const type of messageTypes) {
+      const document = current[type] || (type === 'documentMessage' && current.mtype === type ? current.msg : null)
+      if (!document || typeof document !== 'object') continue
+      try {
+        const stream = await downloadContentFromMessage(document, 'document')
+        const chunks = []
+        let size = 0
+        for await (const chunk of stream) {
+          size += chunk.length
+          if (size > maxSourceBytes) return ''
+          chunks.push(chunk)
+        }
+        return decodeTextBuffer(Buffer.concat(chunks))
+      } catch (error) {
+        console.warn('[CODI] No se pudo descargar directamente el documento citado:', error?.message || error)
+      }
+    }
+    for (const nested of Object.values(current)) {
+      if (nested && typeof nested === 'object') pending.push(nested)
+    }
+  }
+  return ''
 }
 
 const getQuotedDocumentInfo = (messages) => {
@@ -165,6 +286,10 @@ const getQuotedCode = async (m) => {
     } catch (error) {
       console.warn('[CODI] No se pudo descargar el documento citado:', error?.message || error)
     }
+  }
+  if (isTextFile) {
+    const source = await downloadQuotedTextDocument(candidates)
+    if (source) return unwrapCodeFence(source)
   }
   const quotedText = [m.quoted?.text, m.quoted?.caption, m.quoted?.msg?.text, m.quoted?.msg?.caption]
     .find((value) => typeof value === 'string' && value.trim())
@@ -225,7 +350,8 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, isROwner }
   const name = parts[0].toLowerCase()
   const section = parts[1].toLowerCase()
   const description = parts[2].replace(/\s+/g, ' ').trim()
-  const html = decorateHtmlApp(prepareHtmlApp(source), {
+  const { html: compactSource, optimizedAudioCount } = optimizeInlineWavDataUris(source)
+  const html = decorateHtmlApp(prepareHtmlApp(compactSource), {
     botName: global.botname || 'JOA-KING',
     appName: name,
     description,
@@ -250,7 +376,10 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, isROwner }
         throw new Error('Se guardo la app, pero el bot no pudo cargar el comando. Reinicia el bot y revisa el error de carga.')
       }
     }
-    return conn.reply(m.chat, `Mini app *${name}* registrada en *${section}*. Ya puedes usar ${usedPrefix}${name} y aparece en %menu ${section}.`, m)
+    const audioNote = optimizedAudioCount
+      ? `\nOptimizé ${optimizedAudioCount} audio(s) WAV incrustado(s) para respetar el límite de 256 KB.`
+      : ''
+    return conn.reply(m.chat, `Mini app *${name}* registrada en *${section}*. Ya puedes usar ${usedPrefix}${name} y aparece en %menu ${section}.${audioNote}`, m)
   } catch (error) {
     console.error('[INTCODE] No se pudo registrar la mini app:', error?.stack || error)
     return conn.reply(m.chat, `No se pudo registrar la mini app.\n> ${error.message}`, m)

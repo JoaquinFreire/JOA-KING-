@@ -28,7 +28,7 @@ const handler = async (m, { isOwner, isAdmin, conn, text, participants, groupMet
 handler.help = ['todos']
 handler.tags = ['group']
 handler.command = ['todos', 'invocar', 'tagall']
-handler.customPrefix = /^(?:@|%|&|#)?(?:tagall|todos|invocar)/i
+handler.customPrefix = /^%(?:tagall|todos|invocar)\b/i
 handler.group = true
 
 export default handler

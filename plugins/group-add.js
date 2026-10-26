@@ -1,6 +1,7 @@
 import moment from 'moment-timezone'
 
 let handler = async (m, { conn, args, text, usedPrefix, command }) => {
+if (/^cmd(?:\s|$)/i.test(String(text || '').trim())) return
 if (!text) return conn.reply(m.chat, `❀ Por favor, ingrese el número al que quiere enviar una invitación al grupo.`, m)
 if (text.includes('+')) return conn.reply(m.chat, `ꕥ Ingrese el número todo junto sin el *+*`, m)
 if (isNaN(text)) return conn.reply(m.chat, `ꕥ Ingrese sólo números sin su código de país y sin espacios.`, m)
@@ -19,5 +20,7 @@ handler.tags = ['group']
 handler.command = ['add', 'agregar', 'añadir']
 handler.group = true
 handler.botAdmin = true
+handler.before = (m, { command, text }) =>
+  command === 'add' && /^cmd(?:\s|$)/i.test(String(text || '').trim())
 
 export default handler

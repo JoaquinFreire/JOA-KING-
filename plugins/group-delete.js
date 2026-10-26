@@ -1,4 +1,5 @@
-let handler = async (m, { conn, command }) => {
+let handler = async (m, { conn, command, text }) => {
+if (command === 'del' && /^cmd(?:\s|$)/i.test(String(text || '').trim())) return
 if (!m.quoted) {
 return conn.reply(m.chat, `❀ Por favor, cita el mensaje que deseas eliminar.`, m)
 }
@@ -17,5 +18,7 @@ handler.command = ['del', 'delete']
 handler.group = true
 handler.admin = true
 handler.botAdmin = true
+handler.before = (m, { command, text }) =>
+  command === 'del' && /^cmd(?:\s|$)/i.test(String(text || '').trim())
 
 export default handler

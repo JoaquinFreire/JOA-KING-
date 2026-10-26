@@ -121,6 +121,10 @@ let txt = `
 > 𓃦 Extraer el codigo de un mensaje citado.
  ✿  *%intcode <nombre> + <seccion> + <descripcion>* {owner; respondiendo a HTML o .txt}
 > 𓃦 Registrar una mini-app HTML desde un codigo citado o un documento de texto.
+ ✿  *%on noveruna • %off noveruna*
+> 𓃦 Activar o desactivar la captura de mensajes de una sola vez en este chat (owner).
+ ✿  *%set noveruna • %info noveruna*
+> 𓃦 Configurar el destino y consultar dónde está activado noveruna (owner creador).
  ✿  *#setmeta* + [autor] | [pack]
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
@@ -273,7 +277,7 @@ let txt = `
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('GROUPS')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Comandos para *Administradores* de grupos.
- ✿  *#tag • #hidetag • #invocar • #tagall* + [mensaje]
+ ✿  *#tag • #hidetag • %todos • %invocar • %tagall* + [mensaje]
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
  ✿  *#detect • #alertas* + [enable/disable]
 > 𓃦 Activar/desactivar las alertas de promote/demote
@@ -309,7 +313,7 @@ let txt = `
 > 𓃦 Ascender a un usuario a administrador.
  ✿  *#add • #añadir • #agregar* + {número}
 > 𓃦 Invita a un usuario a tu grupo.
- ✿  *admins • admin* + [texto]
+ ✿  *admins • %admins* + [texto]
 > 𓃦 Mencionar a los admins para solicitar ayuda.
  ✿  *#restablecer • #revoke*
 > 𓃦 Restablecer enlace del grupo.
@@ -335,6 +339,10 @@ let txt = `
 > 𓃦 Ver lista de usuarios en linea.
  ✿  *#gp • #infogrupo*
 > 𓃦 Ver la Informacion del grupo.
+ ✿  *%add cmd <nombre> + <respuesta> • %list cmd*
+> 𓃦 Crear y listar respuestas personalizadas para este grupo (admins).
+ ✿  *%edit cmd <nombre> + <respuesta> • %del cmd <nombre>*
+> 𓃦 Editar o borrar una respuesta personalizada de este grupo (admins).
  ✿  *#link*
 > 𓃦 Ver enlace de invitación del grupo.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───ׅ

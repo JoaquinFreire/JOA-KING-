@@ -237,23 +237,100 @@ const isConfiguredOwner = async (conn, m, isROwner, isOwner) => {
 const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
   const commandValue = (command || '').trim().toLowerCase()
   const textValue = (text || '').trim().toLowerCase()
-  const isOnOffUnavez = ['on', 'off'].includes(commandValue) && ['unavez', 'viewonce', 'view once'].includes(textValue)
-  if (commandValue !== 'activarunavez' && !isOnOffUnavez) return
+  const isSetNoVerUna = commandValue === 'set' && textValue === 'noveruna'
+  const isInfoNoVerUna = commandValue === 'info' && textValue === 'noveruna'
+  const isOnOffUnavez = ['on', 'off'].includes(commandValue) && ['noveruna', 'unavez', 'viewonce', 'view once'].includes(textValue)
+  if (commandValue !== 'activarunavez' && !isOnOffUnavez && !isSetNoVerUna && !isInfoNoVerUna) return
+  if (isInfoNoVerUna) {
+    if (!isROwner) return conn.reply(m.chat, 'Solo el owner creador puede consultar el estado de noveruna.', m)
+    const settings = getBotSettings(conn)
+    const target = settings.captureViewOnceTarget
+    const connections = [...new Set([conn, global.conn, ...(Array.isArray(global.conns) ? global.conns : [])].filter(Boolean))]
+    const groupNames = new Map()
+    const getGroupName = async (groupJid, state = {}) => {
+      const storedName = state.subject || state.groupName || state.name
+      if (storedName) return String(storedName).replace(/\s+/g, ' ').slice(0, 120)
+      for (const connection of connections) {
+        const cachedName = connection.chats?.[groupJid]?.subject || connection.chats?.[groupJid]?.name
+        if (cachedName) return String(cachedName).replace(/\s+/g, ' ').slice(0, 120)
+      }
+      if (typeof conn.groupMetadata === 'function') {
+        try {
+          const metadata = await conn.groupMetadata(groupJid)
+          if (metadata?.subject) return String(metadata.subject).replace(/\s+/g, ' ').slice(0, 120)
+        } catch {}
+      }
+      return 'Grupo (nombre no disponible)'
+    }
+    for (const [storedJid, state] of Object.entries(global.db.data.chats || {})) {
+      const scopedSeparator = storedJid.lastIndexOf('::')
+      const groupJid = scopedSeparator >= 0 ? storedJid.slice(scopedSeparator + 2) : storedJid
+      if (!groupJid.endsWith('@g.us')) continue
+      const group = groupNames.get(groupJid) || { enabled: false, state: state || {} }
+      group.enabled ||= state?.captureViewOnce !== false
+      if (!group.state?.subject && (state?.subject || state?.groupName || state?.name)) group.state = state
+      groupNames.set(groupJid, group)
+    }
+    const groupLines = []
+    for (const [groupJid, state] of groupNames) {
+      const groupName = await getGroupName(groupJid, state.state)
+      groupLines.push(`${state.enabled ? '✅' : '❌'} ${groupName}`)
+    }
+    groupLines.sort((first, second) => first.localeCompare(second, 'es'))
+    let destinationName = 'mensaje privado del owner (predeterminado)'
+    if (target?.endsWith('@g.us')) {
+      destinationName = await getGroupName(target, global.db.data.chats?.[target])
+    } else if (target) {
+      const userName = global.db.data.users?.[target]?.name || connections.map((connection) => connection.chats?.[target]?.name).find(Boolean)
+      destinationName = userName ? String(userName).replace(/\s+/g, ' ').slice(0, 120) : 'chat privado configurado'
+    }
+    const reportLines = [
+      'Estado de noveruna',
+      `Destino: ${destinationName}`,
+      'Grupos (✅ activo / ❌ desactivado):',
+      ...(groupLines.length ? groupLines : ['ninguno.']),
+    ]
+    const chunks = []
+    let currentChunk = ''
+    for (const line of reportLines) {
+      if (currentChunk && currentChunk.length + line.length + 1 > 3500) {
+        chunks.push(currentChunk)
+        currentChunk = ''
+      }
+      currentChunk += `${currentChunk ? '\n' : ''}${line}`
+    }
+    if (currentChunk) chunks.push(currentChunk)
+    for (const [index, chunkText] of chunks.entries()) {
+      await conn.reply(m.chat, chunkText, index === 0 ? m : undefined)
+    }
+    return
+  }
+  if (isSetNoVerUna) {
+    if (!isROwner) return conn.reply(m.chat, 'Solo el owner creador puede configurar el destino de noveruna.', m)
+    if (!m.chat || !/@(?:g\.us|s\.whatsapp\.net|c\.us|lid)$/.test(m.chat)) {
+      return conn.reply(m.chat, 'No pude identificar este grupo o chat como destino.', m)
+    }
+    const settings = getBotSettings(conn)
+    settings.captureViewOnceTarget = m.chat
+    await global.db.write()
+    return conn.reply(m.chat, `Destino de noveruna guardado en este ${m.chat.endsWith('@g.us') ? 'grupo' : 'chat privado'}.`, m)
+  }
   const antiDeleteTargets = ['antidelete', 'antideleteprivate', 'antideleteprivado', 'antidelete private', 'antidelete privado']
   if ((commandValue === 'on' || commandValue === 'off') && antiDeleteTargets.includes(textValue)) return
   if (commandValue === 'on' && textValue === 'aternos') return
   if (!await isConfiguredOwner(conn, m, isROwner, isOwner)) return conn.reply(m.chat, 'Solo el dueño puede usar este comando.', m)
 
-  const value = isOnOffUnavez ? commandValue : commandValue === 'on' && textValue === 'noveruna' ? 'on noveruna' : textValue
+  const value = isOnOffUnavez ? commandValue : textValue
   const targetChat = chat || global.db.data.chats[m.chat] || (global.db.data.chats[m.chat] = {})
+  const captureTarget = getBotSettings(conn).captureViewOnceTarget
   const destination = /^(destino|destination)\s+(bot|owner)$/.exec(value)
-  if (destination) return conn.reply(m.chat, 'Las imágenes de una sola vez capturadas se envían al owner.', m)
-  if (!['on noveruna', 'on', 'off', 'enable', 'disable', 'activar', 'desactivar'].includes(value)) {
+  if (destination) return conn.reply(m.chat, `El destino actual de noveruna es ${captureTarget || 'el owner'}.`, m)
+  if (!['on', 'off', 'enable', 'disable', 'activar', 'desactivar'].includes(value)) {
     const status = targetChat.captureViewOnce ? 'activado' : 'desactivado'
-    return conn.reply(m.chat, `Uso: activarunavez on/off o on/off unavez\nEstado actual: ${status}\nLas imágenes capturadas se envían al owner.`, m)
+    return conn.reply(m.chat, `Usa %on noveruna o %off noveruna.\nEstado actual: ${status}\nDestino: ${captureTarget || 'owner'}. El creador puede cambiarlo con %set noveruna.`, m)
   }
 
-  const enabled = value === 'on noveruna' || ['on', 'enable', 'activar'].includes(value)
+  const enabled = ['on', 'enable', 'activar'].includes(value)
   console.log(`[VIEW-ONCE] Comando recibido command=${commandValue} text=${textValue} enabled=${enabled} chat=${m.chat}`)
   targetChat.captureViewOnce = enabled
   await global.db.write()
@@ -301,7 +378,8 @@ handler.all = async function (m, { chat }) {
     }
   }
   chatName = String(chatName || identityMessage?.pushName || sourceChat.split('@')[0] || 'Chat privado').trim()
-  const destinations = await resolveOwnerJids()
+  const configuredTarget = getBotSettings(conn).captureViewOnceTarget
+  const destinations = configuredTarget ? [configuredTarget] : await resolveOwnerJids()
   console.log(`[VIEW-ONCE] Media detectada type=${media.type} destinos=${destinations.join(',') || 'ninguno'}`)
   if (!destinations.length) {
     console.error('[VIEW-ONCE] No se pudo resolver ningún propietario en WhatsApp')
@@ -315,14 +393,17 @@ handler.all = async function (m, { chat }) {
     const timestamp = Number((protocolMessage ? m : sourceMessage)?.messageTimestamp)
     const caption = formatViewOnceCaption(mentionJid, chatName, timestamp)
     for (const destination of destinations) {
-      if (media.type === 'imageMessage') {
-        await sendToOwner(conn, destination, { image: buffer, caption, mentions: mentionJid ? [mentionJid] : [] }, { ephemeralExpiration: 0 })
-      } else if (media.type === 'audioMessage') {
-        await sendToOwner(conn, destination, { audio: buffer, mimetype: media.media.mimetype || 'audio/ogg; codecs=opus', ptt: media.media.ptt || false }, { ephemeralExpiration: 0 })
-      } else if (media.type === 'videoMessage') {
-        await sendToOwner(conn, destination, { video: buffer, caption, mentions: mentionJid ? [mentionJid] : [], mimetype: media.media.mimetype || 'video/mp4' }, { ephemeralExpiration: 0 })
+      const payload = media.type === 'imageMessage'
+        ? { image: buffer, caption, mentions: mentionJid ? [mentionJid] : [] }
+        : media.type === 'audioMessage'
+          ? { audio: buffer, mimetype: media.media.mimetype || 'audio/ogg; codecs=opus', ptt: media.media.ptt || false }
+          : media.type === 'videoMessage'
+            ? { video: buffer, caption, mentions: mentionJid ? [mentionJid] : [], mimetype: media.media.mimetype || 'video/mp4' }
+            : { document: buffer, fileName: media.media.fileName || 'view-once', mimetype: media.media.mimetype || 'application/octet-stream', caption, mentions: mentionJid ? [mentionJid] : [] }
+      if (configuredTarget) {
+        await conn.sendMessage(destination, payload, { ephemeralExpiration: 0 })
       } else {
-        await sendToOwner(conn, destination, { document: buffer, fileName: media.media.fileName || 'view-once', mimetype: media.media.mimetype || 'application/octet-stream', caption, mentions: mentionJid ? [mentionJid] : [] }, { ephemeralExpiration: 0 })
+        await sendToOwner(conn, destination, payload, { ephemeralExpiration: 0 })
       }
       console.log(`[VIEW-ONCE] Envío completado destino=${destination}`)
     }
@@ -341,8 +422,8 @@ handler.all = async function (m, { chat }) {
   }
 }
 
-handler.help = ['on unavez', 'off unavez', 'activarunavez on/off']
+handler.help = ['on noveruna', 'off noveruna', 'set noveruna', 'info noveruna', 'activarunavez on/off']
 handler.tags = ['owner']
-handler.command = ['activarunavez', /^on$/, /^off$/]
+handler.command = ['activarunavez', /^on$/, /^off$/, /^set$/, /^info$/]
 
 export default handler

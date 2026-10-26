@@ -126,7 +126,7 @@ const menuSections = {
         commands: [
             ' 🎄  *#leaderboard • #lboard • #top* + <Paginá>\n> ☃️ Top de usuarios con más experiencia.',
             ' 🎄  *#level • #lvl* + <@Mencion>\n> ☃️ Ver tu nivel y experiencia actual.',
-            ' 🎄  *#marry • #casarse* + <@Mencion>\n> ☃️ Casarte con alguien.',
+            ' 🎄  *#marry • #casarse* + <@Mencion>\n> ☃️ Proponer matrimonio; responde #marry para aceptar una propuesta.',
             ' 🎄  *#profile • #perfil* + <@Mencion>\n> ☃️ Ver tu perfil.',
             ' 🎄  *#setbirth* + [fecha]\n> ☃️ Establecer tu fecha de cumpleaños.',
             ' 🎄  *#setdescription • #setdesc* + [Descripcion]\n> ☃️ Establecer tu descripcion.',

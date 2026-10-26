@@ -119,8 +119,8 @@ let txt = `
 > 𓃦 Enviar una mini-app interactiva para WhatsApp Android.
  ✿  *%codi* {respondiendo a un mensaje}
 > 𓃦 Extraer el codigo de un mensaje citado.
- ✿  *%intcode <nombre> + <seccion> + <descripcion>* {owner; respondiendo a HTML}
-> 𓃦 Registrar una mini-app HTML y mostrar su descripcion en el menu.
+ ✿  *%intcode <nombre> + <seccion> + <descripcion>* {owner; respondiendo a HTML o .txt}
+> 𓃦 Registrar una mini-app HTML desde un codigo citado o un documento de texto.
  ✿  *#setmeta* + [autor] | [pack]
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
@@ -252,7 +252,7 @@ let txt = `
  ✿  *#level • #lvl* + <@Mencion>
 > 𓃦 Ver tu nivel y experiencia actual.
  ✿  *#marry • #casarse* + <@Mencion>
-> 𓃦 Casarte con alguien.
+> 𓃦 Proponer matrimonio; responde #marry para aceptar una propuesta.
  ✿  *#profile* + <@Mencion>
 > 𓃦 Ver tu perfil.
  ✿  *#setbirth* + [fecha]

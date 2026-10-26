@@ -109,6 +109,28 @@ const decodeTextBuffer = (buffer) => {
   }
 }
 
+const getQuotedDocumentInfo = (messages) => {
+  const visited = new Set()
+  const pending = [...messages]
+  let fallback = { mimeType: '', fileName: '' }
+  while (pending.length && visited.size < 2500) {
+    const value = pending.shift()
+    if (!value || typeof value !== 'object' || visited.has(value)) continue
+    visited.add(value)
+    const mimeType = typeof value.mimetype === 'string' ? value.mimetype : ''
+    const fileName = typeof value.fileName === 'string' ? value.fileName : ''
+    if (mimeType || fileName) {
+      fallback = { mimeType, fileName }
+      if (/^(?:text\/|application\/(?:json|javascript|xml|xhtml|octet-stream))/.test(mimeType) ||
+        /\.(?:html?|txt|css|js|mjs|json|xml)$/i.test(fileName)) return fallback
+    }
+    for (const nested of Object.values(value)) {
+      if (nested && typeof nested === 'object') pending.push(nested)
+    }
+  }
+  return fallback
+}
+
 const getQuotedCode = async (m) => {
   const quotedMessage = m.quoted?.vM || m.quoted?.fakeObj || m.quoted?.message || m.quoted?.mediaMessage || m.quoted
   const contextQuotedMessage = m.msg?.contextInfo?.quotedMessage ||
@@ -133,8 +155,7 @@ const getQuotedCode = async (m) => {
     if (richCode) return unwrapCodeFence(richCode)
   }
 
-  const mimeType = m.quoted?.mimetype || m.quoted?.msg?.mimetype || ''
-  const fileName = m.quoted?.fileName || m.quoted?.msg?.fileName || ''
+  const { mimeType, fileName } = getQuotedDocumentInfo([m.quoted, ...candidates])
   const isTextFile = /^(?:text\/|application\/(?:json|javascript|xml|xhtml|octet-stream))/.test(mimeType) ||
     /\.(?:html?|txt|css|js|mjs|json|xml)$/i.test(fileName)
   if (isTextFile && typeof m.quoted?.download === 'function') {

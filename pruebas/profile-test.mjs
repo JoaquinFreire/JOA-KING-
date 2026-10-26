@@ -23,6 +23,7 @@ const { default: misexoHandler } = await import('../plugins/profile-misex.js')
 const { default: marryHandler } = await import('../plugins/profile-marry.js')
 const replies = []
 const conn = {
+  user: { id: '5491000000000@s.whatsapp.net' },
   async reply(chat, text) {
     replies.push({ chat, text })
     return text
@@ -67,7 +68,11 @@ assert.equal(global.db.data.users[owner].genre, 'Mujer', 'el owner también debe
 
 await runMarry(sender, spouse)
 assert.match(replies.at(-1).text, /propuso matrimonio/i)
-await runMarry(spouse, sender)
+assert.match(replies.at(-1).text, /responde a este mensaje con \*%marry\*/i)
+assert.doesNotMatch(replies.at(-1).text, /\d{8,}/, 'la propuesta no debe pedir copiar un número largo')
+const acceptance = message(spouse)
+acceptance.quoted = { sender: conn.user.id }
+await marryHandler(acceptance, { conn, command: 'marry', text: '', usedPrefix: '%' })
 assert.equal(global.db.data.users[sender].marry, spouse, 'la aceptación debe vincular a ambos usuarios')
 assert.equal(global.db.data.users[spouse].marry, sender, 'la pareja debe tener el vínculo recíproco')
 assert.match(replies.at(-1).text, /se han casado/i)

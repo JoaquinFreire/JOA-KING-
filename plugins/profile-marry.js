@@ -32,13 +32,25 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
     return conn.reply(m.chat, `💔 *${senderUser.name || m.pushName || 'Vos'}* y *${spouseName}* se han divorciado.`, m)
   }
 
+  const now = Date.now()
+  for (const [proposer, proposal] of proposals) {
+    if (proposal.expiresAt <= now) proposals.delete(proposer)
+  }
+
   const mentionedUsers = await getMentionedUsers(m, conn, text)
   const quotedUser = m.quoted ? await m.quoted.sender : null
-  const target = mentionedUsers[0] || quotedUser
+  const quotedSenderId = typeof quotedUser === 'string' ? quotedUser.split(':')[0] : ''
+  const botId = typeof conn.user?.id === 'string' ? conn.user.id.split(':')[0] : ''
+  const explicitTarget = mentionedUsers[0] || (quotedSenderId === botId ? null : quotedUser)
+  const incomingProposals = [...proposals].filter(([, proposal]) => proposal.recipient === sender)
+  if (!explicitTarget && incomingProposals.length > 1) {
+    return conn.reply(m.chat, 'ꕥ Tenés varias propuestas pendientes. Mencioná a quién querés responder.', m)
+  }
+  const target = explicitTarget || incomingProposals[0]?.[0]
   if (!target) {
     return conn.reply(
       m.chat,
-      `❀ Mencioná a alguien o respondé a su mensaje para proponer o aceptar matrimonio.\n> Ejemplo: *${usedPrefix}${command} @usuario*`,
+      `❀ Mencioná a alguien para proponerle matrimonio. Para aceptar, responde *${usedPrefix}${command}* al mensaje de la propuesta.`,
       m
     )
   }
@@ -52,11 +64,6 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
   if (targetUser.marry) {
     const spouse = users[targetUser.marry]
     return conn.reply(m.chat, `ꕥ *${targetUser.name || target.split('@')[0]}* ya está casado/a con *${spouse?.name || targetUser.marry.split('@')[0]}*.`, m)
-  }
-
-  const now = Date.now()
-  for (const [proposer, proposal] of proposals) {
-    if (proposal.expiresAt <= now) proposals.delete(proposer)
   }
 
   const incomingProposal = proposals.get(target)
@@ -79,7 +86,7 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
   }, proposalDuration).unref?.()
   return conn.reply(
     m.chat,
-    `♡ *${targetUser.name || target.split('@')[0]}*, *${senderUser.name || m.pushName || 'alguien'}* te propuso matrimonio. Para aceptar, responde mencionándolo con *${usedPrefix}${command} @${sender.split('@')[0]}*. La propuesta vence en 2 minutos.`,
+    `♡ *${targetUser.name || target.split('@')[0]}*, *${senderUser.name || m.pushName || 'alguien'}* te propuso matrimonio. Para aceptar, responde a este mensaje con *${usedPrefix}${command}*. La propuesta vence en 2 minutos.`,
     m
   )
 }

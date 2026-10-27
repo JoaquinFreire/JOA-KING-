@@ -259,6 +259,8 @@ let txt = `
 > 𓃦 Proponer matrimonio; responde #marry para aceptar una propuesta.
  ✿  *#profile* + <@Mencion>
 > 𓃦 Ver tu perfil.
+ ✿  *%set pais* + [país] | *%set pais auto*
+> 𓃦 Elegir el país de tu perfil o volver a detectarlo por el prefijo del número.
  ✿  *#setbirth* + [fecha]
 > 𓃦 Establecer tu fecha de cumpleaños.
  ✿  *#setdescription • #setdesc* + [Descripcion]
@@ -303,6 +305,8 @@ let txt = `
 > 𓃦 Expulsar a un usuario del grupo.
  ✿  *%ban* + <@usuario> | {responder mensaje}
 > 𓃦 Impedir que un usuario use los comandos del bot.
+ ✿  *%list ban*
+> 𓃦 Ver usuarios y chats baneados.
  ✿  *%unban* + <@usuario> | {responder mensaje}
 > 𓃦 Restaurar el acceso a los comandos del bot.
  ✿  *#onlyadmin* + [enable/disable]
@@ -363,6 +367,10 @@ let txt = `
 > 𓃦 Ver tu colección o consultar la de otra persona, en partes de hasta 100 (ej.: *%pjs 2 @usuario*).
  ✿  *%toppj • %gpjs • %verpj <personaje> • %overpj <personaje>*
 > 𓃦 Ver rankings y fichas; %gpjs muestra el top 20 por valor y oculta los GIF no reclamados; %overpj muestra GIF antes del reclamo (owner).
+ ✿  *%info mudae • %infomudae • %infopj <personaje>*
+> 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
+ ✿  *%addpj / %sugpj / %aceptarpj*
+> 𓃦 Cada 7 personajes aceptados que aportes, recibís un reclamo extra acumulable.
  ✿  *%ainfo <álbum>*
 > 𓃦 Ver los personajes del álbum y sus valores.
  ✿  *%albumespj*

@@ -2,10 +2,13 @@ import { readFileSync, writeFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 
 const chistesFile = fileURLToPath(new URL('../chistes.json', import.meta.url))
-const superscriptDigits = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 
-const formatNumber = (number) => Array.from(String(number), (digit) => superscriptDigits[Number(digit)]).join('')
-const formatChiste = (chiste) => `😂 ───────────── 😂\n   _*${chiste.text}*_\n😂 ───────────── 😂\n\n> _${chiste.author}_`
+const italicLetters = Array.from('𝑎𝑏𝑐𝑑𝑒𝑓𝑔ℎ𝑖𝑗𝑘𝑙𝑚𝑛𝑜𝑝𝑞𝑟𝑠𝑡𝑢𝑣𝑤𝑥𝑦𝑧')
+const formatAuthor = (author) => Array.from(String(author).normalize('NFD').toLowerCase(), (character) => {
+  const codePoint = character.codePointAt(0)
+  return codePoint >= 97 && codePoint <= 122 ? italicLetters[codePoint - 97] : character
+}).join('')
+const formatChiste = (chiste) => `“${chiste.text}”\n\n> _${formatAuthor(chiste.author)}_`
 const readChistes = () => {
   const chistes = JSON.parse(readFileSync(chistesFile, 'utf8'))
   return Array.isArray(chistes) ? chistes : []
@@ -25,8 +28,8 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
     }
     if (!chistes.length) return conn.reply(m.chat, 'Todavía no hay chistes en la lista.', m)
 
-    const list = chistes.map((chiste, index) => `${formatNumber(index + 1)} ${formatChiste(chiste)}`).join('\n\n')
-    return conn.reply(m.chat, `😂 *Lista de chistes (${chistes.length})*\n\n${list}`, m)
+    const list = chistes.map((chiste, index) => `*${index + 1}.* ${formatChiste(chiste)}`).join('\n\n')
+    return conn.reply(m.chat, `🎭 *Lista de chistes · ${chistes.length}*\n\n${list}`, m)
   }
 
   if (command === 'addchiste') {
@@ -82,9 +85,21 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
 
   const index = Math.floor(Math.random() * chistes.length)
   const chiste = chistes[index]
-  const sender = String(m.sender || '').split('@')[0].split(':')[0]
-  const message = `${formatNumber(index + 1)} 😂 @${sender} cuenta un chiste:\n\n${formatChiste(chiste)}`
-  return conn.sendMessage(m.chat, { text: message, mentions: [m.sender].filter(Boolean) }, { quoted: m })
+  const mentionedJid = await m.mentionedJid
+  const contextMentions = m.msg?.contextInfo?.mentionedJid ||
+    m.message?.extendedTextMessage?.contextInfo?.mentionedJid || []
+  const parsedMentions = typeof conn.parseMention === 'function' ? conn.parseMention(text || '') : []
+  const target = [
+    ...(Array.isArray(mentionedJid) ? mentionedJid : []),
+    ...(Array.isArray(contextMentions) ? contextMentions : [contextMentions]),
+    ...(Array.isArray(parsedMentions) ? parsedMentions : []),
+  ].find((jid) => typeof jid === 'string' && jid) || m.sender
+  const targetNumber = String(target || '').split('@')[0].split(':')[0]
+  const dedication = target === m.sender
+    ? `🎭 Chiste para @${targetNumber}`
+    : `🎭 Un chiste para @${targetNumber}`
+  const message = `${dedication}\n\n${formatChiste(chiste)}`
+  return conn.sendMessage(m.chat, { text: message, mentions: [target].filter(Boolean) }, { quoted: m })
 }
 
 handler.help = ['chiste', 'addchiste autor + chiste', 'edit chiste número autor + chiste', 'eliminar chiste número', 'list chiste']

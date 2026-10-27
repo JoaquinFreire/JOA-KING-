@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 
 const sender = '5491111111111@s.whatsapp.net'
 const spouse = '5491222222222@s.whatsapp.net'
@@ -19,14 +22,27 @@ global.db = {
   },
 }
 
+const mudaeDataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-profile-test-'))
+process.env.MUDAE_DATA_DIR = mudaeDataDirectory
+process.env.MUDAE_CATALOG_FILE = path.join(mudaeDataDirectory, 'catalog.json')
 const { default: misexoHandler } = await import('../plugins/profile-misex.js')
 const { default: marryHandler } = await import('../plugins/profile-marry.js')
+const { default: profileHandler } = await import('../plugins/profile-profile.js')
+const { default: profileSetHandler } = await import('../plugins/profile-setprofile.js')
 const replies = []
+const sent = []
 const conn = {
   user: { id: '5491000000000@s.whatsapp.net' },
   async reply(chat, text) {
     replies.push({ chat, text })
     return text
+  },
+  async profilePictureUrl() {
+    throw new Error('No profile picture in test')
+  },
+  async sendMessage(chat, content) {
+    sent.push({ chat, content })
+    return content
   },
 }
 const message = (user, mentionedJid = []) => ({
@@ -35,6 +51,10 @@ const message = (user, mentionedJid = []) => ({
   pushName: global.db.data.users[user]?.name,
   isGroup: true,
   mentionedJid,
+  async reply(text) {
+    replies.push({ chat: this.chat, text })
+    return text
+  },
 })
 const runMisexo = (user, text, mentionedJid, isOwner = false) => misexoHandler(message(user, mentionedJid), {
   conn,
@@ -85,4 +105,40 @@ assert.match(replies.at(-1).text, /se han divorciado/i)
 await marryHandler(message(sender), { conn, command: 'divorce', text: '', usedPrefix: '%' })
 assert.match(replies.at(-1).text, /no estás casado/i, 'divorce debe informar cuando no hay pareja')
 
+await profileHandler(message(sender), {
+  conn,
+  participants: [{ id: sender, phoneNumber: '5491111111111' }],
+  usedPrefix: '%',
+})
+assert.match(sent.at(-1).content.caption, /🌎 País: \*Argentina\*/, 'el país debe inferirse del prefijo argentino')
+
+await profileSetHandler(message(sender), {
+  conn,
+  command: 'set',
+  text: 'pais Perú',
+  usedPrefix: '%',
+})
+assert.equal(global.db.data.users[sender].country, 'Perú', 'el país del perfil se puede personalizar')
+await profileHandler(message(sender), {
+  conn,
+  participants: [{ id: sender, phoneNumber: '5491111111111' }],
+  usedPrefix: '%',
+})
+assert.match(sent.at(-1).content.caption, /🌎 País: \*Perú\*/, 'el país manual debe tener prioridad sobre el prefijo')
+
+await profileSetHandler(message(sender), {
+  conn,
+  command: 'set',
+  text: 'pais auto',
+  usedPrefix: '%',
+})
+assert.equal(global.db.data.users[sender].country, undefined, 'auto debe borrar la selección manual')
+await profileHandler(message(sender), {
+  conn,
+  participants: [{ id: sender, phoneNumber: '5191111111111' }],
+  usedPrefix: '%',
+})
+assert.match(sent.at(-1).content.caption, /🌎 País: \*Perú\*/, 'el modo automático debe detectar el prefijo peruano')
+
 console.log('Todos los tests de perfil pasaron')
+await fs.rm(mudaeDataDirectory, { recursive: true, force: true })

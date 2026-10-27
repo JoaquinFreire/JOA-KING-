@@ -4,11 +4,28 @@ import moment from 'moment-timezone'
 
 const handler = async (m, { conn, command, usedPrefix, text }) => {
 try {
-const user = global.db.data.users[m.sender]
+const user = global.db.data.users[m.sender] || (global.db.data.users[m.sender] = {})
 if (command === 'setprofile') {
-return m.reply(`✦ Ingresa la categoría que quieras modificar.\n\n🜸 *_Categorías disponibles:_*\n\n*• ${usedPrefix}setbirth _<01/01/2000|(dia/mes/año)>_*\n> *Establece tu fecha de cumpleaños.*\n*• ${usedPrefix}delbirth*\n> *Borra tu fecha de cumpleaños establecida.*\n*• ${usedPrefix}setgenre _<Hombre|Mujer>_*\n> *Establece tu género.*\n*• ${usedPrefix}delgenre*\n> *Borra tu género establecido.*\n*• ${usedPrefix}setdesc _<texto>_*\n> *Establece una descripción para tu perfil.*\n*• ${usedPrefix}deldesc*\n> *Borra tu descripción establecida.*`)
+return m.reply(`✦ Ingresa la categoría que quieras modificar.\n\n🜸 *_Categorías disponibles:_*\n\n*• ${usedPrefix}setbirth _<01/01/2000|(dia/mes/año)>_*\n> *Establece tu fecha de cumpleaños.*\n*• ${usedPrefix}delbirth*\n> *Borra tu fecha de cumpleaños establecida.*\n*• ${usedPrefix}setgenre _<Hombre|Mujer>_*\n> *Establece tu género.*\n*• ${usedPrefix}delgenre*\n> *Borra tu género establecido.*\n*• ${usedPrefix}set pais _<país|auto>_*\n> *Establece tu país o vuelve a detectarlo por tu número.*\n*• ${usedPrefix}setdesc _<texto>_*\n> *Establece una descripción para tu perfil.*\n*• ${usedPrefix}deldesc*\n> *Borra tu descripción establecida.*`)
 }
 switch (command) {
+case 'set': {
+const [category, ...countryParts] = String(text || '').trim().split(/\s+/)
+if (String(category || '').toLowerCase() !== 'pais') return
+const country = countryParts.join(' ').trim()
+if (!country) return conn.reply(m.chat, `Uso: ${usedPrefix}set pais <país|auto>\nEjemplo: ${usedPrefix}set pais Argentina`, m)
+if (/^auto$/i.test(country)) {
+delete user.country
+delete user.pais
+return conn.reply(m.chat, '❀ Tu país volverá a detectarse según el prefijo de tu número.', m)
+}
+if (country.length > 50 || /\d/.test(country)) {
+return conn.reply(m.chat, 'ꕥ Escribe un país válido, sin números.', m)
+}
+user.country = country.replace(/\s+/g, ' ')
+delete user.pais
+return conn.reply(m.chat, `❀ Tu país se estableció como: *${user.country}*.`, m)
+}
 case 'setbirth': {
 if (!text) return conn.reply(m.chat, `❀ Debes ingresar una fecha válida para tu cumpleaños.\n\n> ✐ Ejemplo » *${usedPrefix + command} 01/01/2000* (día/mes/año)`, m)
 function validarFechaNacimiento(text) {
@@ -91,9 +108,9 @@ break
 m.reply(`⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${error.message}`)
 }}
 
-handler.help = ['setprofile', 'setbirth', 'delbirth', 'setgenre', 'setgenero', 'delgenre', 'setdescription', 'setdesc', 'deldescription', 'deldesc']
+handler.help = ['setprofile', 'set', 'set pais <país|auto>', 'setbirth', 'delbirth', 'setgenre', 'setgenero', 'delgenre', 'setdescription', 'setdesc', 'deldescription', 'deldesc']
 handler.tags = ['rg']
-handler.command = ['setprofile', 'setbirth', 'delbirth', 'setgenre', 'setgenero', 'delgenre', 'setdescription', 'setdesc', 'deldescription', 'deldesc']
+handler.command = ['setprofile', 'set', 'setbirth', 'delbirth', 'setgenre', 'setgenero', 'delgenre', 'setdescription', 'setdesc', 'deldescription', 'deldesc']
 handler.group = true
 
 export default handler

@@ -6,6 +6,9 @@ let user = a => '@' + a.split('@')[0]
 let toM = a => '@' + a.split('@')[0]
 let pickRandom = list => list[Math.floor(Math.random() * list.length)]
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+const blendColor = (start, end, amount) => start.map((channel, index) =>
+  Math.round(channel + (end[index] - channel) * amount)
+)
 const percentageGames = {
 gay: { label: 'gay', emoji: '🏳️‍🌈' },
 lesbiana: { label: 'lesbiana', emoji: '🏳️‍🌈' },
@@ -56,7 +59,7 @@ try {
 let ps = [...new Set((groupMetadata?.participants || []).map(v => v.id || v.jid).filter(Boolean))]
 if (command === 'gay2') {
 const mentionedJid = await m.mentionedJid
-const target = mentionedJid?.[0] || (m.quoted && await m.quoted.sender) || conn.parseMention(text || '')?.[0] || m.sender
+const target = (Array.isArray(mentionedJid) ? mentionedJid[0] : '') || (m.quoted && await m.quoted.sender) || conn.parseMention(text || '')?.[0] || m.sender
 const profileUrl = await conn.profilePictureUrl(target, 'image')
 const image = await Jimp.read(profileUrl)
 const colors = [
@@ -67,11 +70,17 @@ const colors = [
   [0, 77, 255],
   [117, 7, 135],
 ]
-const stripeHeight = Math.ceil(image.bitmap.height / colors.length)
-for (const [index, [red, green, blue]] of colors.entries()) {
-const stripe = await Jimp.create(image.bitmap.width, Math.min(stripeHeight, image.bitmap.height - index * stripeHeight), Jimp.rgbaToInt(red, green, blue, 82))
-image.composite(stripe, 0, index * stripeHeight)
+const gradient = await Jimp.create(1, image.bitmap.height, 0x00000000)
+for (let y = 0; y < image.bitmap.height; y += 1) {
+const colorPosition = y / Math.max(1, image.bitmap.height - 1) * (colors.length - 1)
+const colorIndex = Math.floor(colorPosition)
+const start = colors[colorIndex]
+const end = colors[Math.min(colorIndex + 1, colors.length - 1)]
+const [red, green, blue] = blendColor(start, end, colorPosition - colorIndex)
+gradient.setPixelColor(Jimp.rgbaToInt(red, green, blue, 82), 0, y)
 }
+gradient.resize(image.bitmap.width, image.bitmap.height, Jimp.RESIZE_BILINEAR)
+image.composite(gradient, 0, 0)
 const result = await image.getBufferAsync(Jimp.MIME_JPEG)
 return conn.sendMessage(m.chat, {
 image: result,

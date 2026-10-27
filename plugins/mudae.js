@@ -18,6 +18,7 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIM_LIMIT: 2,
   CLAIM_COOLDOWN: 60 * 60 * 1000,
   CLAIM_DURATION: 60 * 1000,
+  EXTRA_CLAIM_CHARACTER_THRESHOLD: 7,
   GIFT_ROLL_PROBABILITY: 0.01,
   GIFT_CHARACTER_VALUE: 6767,
   GIFT_REVEAL_DELAY: 5000,
@@ -70,6 +71,7 @@ let catalogLock = Promise.resolve()
 let catalogCache = null
 let catalogFileSignature = null
 let catalogLoad = null
+const DEFAULT_CHARACTER_CREATOR = '5493513117202@s.whatsapp.net'
 const reactionListenerSymbol = Symbol.for('joa-king.mudae.reaction-listener')
 const guessGameTimers = new Map()
 
@@ -103,6 +105,9 @@ const defaultState = (groupId) => ({
   voteCooldowns: {},
   pendingVotes: {},
   guessVoteCredits: {},
+  acceptedCharacterAdds: {},
+  bonusClaimCredits: {},
+  enabledAt: null,
   lastRollAt: 0,
   activeRolls: [],
   pendingTrade: null,
@@ -137,6 +142,8 @@ const normalizeCatalogCharacter = (character) => {
   const imageUrl = String(character?.imageUrl || character?.imagen || '').trim()
   const cloudinaryPublicId = String(character?.cloudinaryPublicId || '').trim()
   const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
+  const createdAt = Number(character?.createdAt || 0)
+  const addedAt = Number(character?.addedAt || character?.createdAt || 0)
   return {
     id: String(character?.id || crypto.randomUUID()),
     name,
@@ -146,7 +153,11 @@ const normalizeCatalogCharacter = (character) => {
     cloudinaryPublicId,
     mediaType,
     isGift: mediaType === 'video',
-    createdAt: Number(character?.createdAt || Date.now()),
+    ...(Number.isFinite(createdAt) && createdAt > 0 ? { createdAt } : {}),
+    ...(Number.isFinite(addedAt) && addedAt > 0 ? { addedAt } : {}),
+    ...(normalizeJid(character?.addedBy || character?.suggestedBy)
+      ? { addedBy: normalizeJid(character.addedBy || character.suggestedBy) }
+      : {}),
   }
 }
 
@@ -400,12 +411,25 @@ const loadState = async (groupId) => {
     state.activeRolls = state.activeRolls
       .filter((roll) => roll && typeof roll.messageId === 'string' && typeof roll.characterId === 'string' && Number.isFinite(Number(roll.expiresAt)))
       .map((roll) => ({ ...roll, expiresAt: Number(roll.expiresAt) }))
-    for (const key of ['rollCounts', 'rollCooldowns', 'claimCounts', 'claimCooldowns', 'tradeCooldowns', 'voteCooldowns', 'pendingVotes']) {
+    for (const key of [
+      'rollCounts',
+      'rollCooldowns',
+      'claimCounts',
+      'claimCooldowns',
+      'tradeCooldowns',
+      'voteCooldowns',
+      'pendingVotes',
+      'acceptedCharacterAdds',
+      'bonusClaimCredits',
+    ]) {
       if (!state[key] || typeof state[key] !== 'object' || Array.isArray(state[key])) {
         state[key] = {}
         migrated = true
       }
     }
+    state.enabledAt = Number.isFinite(Number(state.enabledAt)) && Number(state.enabledAt) > 0
+      ? Number(state.enabledAt)
+      : null
     state.lastRollAt = Number(state.lastRollAt || 0)
     state.albums = state.albums.map((album) => {
       const normalized = normalizeMudaeLabel(album)
@@ -447,6 +471,47 @@ const loadState = async (groupId) => {
   } finally {
     if (stateLoads.get(groupId) === loading) stateLoads.delete(groupId)
   }
+}
+
+export const getMudaeProfileStats = async (groupId, userId) => {
+  let characters = stateCache.get(groupId)?.characters
+  if (!characters) {
+    let serializedState
+    try {
+      serializedState = await fs.readFile(getStateFile(groupId), 'utf8')
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw new Error(`No se pudo leer el estado de Mudae: ${error.message}`)
+      if (!migrateLegacyState) return { count: 0, value: 0 }
+      try {
+        serializedState = await fs.readFile(getLegacyStateFile(groupId), 'utf8')
+      } catch (legacyError) {
+        if (legacyError?.code === 'ENOENT') return { count: 0, value: 0 }
+        throw new Error(`No se pudo leer el estado anterior de Mudae: ${legacyError.message}`)
+      }
+    }
+
+    let state
+    try {
+      state = JSON.parse(serializedState)
+    } catch (error) {
+      throw new Error(`El estado de Mudae está dañado: ${error.message}`)
+    }
+    if (!state || typeof state !== 'object' || state.groupId !== groupId || !Array.isArray(state.characters)) {
+      throw new Error('El estado de Mudae tiene una estructura inválida.')
+    }
+    characters = state.characters
+  }
+
+  const normalizedUserId = normalizeJid(userId)
+  let count = 0
+  let value = 0
+  for (const character of characters) {
+    if (normalizeJid(character.owner) !== normalizedUserId) continue
+    count += 1
+    const characterValue = Number(character.value)
+    if (Number.isFinite(characterValue)) value += characterValue
+  }
+  return { count, value }
 }
 
 const saveState = async (state) => {
@@ -862,7 +927,7 @@ const revealGuessGame = async (conn, state, game, winner = '') => {
     ? `🎉 @${winner.split('@')[0]} adivinó correctamente y ganó la ronda. Puede volver a votar con *%votarpj*.`
     : '⏰ Se terminó la ronda. ¡Acá está la respuesta:'
   return conn.sendMessage(state.groupId, {
-    image: { url: character.imageUrl },
+    image: { url: getOptimizedCharacterImageUrl(character.imageUrl) },
     caption: `${winLine}\n\n🎴 *${character.name}*\n📚 ${character.album}`,
     mentions: winner ? [winner] : [],
   })
@@ -1033,6 +1098,49 @@ const getPhoneNumber = (value) => {
   return digits.length >= 7 && digits.length <= 15 ? digits : ''
 }
 
+const getOptimizedCharacterImageUrl = (imageUrl) => {
+  try {
+    const url = new URL(imageUrl)
+    if (url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/')) {
+      url.pathname = url.pathname.replace('/image/upload/', '/image/upload/w_900,c_limit,q_auto:good/')
+    }
+    return url.toString()
+  } catch {
+    return imageUrl
+  }
+}
+
+const resolvePhoneJid = async (conn, groupId, jid) => {
+  const normalizedJid = normalizeJid(jid)
+  const phoneNumber = getPhoneNumber(normalizedJid)
+  if (phoneNumber) return `${phoneNumber}@s.whatsapp.net`
+  if (!normalizedJid.endsWith('@lid')) return ''
+
+  const cachedJid = global.lidResolver?.getUserInfo?.(normalizedJid.split('@')[0])?.jid
+  const cachedPhoneNumber = getPhoneNumber(cachedJid)
+  if (cachedPhoneNumber) return `${cachedPhoneNumber}@s.whatsapp.net`
+  if (typeof conn.groupMetadata !== 'function') return ''
+
+  try {
+    const metadata = await conn.groupMetadata(groupId)
+    const participant = metadata?.participants?.find((entry) =>
+      [entry.id, entry.jid, entry.lid].some((candidate) => normalizeJid(candidate) === normalizedJid)
+    )
+    const participantPhone = getPhoneNumber(participant?.phoneNumber) ||
+      getPhoneNumber(participant?.jid) ||
+      getPhoneNumber(participant?.id)
+    return participantPhone ? `${participantPhone}@s.whatsapp.net` : ''
+  } catch (error) {
+    console.warn(`[MUDAE] No se pudo resolver el número de ${normalizedJid}:`, error?.message || error)
+    return ''
+  }
+}
+
+const formatPhoneLabel = async (conn, groupId, jid) => {
+  const phoneJid = await resolvePhoneJid(conn, groupId, jid)
+  return phoneJid ? `+${getPhoneNumber(phoneJid)}` : 'Número no disponible'
+}
+
 const createGroupUserDisplayResolver = (conn, groupId) => {
   let participantsPromise
   const displayCache = new Map()
@@ -1140,6 +1248,35 @@ const ensureEnabled = async (m, conn) => {
   return state
 }
 
+const recordAcceptedCharacterContribution = (state, contributor) => {
+  const jid = normalizeJid(contributor)
+  if (!jid) return { progress: 0, creditsAdded: 0, bonusCredits: 0 }
+
+  state.acceptedCharacterAdds ||= {}
+  state.bonusClaimCredits ||= {}
+  const total = (Number(state.acceptedCharacterAdds[jid]) || 0) + 1
+  const threshold = MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD
+  const creditsAdded = Math.floor(total / threshold)
+  const progress = total % threshold
+  state.acceptedCharacterAdds[jid] = progress
+  if (creditsAdded) {
+    state.bonusClaimCredits[jid] = (Number(state.bonusClaimCredits[jid]) || 0) + creditsAdded
+  }
+  return {
+    progress,
+    creditsAdded,
+    bonusCredits: Number(state.bonusClaimCredits[jid]) || 0,
+  }
+}
+
+const formatContributionReward = (contribution, contributor) => {
+  const tag = contributor ? `@${contributor.split('@')[0]}` : 'Tu aporte'
+  const remaining = MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD - contribution.progress
+  return contribution.creditsAdded
+    ? `\n🎉 ¡${tag} sumó ${contribution.creditsAdded} reclamo${contribution.creditsAdded === 1 ? '' : 's'} extra${contribution.creditsAdded === 1 ? '' : 's'}! Tiene ${contribution.bonusCredits} disponible${contribution.bonusCredits === 1 ? '' : 's'} y necesita ${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} personajes aceptados para el próximo.`
+    : `\n🎴 Aporte aceptado de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} para su próximo reclamo extra; faltan ${remaining}.`
+}
+
 const replyAmbiguous = async (conn, m, matches) => {
   const lines = matches.map((character) => `• *${character.name}* — ${character.album}`)
   return conn.reply(m.chat, `Coincide en más de un álbum. Indicá álbum y personaje:\n${lines.join('\n')}`, m)
@@ -1201,24 +1338,31 @@ const processReaction = async (conn, update) => {
       return
     }
     const claimAvailableAt = Number(state.claimCooldowns[userJid] || 0)
-    if (claimAvailableAt > now) return
+    const bonusClaimCredits = Number(state.bonusClaimCredits[userJid] || 0)
+    if (claimAvailableAt > now && bonusClaimCredits <= 0) return
 
     character.owner = userJid
     character.claimedAt = now
-    const previousClaims = Number(state.claimCounts[userJid] || 0)
-    const nextClaimCount = (claimAvailableAt > 0 ? 0 : previousClaims) + 1
-    state.claimCounts[userJid] = nextClaimCount
-    if (nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT) {
-      state.claimCooldowns[userJid] = now + MUDAE_CONFIG.CLAIM_COOLDOWN
-    } else if (claimAvailableAt > 0) {
-      delete state.claimCooldowns[userJid]
+    const usedBonusClaim = bonusClaimCredits > 0
+    let nextClaimCount = Number(state.claimCounts[userJid] || 0)
+    if (usedBonusClaim) {
+      state.bonusClaimCredits[userJid] = bonusClaimCredits - 1
+      if (!state.bonusClaimCredits[userJid]) delete state.bonusClaimCredits[userJid]
+    } else {
+      nextClaimCount = (claimAvailableAt > 0 ? 0 : nextClaimCount) + 1
+      state.claimCounts[userJid] = nextClaimCount
+      if (nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT) {
+        state.claimCooldowns[userJid] = now + MUDAE_CONFIG.CLAIM_COOLDOWN
+      } else if (claimAvailableAt > 0) {
+        delete state.claimCooldowns[userJid]
+      }
     }
     state.activeRolls.splice(rollIndex, 1)
     await saveState(state)
 
     const name = await getDisplayName(conn, userJid)
     await conn.sendMessage(groupId, {
-      text: `🎉 *¡Reclamado!*\n\n🎴 *${character.name}*\n📚 ${character.album} · ${formatMoney(character.value)}\n👑 @${userJid.split('@')[0]}${nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT ? '\n⏳ Agotaste tus 2 reclamos; podés reclamar de nuevo en 1 hora.' : ''}`,
+      text: `🎉 *¡Reclamado!*\n\n🎴 *${character.name}*\n📚 ${character.album} · ${formatMoney(character.value)}\n👑 @${userJid.split('@')[0]}${usedBonusClaim ? `\n✨ Usaste un reclamo extra; te quedan ${Number(state.bonusClaimCredits[userJid] || 0)}.` : nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT ? '\n⏳ Agotaste tus 2 reclamos; podés reclamar de nuevo en 1 hora.' : ''}`,
       mentions: [userJid],
     })
     console.log(`[MUDAE] ${character.id} reclamado por ${userJid} en ${groupId} (${name})`)
@@ -1249,11 +1393,21 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   const action = String(command || '').toLowerCase()
   const actor = getActorJid(m)
 
+  if ((action === 'rw' || action === 'verpj') && typeof m.react === 'function') {
+    Promise.resolve()
+      .then(() => m.react('🎴'))
+      .catch((error) => console.warn(`[MUDAE] No se pudo enviar la reacción de ${action}:`, error?.message || error))
+  }
+
+  if (action === 'info' && normalizeMudaeIdentity(text) !== 'mudae') return
+
   if (action === 'onmudae' || action === 'offmudae') {
     if (!isROwner && !isOwner) return conn.reply(m.chat, 'Solo el owner del bot puede activar o desactivar Mudae.', m)
     return withGroupLock(m.chat, async () => {
       const state = await loadState(m.chat)
+      const wasEnabled = state.enabled
       state.enabled = action === 'onmudae'
+      if (state.enabled && !wasEnabled) state.enabledAt = Date.now()
       if (!state.enabled) {
         state.activeRolls = []
         state.guessGame = null
@@ -1263,8 +1417,43 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     })
   }
 
+  if ((action === 'info' && normalizeMudaeIdentity(text) === 'mudae') || action === 'infomudae') {
+    const current = await loadState(m.chat)
+    let claimed = 0
+    for (const character of current.characters) {
+      if (character.owner) claimed += 1
+    }
+    const total = current.characters.length
+    const remaining = total - claimed
+    const enabledAt = Number(current.enabledAt || current.createdAt) || 0
+    const enabledDate = enabledAt
+      ? `${new Date(enabledAt).toLocaleString('es-AR')}${current.enabledAt ? '' : ' (fecha aproximada)'}`
+      : 'Sin registro'
+    const status = current.enabled
+      ? `Activado desde: *${enabledDate}*`
+      : `Estado: *Desactivado*${enabledDate !== 'Sin registro' ? `\nÚltima activación: *${enabledDate}*` : ''}`
+    const resetStatus = remaining
+      ? `Cuando se me cante o *si llenan los albumes que tiene pocos* con _%albumespj 1_ verán por pagina.`
+      : 'Los personajes actuales ya están reclamados; listo para reiniciar.'
+
+    return conn.reply(
+      m.chat,
+      `╭━━━〔 🎴 *ESTADO DE MUDAE* 〕━━━╮
+${status}
+
+📚 Álbumes: *${current.albums.length.toLocaleString('es-AR')}*
+🎴 Personajes totales: *${total.toLocaleString('es-AR')}*
+👑 Reclamados: *${claimed.toLocaleString('es-AR')}*
+✨ Disponibles: *${remaining.toLocaleString('es-AR')}*
+
+🔄 Fecha de reinicio: *${resetStatus}*
+╰━━━━━━━━━━━━━━━━━━━━╯`,
+      m
+    )
+  }
+
   if (action === 'menumudae') {
-    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 3)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
+    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%info mudae / %infomudae* — ver álbumes, personajes reclamados/disponibles y condición de reinicio\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas y reclamos extra\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%infopj <nombre>* — consultar álbum, valor, estado, fecha y número de quien lo agregó\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 3)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- Cada 7 personajes aceptados que aportes, recibís 1 reclamo extra; se gastan primero y se acumulan.\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
   }
 
   if (action === 'cd') {
@@ -1289,6 +1478,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       : claimCooldownAt > 0 || recordedClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT
         ? 0
         : recordedClaimCount
+    const bonusClaimCredits = Number(current.bonusClaimCredits[actor] || 0)
     const activeRolls = current.activeRolls.filter((roll) => roll.expiresAt > now)
     const activeCharacterIds = new Set(activeRolls.map((roll) => roll.characterId))
     const hasAvailableCharacter = current.characters.some((character) => !activeCharacterIds.has(character.id))
@@ -1296,7 +1486,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const remainingRolls = Math.max(0, MUDAE_CONFIG.ROLL_LIMIT - rollCount)
     const waits = [
       `🎲 Tiradas RW: ${remainingRolls}/${MUDAE_CONFIG.ROLL_LIMIT}${!hasAvailableCharacter ? ' · no hay personajes para tirar' : !hasActiveVote ? ' · necesitás votar' : rollCooldown > 0 ? ` · disponibles en ${formatWait(rollCooldown)}` : ''}`,
-      `❤️ Reclamos: ${Math.max(0, MUDAE_CONFIG.CLAIM_LIMIT - claimCount)}/${MUDAE_CONFIG.CLAIM_LIMIT}${claimCooldown > 0 ? ` · disponibles en ${formatWait(claimCooldown)}` : ''}`,
+      `❤️ Reclamos: ${Math.max(0, MUDAE_CONFIG.CLAIM_LIMIT - claimCount)}/${MUDAE_CONFIG.CLAIM_LIMIT}${bonusClaimCredits ? ` +${bonusClaimCredits} extra · se gastan primero` : ''}${claimCooldown > 0 ? ` · ${bonusClaimCredits ? 'los normales vuelven' : 'disponibles'} en ${formatWait(claimCooldown)}` : ''}`,
       `🗳️ Voto: ${voteCooldown > 0 ? `nuevo voto disponible en ${formatWait(voteCooldown)} · tiradas habilitadas` : 'disponible'}`,
     ]
     if (activeRolls.length) {
@@ -1349,7 +1539,15 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       if (freshMatches.length > 1) return replyAmbiguous(conn, m, freshMatches)
       const suggestion = freshMatches[0]
       if (!suggestion) return conn.reply(m.chat, 'Esa sugerencia ya no esta pendiente.', m)
-      const accepted = { ...suggestion, owner: null }
+      const suggester = normalizeJid(suggestion.suggestedBy)
+      const recordedSuggester = await resolvePhoneJid(conn, m.chat, suggester) || suggester
+      const acceptedAt = Date.now()
+      const accepted = {
+        ...suggestion,
+        owner: null,
+        addedBy: recordedSuggester,
+        addedAt: acceptedAt,
+      }
       const identity = normalizeMudaeIdentity(accepted.name)
       await withCatalogLock(async () => {
         const catalog = await loadCatalog()
@@ -1362,14 +1560,14 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         syncStateWithCatalog(current, catalog)
       })
       current.pendingCharacterSuggestions = current.pendingCharacterSuggestions.filter((item) => item.id !== suggestion.id)
-      const suggester = normalizeJid(suggestion.suggestedBy)
+      const contribution = recordAcceptedCharacterContribution(current, suggester)
       const bonusCharacter = await adjustInventoryValue(current, suggester, 69, false)
       await saveState(current)
       const reward = bonusCharacter
         ? `\n\n*${bonusCharacter.name}* subio +${formatMoney(69)} y ahora vale *${formatMoney(bonusCharacter.value)}*. Felicitaciones!`
         : '\n\nNo se pudo aplicar el aumento porque todavia no tiene personajes reclamados.'
       return conn.sendMessage(m.chat, {
-        text: `SUGERENCIA ACEPTADA\n\n*${accepted.name}*\nAlbum: ${accepted.album}${reward}\n\n@${suggester.split('@')[0]}, tu personaje fue aceptado.`,
+        text: `SUGERENCIA ACEPTADA\n\n*${accepted.name}*\nAlbum: ${accepted.album}${reward}${formatContributionReward(contribution, suggester)}\n\n@${suggester.split('@')[0]}, tu personaje fue aceptado.`,
         mentions: suggester ? [suggester] : [],
       }, { quoted: m })
     }).catch(async (error) => {
@@ -1506,6 +1704,9 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         const uploaded = isGift
           ? await uploadCharacterGif(media, mimeType)
           : await uploadCharacterImage(media, mimeType)
+        const recordedAddedBy = isAdminOrOwner(isOwner, isAdmin)
+          ? await resolvePhoneJid(conn, m.chat, actor) || actor
+          : actor
         const character = {
           id: crypto.randomUUID(),
           name: normalizeMudaeLabel(parts[1]),
@@ -1517,6 +1718,8 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
           isGift,
           owner: null,
           createdAt: Date.now(),
+          addedAt: Date.now(),
+          addedBy: recordedAddedBy,
         }
         if (!isAdminOrOwner(isOwner, isAdmin)) {
           current.pendingCharacterSuggestions.push({
@@ -1525,7 +1728,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
             suggestedAt: Date.now(),
           })
           await saveState(current)
-          return conn.reply(m.chat, `SUGERENCIA ENVIADA\n\n*${character.name}*\nAlbum: ${album}\nEl owner la revisara; podes verla con *${usedPrefix}verpj ${character.name}*.`, m)
+          return conn.reply(m.chat, `SUGERENCIA ENVIADA\n\n*${character.name}*\nAlbum: ${album}\nEl owner la revisará; podes verla con *${usedPrefix}verpj ${character.name}*.\n🎴 Cada ${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} personajes aceptados que aportes te da un reclamo extra; esta sugerencia contará solo si se acepta.`, m)
         }
         try {
           await withCatalogLock(async () => {
@@ -1548,14 +1751,15 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
           }
           throw saveError
         }
+        const contribution = recordAcceptedCharacterContribution(current, actor)
         const bonusCharacter = await adjustInventoryValue(current, actor, 69, false)
         await saveState(current)
         const bonusText = bonusCharacter
           ? `\n\n*${bonusCharacter.name}* subio +${formatMoney(69)} y ahora vale *${formatMoney(bonusCharacter.value)}*. Felicitaciones!`
           : '\n\nTodavia no tenes personajes reclamados para aplicar el aumento.'
         return conn.sendMessage(m.chat, {
-          text: `PERSONAJE AGREGADO PARA TODOS LOS GRUPOS\n*${character.name}*\n${character.album}\n${formatMoney(character.value)}${bonusText}`,
-          mentions: bonusCharacter ? [actor] : [],
+          text: `PERSONAJE AGREGADO PARA TODOS LOS GRUPOS\n*${character.name}*\n${character.album}\n${formatMoney(character.value)}${bonusText}${formatContributionReward(contribution, actor)}`,
+          mentions: actor ? [actor] : [],
         }, { quoted: m })
       })
     } catch (error) {
@@ -2062,7 +2266,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
           }, { quoted: m })
         } else {
           sent = await conn.sendMessage(m.chat, {
-            image: { url: character.imageUrl },
+            image: { url: getOptimizedCharacterImageUrl(character.imageUrl) },
             caption,
             mentions,
           }, { quoted: m })
@@ -2229,7 +2433,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         const suggestedBy = normalizeJid(suggestion.suggestedBy)
         const suggestedName = await getDisplayName(conn, suggestedBy)
         return conn.sendMessage(m.chat, {
-          image: { url: suggestion.imageUrl },
+          image: { url: getOptimizedCharacterImageUrl(suggestion.imageUrl) },
           caption: `PERSONAJE PENDIENTE DE APROBACION\n\n*${suggestion.name}*\nAlbum: ${suggestion.album}\nSugerido por: @${suggestedBy.split('@')[0]} (${suggestedName})\n\nTodavia no esta agregado al catalogo ni puede salir en tiradas o reclamarse.`,
           mentions: suggestedBy ? [suggestedBy] : [],
         }, { quoted: m })
@@ -2251,9 +2455,51 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       }, { quoted: m })
     }
     return conn.sendMessage(m.chat, {
-      image: { url: character.imageUrl },
+      image: { url: getOptimizedCharacterImageUrl(character.imageUrl) },
       caption: info,
       mentions: character.owner ? [character.owner] : [],
+    }, { quoted: m })
+  }
+
+  if (action === 'infopj') {
+    const query = String(text || '').trim()
+    if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}infopj <personaje>`, m)
+    const { character, matches } = findCharacter(state, query)
+    if (matches.length > 1) return replyAmbiguous(conn, m, matches)
+    if (!character) {
+      const pending = findPendingCharacterSuggestions(state, query)
+      if (pending.length > 1) return replyAmbiguous(conn, m, pending)
+      if (pending.length === 1) {
+        const suggestion = pending[0]
+        const suggestedBy = normalizeJid(suggestion.suggestedBy)
+        const suggestedByPhone = suggestedBy
+          ? await formatPhoneLabel(conn, m.chat, suggestedBy)
+          : `+${getPhoneNumber(DEFAULT_CHARACTER_CREATOR)}`
+        const suggestedAt = Number(suggestion.suggestedAt || 0)
+        return conn.sendMessage(m.chat, {
+          text: `🕓 *PERSONAJE PENDIENTE*\n\n🎴 *${suggestion.name}*\n📚 Álbum: ${suggestion.album}\n💰 Valor sugerido: ${formatMoney(suggestion.value)}\n🖼️ Medio: ${suggestion.mediaType === 'video' || suggestion.isGift ? 'GIF especial' : 'imagen'}\n✍️ Sugerido por: ${suggestedByPhone}\n📅 Fecha de sugerencia: ${suggestedAt ? new Date(suggestedAt).toLocaleString('es-AR') : 'No registrada'}\nEstado: esperando aprobación.`,
+        }, { quoted: m })
+      }
+      return conn.reply(m.chat, 'No encontré ese personaje en este grupo ni entre las sugerencias pendientes.', m)
+    }
+
+    const addedBy = normalizeJid(character.addedBy) || DEFAULT_CHARACTER_CREATOR
+    const addedAt = Number(character.addedAt || character.createdAt || 0)
+    const claimedBy = normalizeJid(character.owner)
+    const addedByPhone = await formatPhoneLabel(conn, m.chat, addedBy)
+    const claimedByPhone = claimedBy ? await formatPhoneLabel(conn, m.chat, claimedBy) : ''
+    const mediaType = character.mediaType === 'video' || character.isGift ? 'GIF especial' : 'imagen'
+    const lines = [
+      `🎴 *${character.name}*`,
+      `📚 Álbum: ${character.album}`,
+      `💰 Valor: ${formatMoney(character.value)}`,
+      `🔐 Estado: ${claimedBy ? `reclamado por +${getPhoneNumber(claimedByPhone) || claimedByPhone.replace(/^\+/, '')}` : 'disponible'}`,
+      `🖼️ Medio: ${mediaType}`,
+      `✍️ Agregado por: ${addedByPhone}`,
+      `📅 Fecha de alta: ${addedAt ? new Date(addedAt).toLocaleString('es-AR') : 'No registrada'}`,
+    ]
+    return conn.sendMessage(m.chat, {
+      text: `ℹ️ *FICHA DEL PERSONAJE*\n\n${lines.join('\n')}`,
     }, { quoted: m })
   }
 
@@ -2365,6 +2611,7 @@ handler.help = [
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'cd', 'quitarpj <nombre>', 'regalarpj <nombre> @usuario',
   'cambiarpj <tuyo> + <del otro>', 'aceptarcambio', 'suertepj <nombre>',
+  'info mudae', 'infomudae', 'infopj <personaje>',
   'personajes [página] [@usuario]', 'pjs [página] [@usuario]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishremove <personaje>', 'wishlist',
 ]
@@ -2373,6 +2620,7 @@ handler.command = [
   'onmudae', 'offmudae', 'menumudae', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aceptarpj', 'denegarpj', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'cd', 'quitarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
+  'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'albumespj', 'ainfo', 'toppj', 'gpjs', 'verpj', 'overpj', 'votarpj',
   'wish', 'wishremove', 'wishlist',
 ]

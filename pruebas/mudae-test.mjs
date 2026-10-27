@@ -42,6 +42,7 @@ const groupSeven = '120363000000000007@g.us'
 const groupEight = '120363000000000008@g.us'
 const groupNine = '120363000000000009@g.us'
 const groupTen = '120363000000000010@g.us'
+const bonusClaimGroup = '120363000000000028@g.us'
 const guessGroup = '120363000000000022@g.us'
 const guessTimeoutGroup = '120363000000000023@g.us'
 const paginationGroup = '120363000000000020@g.us'
@@ -398,6 +399,9 @@ try {
   assert.ok(handler.command.includes('gpjs'))
   assert.ok(handler.command.includes('overpj'))
   assert.ok(handler.command.includes('ainfo'))
+  assert.ok(handler.command.includes('info'))
+  assert.ok(handler.command.includes('infomudae'))
+  assert.ok(handler.command.includes('infopj'))
   assert.ok(handler.command.includes('editimpj'), 'editimpj debe funcionar como alias de editimgpj')
   assert.ok(!animeInfoHandler.command.includes('ainfo'))
   assert.ok(animeInfoHandler.command.includes('animedata'))
@@ -510,6 +514,8 @@ try {
   await fs.writeFile(filenameFor(bonusGroup), JSON.stringify(createState(bonusGroup, {
     characters: [secondCharacter],
     pendingCharacterSuggestions: [acceptedSuggestion],
+    acceptedCharacterAdds: { [userTwo]: MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD - 1 },
+    bonusClaimCredits: { [userTwo]: 1 },
   })), 'utf8')
   const suggestionDisplayGroup = '120363000000000025@g.us'
   const suggestedByLid = '207511361687632@lid'
@@ -544,6 +550,13 @@ try {
     1619,
     'el bonus de +69 por aceptar un personaje debe actualizar el catálogo'
   )
+  const acceptedCharacterState = await readState(bonusGroup)
+  const acceptedCharacter = acceptedCharacterState.characters.find((character) => character.id === acceptedSuggestion.id)
+  assert.equal(acceptedCharacter.addedBy, userTwo, 'la aceptación debe conservar quién propuso el personaje')
+  assert.ok(acceptedCharacter.addedAt, 'la aceptación debe guardar la fecha de alta')
+  assert.equal(acceptedCharacterState.acceptedCharacterAdds[userTwo], 0, 'al llegar a siete aportes el progreso se reinicia')
+  assert.equal(acceptedCharacterState.bonusClaimCredits[userTwo], 2, 'los reclamos extra deben acumularse')
+  assert.match(sent.at(-1).content.text, /reclamo extra/, 'la aceptación debe anunciar el reclamo extra ganado')
   await runCommand(conn, groupMessage(groupOne), 'votarpj', 'oku')
   assert.match(replies.at(-1).text, /voto pendiente/, 'votarpj debe resolver una palabra única que no esté al comienzo del nombre')
 
@@ -569,9 +582,11 @@ try {
     download: async () => Buffer.from('test gif'),
   }
   await runCommand(conn, quotedGifCommand, 'addpj', 'Dragon Ball Z + Special GIF', { isAdmin: true })
-  assert.match(replies.at(-1).text, /no acepta GIFs/, 'addpj no debe aceptar GIFs aunque lo use un admin')
-  await runCommand(conn, quotedGifCommand, 'addpj', 'Dragon Ball Z + Special GIF', { isOwner: true })
-  assert.match(replies.at(-1).text, /no acepta GIFs/, 'addpj debe rechazar GIFs incluso para el owner')
+  assert.match(replies.at(-1).text, /Solo el owner puede agregar personajes gift/, 'solo el owner puede agregar GIFs')
+  const ownerGifCommand = groupMessage(groupOne, userTwo)
+  ownerGifCommand.quoted = quotedGifCommand.quoted
+  await runCommand(conn, ownerGifCommand, 'addpj', 'Dragon Ball Z + Special GIF', { isOwner: true })
+  assert.match(replies.at(-1).text, /Configura CLOUDINARY_URL/, 'el owner puede agregar GIFs cuando Cloudinary está configurado')
   const repliedImageCommand = groupMessage(groupOne)
   repliedImageCommand.quoted = {
     mtype: 'imageMessage',
@@ -613,11 +628,12 @@ try {
   assert.match(replies.at(-1).text, /Goku/, 'pjs debe normalizar menciones numéricas argentinas con + y separadores')
   await runCommand(conn, groupMessage(groupOne), 'verpj', 'Góku')
   const characterInfo = sent.at(-1)
-  assert.equal(characterInfo.content.image.url, available.imageUrl)
+  assert.match(characterInfo.content.image.url, /\/upload\/w_900,c_limit,q_auto:good\//)
+  assert.ok(characterInfo.content.image.url.endsWith('/trunks.jpg'))
   assert.match(characterInfo.content.caption, /👑 \*Dueño:\* @5491222222222/)
   assert.deepEqual(characterInfo.content.mentions, [userTwo], 'la ficha debe etiquetar al dueño')
   await runCommand(conn, groupMessage(groupOne), 'verpj', 'run')
-  assert.equal(sent.at(-1).content.image.url, available.imageUrl, 'verpj debe completar un nombre parcial si solo hay un resultado')
+  assert.match(sent.at(-1).content.image.url, /\/upload\/w_900,c_limit,q_auto:good\//, 'verpj debe optimizar la imagen al completar un nombre parcial')
   await runCommand(conn, groupMessage(groupFour), 'verpj', 'Trunks')
   assert.match(replies.at(-1).text, /más de un álbum/, 'debe informar nombres ambiguos')
   await runCommand(conn, groupMessage(groupFour), 'verpj', 'Tru')
@@ -805,6 +821,36 @@ try {
     Date.now = originalNow
   }
   assert.match(replies.at(-1).text, /Reclamos: 2\/2/, 'cd debe volver a 2/2 cuando termina el cooldown')
+
+  const bonusClaimCharacter = {
+    ...available,
+    id: 'bonus-claim-bypass',
+    name: 'Bonus Claim Bypass',
+  }
+  const activeBonusClaimRoll = {
+    messageId: 'BONUS-CLAIM-ROLL',
+    characterId: bonusClaimCharacter.id,
+    expiresAt: Date.now() + MUDAE_CONFIG.CLAIM_DURATION,
+  }
+  const claimCooldownUntil = Date.now() + MUDAE_CONFIG.CLAIM_COOLDOWN
+  await fs.writeFile(filenameFor(bonusClaimGroup), JSON.stringify(createState(bonusClaimGroup, {
+    characters: [bonusClaimCharacter],
+    activeRolls: [activeBonusClaimRoll],
+    claimCounts: { [userOne]: MUDAE_CONFIG.CLAIM_LIMIT },
+    claimCooldowns: { [userOne]: claimCooldownUntil },
+    bonusClaimCredits: { [userOne]: 2 },
+  })), 'utf8')
+  await handler.processReaction(conn, {
+    key: { remoteJid: bonusClaimGroup, id: activeBonusClaimRoll.messageId },
+    reaction: { text: '❤️', key: { participant: userOne } },
+  })
+  const bonusClaimState = await readState(bonusClaimGroup)
+  assert.equal(bonusClaimState.characters.find((character) => character.id === bonusClaimCharacter.id).owner, userOne, 'un reclamo extra debe permitir reclamar durante el cooldown normal')
+  assert.equal(bonusClaimState.claimCounts[userOne], MUDAE_CONFIG.CLAIM_LIMIT, 'usar un reclamo extra no debe consumir reclamos normales')
+  assert.equal(bonusClaimState.claimCooldowns[userOne], claimCooldownUntil, 'usar un reclamo extra no debe alterar el cooldown normal')
+  assert.equal(bonusClaimState.bonusClaimCredits[userOne], 1, 'el reclamo extra se debe gastar primero')
+  await runCommand(conn, groupMessage(bonusClaimGroup), 'cd')
+  assert.match(replies.at(-1).text, /Reclamos: 0\/2 \+1 extra/, 'cd debe mostrar el crédito extra y el cooldown normal')
 
   await reactionListener([{
     key: { remoteJid: groupThree, id: 'EXPIRED' },
@@ -1245,6 +1291,43 @@ try {
   assert.equal(staleGroupState.characters.find((character) => character.id === chelsea.id).owner, userTwo)
   const renamedCatalogEntries = (await readCatalog()).characters.filter((character) => character.id === chelsea.id)
   assert.equal(renamedCatalogEntries.length, 1, 'el catálogo global debe conservar una sola entrada al renombrar')
+
+  await runCommand(conn, groupMessage(bonusGroup), 'infopj', acceptedSuggestion.name)
+  assert.match(sent.at(-1).content.text, /FICHA DEL PERSONAJE/)
+  assert.match(sent.at(-1).content.text, /Agregado por: \+5491222222222/)
+  assert.doesNotMatch(sent.at(-1).content.text, /@/)
+  assert.match(sent.at(-1).content.text, /Fecha de alta:/)
+
+  const legacyCreatorGroup = '120363000000000030@g.us'
+  await fs.writeFile(filenameFor(legacyCreatorGroup), JSON.stringify(createState(legacyCreatorGroup, {
+    characters: [{
+      ...available,
+      id: 'legacy-creator-character',
+      name: 'Legacy Creator Character',
+      addedBy: undefined,
+      addedAt: undefined,
+      createdAt: undefined,
+    }],
+  })), 'utf8')
+  await runCommand(conn, groupMessage(legacyCreatorGroup), 'infopj', 'Legacy Creator Character')
+  assert.match(sent.at(-1).content.text, /Agregado por: \+5493513117202/, 'personajes sin creador registrado deben atribuirse al owner creador')
+  assert.doesNotMatch(sent.at(-1).content.text, /@/)
+
+  const statsGroup = '120363000000000029@g.us'
+  await fs.writeFile(filenameFor(statsGroup), JSON.stringify(createState(statsGroup, {
+    enabledAt: Date.now() - 60_000,
+    characters: [
+      { ...available, id: 'stats-claimed', owner: userTwo },
+      { ...available, id: 'stats-available', name: 'Stats Available', owner: null },
+    ],
+  })), 'utf8')
+  await runCommand(conn, groupMessage(statsGroup), 'info', 'mudae')
+  const statsState = await readState(statsGroup)
+  const statsReply = replies.at(-1).text
+  assert.match(statsReply, /ESTADO DE MUDAE/)
+  assert.match(statsReply, new RegExp(`Personajes totales: \\*${statsState.characters.length.toLocaleString('es-AR')}\\*`))
+  assert.match(statsReply, new RegExp(`Reclamados: \\*${statsState.characters.filter((character) => character.owner).length.toLocaleString('es-AR')}\\*`))
+  assert.match(statsReply, /Fecha de reinicio:.*Al reclamar los/)
 
   console.log('Todos los tests de Mudae pasaron')
 } finally {

@@ -6,7 +6,7 @@ import { getKeyAuthor } from '@whiskeysockets/baileys/lib/Utils/generics.js'
 
 const PAIR_VOTE_DURATION_MS = 60 * 60 * 1000
 const PAIR_COMMAND_COOLDOWN_MS = 12 * 60 * 60 * 1000
-const MAX_PAIRS = 20
+const MAX_PAIRS = 12
 const timerKey = Symbol.for('joa-king.parejavotada.timers')
 
 const getTimers = () => {
@@ -301,14 +301,20 @@ const handler = async (m, { conn, command, chat, groupMetadata, isBotAdmin, isRO
     messageSecret: [...secret],
     creatorJid: '',
   }
-  const sentMessage = await conn.sendMessage(m.chat, {
-    poll: {
-      name: `💞 *PAREJA VOTADA* 💞\nElegí tu pareja favorita · Cierra en ${formatDuration(PAIR_VOTE_DURATION_MS)}`,
-      values: options,
-      selectableCount: 1,
-      messageSecret: secret,
-    },
-  }, { quoted: m })
+  let sentMessage
+  try {
+    sentMessage = await conn.sendMessage(m.chat, {
+      poll: {
+        name: `💞 *PAREJA VOTADA* 💞 · hasta ${MAX_PAIRS} parejas\nElegí tu pareja favorita · Cierra en ${formatDuration(PAIR_VOTE_DURATION_MS)}`,
+        values: options,
+        selectableCount: 1,
+        messageSecret: secret,
+      },
+    }, { quoted: m })
+  } catch (error) {
+    console.error(`[PAREJAVOTADA] Baileys no pudo enviar la encuesta a ${m.chat}:`, error?.stack || error)
+    return m.reply(`⚠️ No pude enviar la encuesta de parejas. No se inició la ronda ni se activó la espera.\n> ${String(error?.message || error).slice(0, 500)}`)
+  }
   if (!sentMessage?.key?.id) throw new Error('Baileys no devolvió el identificador de la encuesta.')
   round.messageId = sentMessage.key.id
   const generatedSecret = sentMessage.message?.messageContextInfo?.messageSecret ||
@@ -319,6 +325,7 @@ const handler = async (m, { conn, command, chat, groupMetadata, isBotAdmin, isRO
   chat.parejavotadaCooldownUntil = Date.now() + PAIR_COMMAND_COOLDOWN_MS
   await global.db.write()
   scheduleRound(conn, m.chat, chat, round)
+  console.info(`[PAREJAVOTADA] Encuesta enviada a ${m.chat} con ${pairs.length} parejas; mensaje ${round.messageId}.`)
 }
 
 handler.all = async function (m, { chat }) {

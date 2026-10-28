@@ -212,7 +212,7 @@ let txt = `
  ✿  *%geomundi*
 > 𓃦 Adivinar el país resaltado en el mapa y ganar 2000 de aura.
  ✿  *%parejavotada*
-> 𓃦 Votar por una pareja formada con integrantes que registraron su género; tiempos configurables y requiere que el bot sea administrador.
+> 𓃦 Votar por una pareja formada con integrantes que registraron su género; hasta 12 opciones por el límite de WhatsApp. Requiere que el bot sea administrador.
  ✿  *%reinicio parejavotada*
 > 𓃦 Reiniciar los tiempos y cancelar la ronda actual para pruebas (solo owner principal).
  ✿  *%formarpnormal [cantidad]*

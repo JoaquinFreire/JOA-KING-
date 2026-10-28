@@ -11,6 +11,7 @@ import * as ws from 'ws'
 const { child, spawn, exec } = await import('child_process')
 const { CONNECTING } = ws
 import { makeWASocket } from '../lib/simple.js'
+import { withAuthStateFileRetry } from '../lib/auth-state-retry.js'
 import { fileURLToPath } from 'url'
 let crm1 = "Y2QgcGx1Z2lucy"
 let crm2 = "A7IG1kNXN1b"
@@ -109,7 +110,8 @@ const drmer = Buffer.from(drm1 + drm2, `base64`)
 let { version, isLatest } = await fetchLatestBaileysVersion()
 const msgRetry = (MessageRetryMap) => { }
 const msgRetryCache = new NodeCache()
-const { state, saveState, saveCreds } = await useMultiFileAuthState(pathJoaKingSubBot)
+const authState = withAuthStateFileRetry(await useMultiFileAuthState(pathJoaKingSubBot), pathJoaKingSubBot)
+const { state, saveState, saveCreds } = authState
 const connectionOptions = {
 logger: pino({ level: "fatal" }),
 printQRInTerminal: false,

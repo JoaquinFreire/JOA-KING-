@@ -19,6 +19,7 @@ import Pino from 'pino'
 import path, { join, dirname } from 'path'
 import { Boom } from '@hapi/boom'
 import { makeWASocket, protoType, serialize } from './lib/simple.js'
+import { withAuthStateFileRetry } from './lib/auth-state-retry.js'
 import { Low, JSONFile } from 'lowdb'
 import store from './lib/store.js'
 import * as baileys from '@whiskeysockets/baileys'
@@ -200,7 +201,8 @@ if (process.env.RESET_WHATSAPP_SESSION === 'true') {
 
 mkdirSync(global.sessions, { recursive: true })
 console.log(`[ ✿ ] Sesión WhatsApp: ${path.resolve(global.sessions)}`)
-const { state, saveState, saveCreds } = await useMultiFileAuthState(global.sessions)
+const authState = withAuthStateFileRetry(await useMultiFileAuthState(global.sessions), global.sessions)
+const { state, saveState, saveCreds } = authState
 const msgRetryCounterMap = new Map()
 const msgRetryCounterCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 const userDevicesCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })

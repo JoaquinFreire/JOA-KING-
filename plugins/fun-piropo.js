@@ -32,6 +32,7 @@ const getPiropoSettings = (conn) => {
 
 const handler = async (m, { conn, command, text, usedPrefix, participants, isOwner }) => {
   if (/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
+  if (command === 'edit' && /^(?:profile|pais|birth|genre|genero|description|desc|meta|primary|welcome|bye|pfp|image|status|bio|username|user|noveruna)\b/i.test(String(text || '').trim())) return
   const settings = getPiropoSettings(conn)
   if (!settings) {
     console.error('[PIROPO] No se encontraron ajustes ni para el bot principal ni para el sub-bot.')

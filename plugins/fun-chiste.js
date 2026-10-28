@@ -17,6 +17,7 @@ const saveChistes = (chistes) => writeFileSync(chistesFile, `${JSON.stringify(ch
 
 const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
   if (/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
+  if (command === 'edit' && /^(?:profile|pais|birth|genre|genero|description|desc|meta|primary|welcome|bye|pfp|image|status|bio|username|user|noveruna)\b/i.test(String(text || '').trim())) return
   if (['list', 'edit', 'eliminar'].includes(command) && !isOwner) {
     return conn.reply(m.chat, 'Solo el owner puede listar, editar o eliminar chistes.', m)
   }

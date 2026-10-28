@@ -1,6 +1,12 @@
 import ws from 'ws'
 
-const handler = async (m, { conn }) => {
+const handler = async (m, { conn, command, text }) => {
+if (command === 'edit') {
+const match = /^primary\s+([\s\S]+)$/i.exec(String(text || '').trim())
+if (!match) return
+} else if (command !== 'setprimary' && command !== 'editprimary') {
+return
+}
 const subBots = [...new Set([...global.conns.filter((conn) => conn.user && conn.ws.socket && conn.ws.socket.readyState !== ws.CLOSED).map((conn) => conn.user.jid)])]
 if (global.conn?.user?.jid && !subBots.includes(global.conn.user.jid)) {
 subBots.push(global.conn.user.jid)
@@ -20,9 +26,9 @@ conn.reply(m.chat, `❀ Se ha establecido a @${who.split`@`[0]} como Bot primari
 conn.reply(m.chat, `⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${e.message}`, m)
 }}
 
-handler.help = ['setprimary']
+handler.help = ['editprimary', 'edit primary']
 handler.tags = ['grupo']
-handler.command = ['setprimary']
+handler.command = ['setprimary', 'editprimary', 'edit']
 handler.group = true
 handler.admin = true
 

@@ -237,7 +237,7 @@ const isConfiguredOwner = async (conn, m, isROwner, isOwner) => {
 const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
   const commandValue = (command || '').trim().toLowerCase()
   const textValue = (text || '').trim().toLowerCase()
-  const isSetNoVerUna = commandValue === 'set' && textValue === 'noveruna'
+  const isSetNoVerUna = ['set', 'edit'].includes(commandValue) && textValue === 'noveruna'
   const isInfoNoVerUna = commandValue === 'info' && textValue === 'noveruna'
   const isOnOffUnavez = ['on', 'off'].includes(commandValue) && ['noveruna', 'unavez', 'viewonce', 'view once'].includes(textValue)
   if (commandValue !== 'activarunavez' && !isOnOffUnavez && !isSetNoVerUna && !isInfoNoVerUna) return
@@ -327,7 +327,7 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
   if (destination) return conn.reply(m.chat, `El destino actual de noveruna es ${captureTarget || 'el owner'}.`, m)
   if (!['on', 'off', 'enable', 'disable', 'activar', 'desactivar'].includes(value)) {
     const status = targetChat.captureViewOnce ? 'activado' : 'desactivado'
-    return conn.reply(m.chat, `Usa %on noveruna o %off noveruna.\nEstado actual: ${status}\nDestino: ${captureTarget || 'owner'}. El creador puede cambiarlo con %set noveruna.`, m)
+    return conn.reply(m.chat, `Usa %on noveruna o %off noveruna.\nEstado actual: ${status}\nDestino: ${captureTarget || 'owner'}. El creador puede cambiarlo con %edit noveruna.`, m)
   }
 
   const enabled = ['on', 'enable', 'activar'].includes(value)
@@ -422,8 +422,8 @@ handler.all = async function (m, { chat }) {
   }
 }
 
-handler.help = ['on noveruna', 'off noveruna', 'set noveruna', 'info noveruna', 'activarunavez on/off']
+handler.help = ['on noveruna', 'off noveruna', 'edit noveruna', 'set noveruna', 'info noveruna', 'activarunavez on/off']
 handler.tags = ['owner']
-handler.command = ['activarunavez', /^on$/, /^off$/, /^set$/, /^info$/]
+handler.command = ['activarunavez', /^on$/, /^off$/, /^set$/, /^edit$/, /^info$/]
 
 export default handler

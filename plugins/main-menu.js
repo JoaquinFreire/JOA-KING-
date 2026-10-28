@@ -73,11 +73,11 @@ let txt = `
 > 𓃦 Salir de un grupo.
  ✿  *#logout*
 > 𓃦 Cerrar sesion del bot.
- ✿  *#setpfp • #setimage*
+ ✿  *#editpfp • #editimage • #edit pfp*
 > 𓃦 Cambiar la imagen de perfil
- ✿  *#setstatus* + [estado]
+ ✿  *#editstatus • #editbio • #edit status* + [estado]
 > 𓃦 Cambiar el estado del bot
- ✿  *#setusername* + [nombre]
+ ✿  *#editusername • #edituser • #edit username* + [nombre]
 > 𓃦 Cambiar el nombre de usuario
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
@@ -123,9 +123,9 @@ let txt = `
 > 𓃦 Registrar una mini-app HTML desde un codigo citado o un documento de texto.
  ✿  *%on noveruna • %off noveruna*
 > 𓃦 Activar o desactivar la captura de mensajes de una sola vez en este chat (owner).
- ✿  *%set noveruna • %info noveruna*
+ ✿  *%edit noveruna • %info noveruna*
 > 𓃦 Configurar el destino y consultar dónde está activado noveruna (owner creador).
- ✿  *#setmeta* + [autor] | [pack]
+ ✿  *#editmeta* + [autor] | [pack] • *#edit meta* + [autor] | [pack]
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
 > 𓃦 Convertir una imagen/video a sticker
@@ -207,6 +207,12 @@ let txt = `
 > 𓃦 Probar compatibilidad entre usuarios.
  ✿  *%pregunta • %preguntar <pregunta>*
 > 𓃦 Consultar al oráculo y recibir una respuesta aleatoria.
+ ✿  *%geocapi*
+> 𓃦 Adivinar la capital de un país o provincia argentina; quien acierte primero gana 1000 de aura.
+ ✿  *%geomundi*
+> 𓃦 Adivinar el país resaltado en el mapa y ganar 2000 de aura.
+ ✿  *%parejavotada*
+> 𓃦 Votar por una pareja formada con integrantes que registraron su género; tiempos configurables y requiere que el bot sea administrador.
  ✿  *%formarpnormal [cantidad]*
 > 𓃦 Formar parejas al azar entre hombres y mujeres que registraron su sexo.
  ✿  *%formarpgay • %formargay [cantidad]*
@@ -257,17 +263,19 @@ let txt = `
 > 𓃦 Top de usuarios con más experiencia.
  ✿  *#level • #lvl* + <@Mencion>
 > 𓃦 Ver tu nivel y experiencia actual.
+ ✿  *%editprofile • %edit birth • %edit genre • %edit pais • %edit desc*
+> 𓃦 Editar la fecha de cumpleaños, género, país o descripción de tu perfil.
  ✿  *#marry • #casarse* + <@Mencion>
 > 𓃦 Proponer matrimonio; responde #marry para aceptar una propuesta.
  ✿  *#profile* + <@Mencion>
 > 𓃦 Ver tu perfil.
- ✿  *%set pais* + [país] | *%set pais auto*
+ ✿  *%edit pais* + [país] | *%edit pais auto*
 > 𓃦 Elegir el país de tu perfil o volver a detectarlo por el prefijo del número.
- ✿  *#setbirth* + [fecha]
+ ✿  *#editbirth • #edit birth* + [fecha]
 > 𓃦 Establecer tu fecha de cumpleaños.
- ✿  *#setdescription • #setdesc* + [Descripcion]
+ ✿  *#editdescription • #editdesc • #edit description* + [Descripcion]
 > 𓃦 Establecer tu descripcion.
- ✿  *#setgenre* + Hombre | Mujer
+ ✿  *#editgenre • #edit genre* + Hombre | Mujer
 > 𓃦 Establecer tu genero.
  ✿  *#delgenre • #delgenero*
 > 𓃦 Eliminar tu género.
@@ -297,11 +305,11 @@ let txt = `
 > 𓃦 Descender a un usuario de administrador.
  ✿  *#welcome • #bienvenida* + [enable/disable]
 > 𓃦 Activar/desactivar la bienvenida y despedida.
- ✿  *#setbye* + [texto]
+ ✿  *#editbye • #edit bye* + [texto]
 > 𓃦 Establecer un mensaje de despedida personalizado.
- ✿  *#setprimary* + [@bot]
+ ✿  *#editprimary • #edit primary* + [@bot]
 > 𓃦 Establece un bot como primario del grupo.
- ✿  *#setwelcome* + [texto]
+ ✿  *#editwelcome • #edit welcome* + [texto]
 > 𓃦 Establecer un mensaje de bienvenida personalizado.
  ✿  *%on botamigo • %off botamigo*
 > 𓃦 Activar/desactivar cuatro saludos fijos y hasta seis mensajes programados por administradores.

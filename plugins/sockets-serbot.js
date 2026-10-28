@@ -292,6 +292,8 @@ sock.ev.on("connection.update", sock.connectionUpdate)
 sock.ev.on("creds.update", sock.credsUpdate)
 global.plugins?.['mudae.js']?.init?.(sock)
 global.plugins?.['botamigo.js']?.init?.(sock)
+global.plugins?.['geocapi.js']?.init?.(sock)
+global.plugins?.['parejavotada.js']?.init?.(sock)
 isInit = false
 return true
 }

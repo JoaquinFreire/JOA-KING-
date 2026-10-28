@@ -1,9 +1,19 @@
 let handler = async (m, { text, usedPrefix, command }) => {
+let action = command
+let value = String(text || '').trim()
+if (command === 'edit') {
+const match = /^meta\s+([\s\S]+)$/i.exec(value)
+if (!match) return
+action = 'setmeta'
+value = match[1].trim()
+} else if (command === 'editmeta') {
+action = 'setmeta'
+}
 const userId = m.sender
-if (command === 'setmeta') {
-const packParts = text.split(/[\u2022|]/).map(part => part.trim())
+if (action === 'setmeta') {
+const packParts = value.split(/[\u2022|]/).map(part => part.trim())
 if (packParts.length < 2) {
-return m.reply(`❀ Por favor, escribe el pack y el autor que deseas usar por defecto para tus stickers.\n> Ejemplo: *${usedPrefix + command} Ola • Ola*`)
+return m.reply(`❀ Por favor, escribe el pack y el autor que deseas usar por defecto para tus stickers.\n> Ejemplo: *${usedPrefix}${command === 'edit' ? 'edit meta' : command} Ola • Ola*`)
 }
 const packText1 = packParts[0]
 const packText2 = packParts[1]
@@ -27,9 +37,9 @@ await global.db.write()
 return m.reply(`❀ Se restablecio el pack y autor por defecto para tus stickers.`)
 }}
 
-handler.help = ['setmeta', 'delmeta']
+handler.help = ['editmeta', 'edit meta', 'delmeta']
 handler.tags = ['tools']
-handler.command = ['setmeta', 'delmeta']
+handler.command = ['setmeta', 'editmeta', 'edit', 'delmeta']
 handler.group = true
 
 export default handler

@@ -1,21 +1,34 @@
 import { generarBienvenida, generarDespedida } from './_welcome.js'
 
 const handler = async (m, { conn, command, usedPrefix, text, groupMetadata, chat }) => {
-const value = text ? text.trim() : ''
-if (command === 'setgp') {
-return m.reply(`✦ Ingresa la categoría que deseas modificar para tu grupo.\n\n🜸 Categorías disponibles:\n• ${usedPrefix}gpname <nuevo nombre>\n> Cambia el nombre del grupo\n• ${usedPrefix}gpdesc <nueva descripción>\n> Modifica la descripción del grupo\n• ${usedPrefix}gpbanner <imagen>\n> Establece una nueva imagen para el grupo (responde a una imagen)\n• ${usedPrefix}setwelcome <mensaje>\n> Configura el mensaje de bienvenida para nuevos miembros\n• ${usedPrefix}setbye <mensaje>\n> Establece el mensaje de despedida al salir un usuario\n• ${usedPrefix}testwelcome\n> Simula el mensaje de bienvenida\n• ${usedPrefix}testbye\n> Simula el mensaje de despedida`)
+let action = command
+let value = String(text || '').trim()
+if (command === 'edit') {
+const match = /^(welcome|bye)\s+([\s\S]+)$/i.exec(value)
+if (!match) return
+action = match[1].toLowerCase() === 'welcome' ? 'setwelcome' : 'setbye'
+value = match[2].trim()
+} else if (command === 'editwelcome') {
+action = 'setwelcome'
+} else if (command === 'editbye') {
+action = 'setbye'
+} else if (command === 'editgp') {
+action = 'setgp'
+}
+if (action === 'setgp') {
+return m.reply(`✦ Ingresa la categoría que deseas modificar para tu grupo.\n\n🜸 Categorías disponibles:\n• ${usedPrefix}gpname <nuevo nombre>\n> Cambia el nombre del grupo\n• ${usedPrefix}gpdesc <nueva descripción>\n> Modifica la descripción del grupo\n• ${usedPrefix}gpbanner <imagen>\n> Establece una nueva imagen para el grupo (responde a una imagen)\n• ${usedPrefix}edit welcome <mensaje>\n> Configura el mensaje de bienvenida para nuevos miembros\n• ${usedPrefix}edit bye <mensaje>\n> Establece un mensaje de despedida al salir un usuario\n• ${usedPrefix}testwelcome\n> Simula el mensaje de bienvenida\n• ${usedPrefix}testbye\n> Simula el mensaje de despedida`)
 }
 try {
-switch (command) {
+switch (action) {
 case 'setwelcome': {
-if (!value) return m.reply(`ꕥ Debes enviar un mensaje para establecerlo como mensaje de bienvenida.\n> Puedes usar {usuario} para mencionar al usuario, {grupo} para mencionar el nombre del grupo y {desc} para mencionar la descripción del grupo.\n\n✐ Ejemplo: ${usedPrefix}setwelcome Bienvenido {usuario} a {grupo}!`)
+if (!value) return m.reply(`ꕥ Debes enviar un mensaje para establecerlo como mensaje de bienvenida.\n> Puedes usar {usuario} para mencionar al usuario, {grupo} para mencionar el nombre del grupo y {desc} para mencionar la descripción del grupo.\n\n✐ Ejemplo: ${usedPrefix}edit welcome Bienvenido {usuario} a {grupo}!`)
 chat.sWelcome = value
 await global.db.write()
 await m.reply(`ꕥ Has establecido el mensaje de bienvenida correctamente.\n> Puedes usar ${usedPrefix}testwelcome para ver cómo se verá el mensaje de bienvenida.`)
 break
 }
 case 'setbye': {
-if (!value) return m.reply(`ꕥ Debes enviar un mensaje para establecerlo como mensaje de despedida.\n> Puedes usar {usuario}, {grupo} y {desc} como variables dinámicas.\n\n✐ Ejemplo: ${usedPrefix}setbye Adiós {usuario}, te extrañaremos en {grupo}!`)
+if (!value) return m.reply(`ꕥ Debes enviar un mensaje para establecerlo como mensaje de despedida.\n> Puedes usar {usuario}, {grupo} y {desc} como variables dinámicas.\n\n✐ Ejemplo: ${usedPrefix}edit bye Adiós {usuario}, te extrañaremos en {grupo}!`)
 chat.sBye = value
 await global.db.write()
 await m.reply(`ꕥ Has establecido el mensaje de despedida correctamente.\n> Puedes usar ${usedPrefix}testbye para ver cómo se verá el mensaje de despedida.`)
@@ -38,9 +51,9 @@ break
 await m.reply(`⚠︎ Se ha producido un problema.\n> El detalle del error se mostrará a continuación. Usa ${usedPrefix}report para informarlo.\n\n${e.message}`)
 }}
 
-handler.help = ['setwelcome', 'setbye', 'testwelcome', 'testbye']
+handler.help = ['editgp', 'editwelcome', 'editbye', 'edit welcome <mensaje>', 'edit bye <mensaje>', 'testwelcome', 'testbye']
 handler.tags = ['group']
-handler.command = ['setgp', 'setwelcome', 'setbye', 'testwelcome', 'testbye']
+handler.command = ['setgp', 'setwelcome', 'setbye', 'editgp', 'editwelcome', 'editbye', 'edit', 'testwelcome', 'testbye']
 handler.admin = true
 handler.group = true
 

@@ -2,11 +2,29 @@ import fetch from 'node-fetch'
 import Jimp from 'jimp'
 
 const handler = async (m, { conn, command, usedPrefix, text }) => {
+let action = command
+let value = String(text || '').trim()
+if (command === 'edit') {
+const match = /^(pfp|image|status|bio|username|user)\s*([\s\S]*)$/i.exec(value)
+if (!match) return
+action = ({ pfp: 'setpfp', image: 'setimage', status: 'setstatus', bio: 'setbio', username: 'setusername', user: 'setuser' })[match[1].toLowerCase()]
+value = match[2].trim()
+} else {
+const aliases = {
+  editpfp: 'setpfp',
+  editimage: 'setimage',
+  editstatus: 'setstatus',
+  editbio: 'setbio',
+  editusername: 'setusername',
+  edituser: 'setuser',
+}
+if (aliases[command]) action = aliases[command]
+else if (!['setpfp', 'setimage', 'setstatus', 'setbio', 'setusername', 'setuser'].includes(command)) return
+}
 const isSubBots = [conn.user.jid, ...global.owner.map(number => `${number}@s.whatsapp.net`)].includes(m.sender)
 if (!isSubBots) return m.reply(`❀ El comando *${command}* solo puede ser ejecutado por el Socket.`)
 try {
-const value = text ? text.trim() : ''
-switch (command) {
+switch (action) {
 case 'setpfp': case 'setimage': {
 const q = m.quoted || m
 const mime = (q.msg || q).mimetype || ''
@@ -20,9 +38,9 @@ conn.reply(m.chat, `❀ Se cambió la *foto de perfil* del Socket correctamente.
 break
 }
 case 'setstatus': case 'setbio': {
-if (!text) return conn.reply(m.chat, `❀ Por favor, ingresa la nueva biografía que deseas ponerme.`, m)
-await conn.updateProfileStatus(text)
-conn.reply(m.chat, `❀ Se cambió la biografía del Socket a *"${text}"* correctamente.`, m)
+if (!value) return conn.reply(m.chat, `❀ Por favor, ingresa la nueva biografía que deseas ponerme.`, m)
+await conn.updateProfileStatus(value)
+conn.reply(m.chat, `❀ Se cambió la biografía del Socket a *"${value}"* correctamente.`, m)
 break
 }
 case 'setusername': case 'setuser': {
@@ -36,8 +54,8 @@ break
 m.reply(`⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${error.message}`)
 }}
 
-handler.help = ['setpfp', 'setimage', 'setstatus', 'setbio', 'setusername', 'setuser']
+handler.help = ['editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit pfp', 'edit status', 'edit username']
 handler.tags = ['socket']
-handler.command = ['setpfp', 'setimage', 'setstatus', 'setbio', 'setusername', 'setuser']
+handler.command = ['setpfp', 'setimage', 'setstatus', 'setbio', 'setusername', 'setuser', 'editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit']
 
 export default handler

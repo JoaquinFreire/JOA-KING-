@@ -131,6 +131,8 @@ let txt = `
 > 𓃦 Convertir una imagen/video a sticker
  ✿  *#toimg • #img* + {citar sticker}
 > 𓃦 Convertir un sticker/imagen de una vista a imagen.
+ ✿  *%leerqr* + {imagen con QR} • *%createqr* + [texto o enlace]
+> 𓃦 Leer el contenido de un QR o crear un código QR como imagen.
  ✿  *#brat* • *#bratv* • *#qc* • *#emojimix*
 > 𓃦 Crear stickers con texto.
  ✿  *.fms [texto]*
@@ -301,6 +303,12 @@ let txt = `
 > 𓃦 Establece un bot como primario del grupo.
  ✿  *#setwelcome* + [texto]
 > 𓃦 Establecer un mensaje de bienvenida personalizado.
+ ✿  *%on botamigo • %off botamigo*
+> 𓃦 Activar/desactivar cuatro saludos fijos y hasta seis mensajes programados por administradores.
+ ✿  *%add botamigo HH:MM + mensaje*
+> 𓃦 Agregar un mensaje; *%edit botamigo número + HH:MM + mensaje* lo modifica.
+ ✿  *%del botamigo número • %list botamigo*
+> 𓃦 Borrar un mensaje personalizado o consultar la lista y sus horarios. Los cuatro saludos fijos no se editan.
  ✿  *#kick* + <@usuario> | {mencion}
 > 𓃦 Expulsar a un usuario del grupo.
  ✿  *%ban* + <@usuario> | {responder mensaje}

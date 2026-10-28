@@ -16,6 +16,7 @@ const readChistes = () => {
 const saveChistes = (chistes) => writeFileSync(chistesFile, `${JSON.stringify(chistes, null, 2)}\n`)
 
 const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
+  if (/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
   if (['list', 'edit', 'eliminar'].includes(command) && !isOwner) {
     return conn.reply(m.chat, 'Solo el owner puede listar, editar o eliminar chistes.', m)
   }

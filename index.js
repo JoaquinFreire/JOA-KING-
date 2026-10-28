@@ -371,6 +371,7 @@ global.reloadHandler = async function (restatConn) {
 	conn.ev.on('connection.update', conn.connectionUpdate)
 	conn.ev.on('creds.update', conn.credsUpdate)
 	global.plugins?.['mudae.js']?.init?.(global.conn)
+	global.plugins?.['botamigo.js']?.init?.(global.conn)
 	isInit = false
 	return true
 };
@@ -422,6 +423,7 @@ async function filesInit() {
 		}
 	}
 	global.plugins['mudae.js']?.init?.(global.conn)
+	global.plugins['botamigo.js']?.init?.(global.conn)
 }
 filesInit()
 	.then(() => conn.logger.info(`[ ✿ ] Plugins cargados: ${Object.keys(global.plugins).length}`))
@@ -451,6 +453,10 @@ global.reload = async (_ev, filename) => {
 				const module = (await import(`${global.__filename(dir)}?update=${Date.now()}`));
 				global.plugins[filename] = module.default || module;
 				delete global.pluginLoadErrors[filename]
+				if (filename === 'botamigo.js') {
+					const activeSockets = new Set([global.conn, ...(global.conns || [])].filter(Boolean))
+					for (const socket of activeSockets) global.plugins[filename]?.init?.(socket)
+				}
 			} catch (e) {
 				conn.logger.error(`[PLUGIN RELOAD] No se pudo cargar '${filename}': ${format(e)}`)
 				global.pluginLoadErrors[filename] = format(e).slice(0, 1200)

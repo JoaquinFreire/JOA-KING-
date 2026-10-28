@@ -1433,7 +1433,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       ? `Activado desde: *${enabledDate}*`
       : `Estado: *Desactivado*${enabledDate !== 'Sin registro' ? `\nÚltima activación: *${enabledDate}*` : ''}`
     const resetStatus = remaining
-      ? `Cuando se me cante o *si llenan los albumes que tiene pocos* con _%albumespj 1_ verán por pagina.`
+      ? `Cuando se me cante o si llenan los albumes que tiene pocos con _%albumespj 1_ verán por pagina.`
       : 'Los personajes actuales ya están reclamados; listo para reiniciar.'
 
     return conn.reply(

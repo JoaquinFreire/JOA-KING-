@@ -213,6 +213,8 @@ let txt = `
 > 𓃦 Adivinar el país resaltado en el mapa y ganar 2000 de aura.
  ✿  *%parejavotada*
 > 𓃦 Votar por una pareja formada con integrantes que registraron su género; tiempos configurables y requiere que el bot sea administrador.
+ ✿  *%reinicio parejavotada*
+> 𓃦 Reiniciar los tiempos y cancelar la ronda actual para pruebas (solo owner principal).
  ✿  *%formarpnormal [cantidad]*
 > 𓃦 Formar parejas al azar entre hombres y mujeres que registraron su sexo.
  ✿  *%formarpgay • %formargay [cantidad]*

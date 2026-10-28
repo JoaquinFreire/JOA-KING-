@@ -233,7 +233,24 @@ const scheduleRound = (conn, chatId, chat, round) => {
   timers.set(key, timer)
 }
 
-const handler = async (m, { conn, command, chat, groupMetadata, isBotAdmin }) => {
+const handler = async (m, { conn, command, chat, groupMetadata, isBotAdmin, isROwner }) => {
+  if (command === 'reinicio') {
+    if (String(m.text || '').slice(String(m.text || '').indexOf(' ') + 1).trim().toLowerCase() !== 'parejavotada') return
+    if (!isROwner) return m.reply('⛔ Este comando solo lo puede usar el owner principal.')
+    if (!m.isGroup) return m.reply('💞 Usa este comando dentro del grupo cuya votación quieres reiniciar.')
+
+    const timerId = getTimerId(conn, m.chat)
+    const timer = getTimers().get(timerId)
+    if (timer) clearTimeout(timer)
+    getTimers().delete(timerId)
+    if (chat.parejavotada?.status === 'active') {
+      chat.parejavotada.status = 'cancelled'
+      chat.parejavotada.finishedAt = Date.now()
+    }
+    chat.parejavotadaCooldownUntil = 0
+    await global.db.write()
+    return m.reply('✅ Reinicié los tiempos de Pareja Votada. La ronda anterior quedó cancelada; ya puedes iniciar otra con %parejavotada.')
+  }
   if (command !== 'parejavotada') return
   if (!m.isGroup) return m.reply('💞 Este comando solo se puede usar dentro de un grupo.')
   if (!isBotAdmin) {
@@ -379,7 +396,7 @@ handler.init = (conn) => {
 
 handler.help = ['parejavotada']
 handler.tags = ['fun']
-handler.command = ['parejavotada']
+handler.command = ['parejavotada', 'reinicio']
 handler.group = true
 
 export default handler

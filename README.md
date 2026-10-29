@@ -67,13 +67,13 @@ Solo el owner del bot puede usar `%addpj <álbum> + <nombre>`. Responde a una im
 
 `%fakemsg2 <texto>` edita el mensaje al que respondes en un grupo y está disponible para administradores del grupo y el owner. `%owner` envía la tarjeta de contacto del owner con el número y su Instagram.
 
-El menú principal acepta secciones, por ejemplo `%menu descargar`, `%menu fun` y `%menu mudae`; también puedes usar `%menumudae` para ver el menú de Mudae directamente. En los comandos de diversión, `%pregunta <pregunta>` (o `%preguntar`) responde con una predicción aleatoria. `%parejadeldia` elige una pareja entre quienes registraron `%misexo hombre` y `%misexo mujer`; el resultado se mantiene en cada grupo hasta la medianoche de Argentina. `%formarpnormal`, `%formarpgay` (o `%formargay`) y `%formarplesbi` (o `%formarlesbi`) forman parejas usando el sexo registrado con `%misexo`; opcionalmente aceptan una cantidad. Si pides más parejas de las posibles, forman todas las que permita la cantidad de personas disponibles.
+El menú principal acepta secciones, por ejemplo `%menu descargar`, `%menu fun` y `%menu mudae`; también puedes usar `%menumudae` para ver el menú de Mudae directamente. En los comandos de diversión, `%pregunta <pregunta>` (o `%preguntar`) responde con una predicción aleatoria. `%misexo hombre|mujer` registra el sexo del usuario y `%list nosex` muestra quiénes del grupo todavía no lo registraron. `%parejadeldia` elige una pareja entre quienes registraron `%misexo hombre` y `%misexo mujer`; el resultado se mantiene en cada grupo hasta la medianoche de Argentina. `%formarpnormal`, `%formarpgay` (o `%formargay`) y `%formarplesbi` forman parejas usando el sexo registrado con `%misexo`; opcionalmente aceptan una cantidad. Si pides más parejas de las posibles, forman todas las que permita la cantidad de personas disponibles.
 
 Para agregar imágenes, configura Cloudinary en un archivo `.env` local. Puedes partir de `.env.example` con `Copy-Item .env.example .env` en PowerShell, completar los tres valores de Cloudinary y no subir `.env` a GitHub. Si recibes `Invalid Signature`, revisa que el cloud name, la API key y el API secret sean del mismo cloud y que el secret siga vigente.
 
 Para importar personajes desde un JSON con campos `nombre` e `imagen`, ejecuta `npm run mudae:import -- mudae/dragonball.json "Dragon Ball"` en una consola interactiva. El importador muestra el nombre y la URL de cada imagen y pregunta `[y/n]`; con `y` te permite cambiar el nombre (Enter conserva el original), luego sube la imagen a tu Cloudinary y guarda el personaje en `data/mudae/catalog.json`; con `n` lo omite. No agrega nombres que ya existan en ningún álbum, ignorando mayúsculas y tildes. Guarda el catálogo después de cada alta y omite personajes incompletos; el álbum puede indicarse como segundo argumento. Asegúrate de tener Cloudinary configurado antes de aceptar personajes.
 
-El catálogo (`data/mudae/catalog.json`) se comparte mediante Git y se sincroniza entre los grupos; el bot vuelve a revisar el archivo cuando se usa un comando de personajes, así que los cambios recibidos con `git pull` aparecen sin reiniciar. Los reclamos y demás estado de cada grupo son locales y no se suben a Git. De forma predeterminada se guardan en `data/mudae/instances/<nombre-del-equipo>`; también puedes configurar rutas explícitas diferentes en cada PC:
+El catálogo (`data/mudae/catalog.json`) y los reclamos de cada grupo son locales y no se suben a Git. Para usar el mismo catálogo en otra computadora, copia este archivo manualmente y conserva una copia de seguridad antes de reemplazarlo. De forma predeterminada, los reclamos se guardan en `data/mudae/instances/<nombre-del-equipo>`; también puedes configurar rutas explícitas diferentes en cada PC:
 
 ```dotenv
 # PC principal
@@ -96,9 +96,9 @@ Copy-Item .\data\mudae\group-*.json $local\
 git restore --worktree -- .\data\mudae\group-*.json
 ```
 
-La copia se conserva localmente y no se mezcla con los reclamos de otra PC. Si la PC ya tenía cambios locales en `catalog.json`, consérvalos mediante un commit antes de actualizar; el catálogo es compartido y Git necesita integrar los cambios de ambas PCs. No restaures ni descartes el catálogo si contiene altas o bajas que quieres conservar.
+La copia se conserva localmente y no se mezcla con los reclamos de otra PC. `catalog.json` y `additional-owners.json` también se conservan localmente y Git no los reemplaza ni sincroniza.
 
-Para compartir altas y bajas del catálogo, primero trae los cambios de GitHub, detén el bot, realiza la operación en una PC y sube el `catalog.json` actualizado; luego haz pull y reinicia el bot en la otra. Evita editar el catálogo en ambas PCs a la vez: Git puede reportar un conflicto. Las bajas quedan registradas para evitar que estados antiguos vuelvan a agregar personajes eliminados.
+Para llevar altas o bajas del catálogo a otra PC, detén el bot y transfiere manualmente el `catalog.json` actualizado; evita editarlo en ambas PCs a la vez. Las bajas quedan registradas para evitar que estados antiguos vuelvan a agregar personajes eliminados.
 
 La lista de álbumes se pagina con `%albumespj [página]`, por ejemplo `%albumespj 2`. `%pjs [página]` también pagina la colección, pero mantiene cada álbum completo en una sola parte para que no aparezca repetido entre páginas. `%ainfo <álbum>` muestra junto a cada personaje el nombre de quien lo reclamó, como texto sin mención. El owner puede cambiar una imagen respondiendo a una imagen nueva con `%editimgpj <álbum> + <nombre>`; la actualización se sincroniza para todos los grupos y elimina de Cloudinary la imagen anterior.
 
@@ -131,25 +131,16 @@ Mudae sirve las imagenes desde `data/mudae/images/` de forma predeterminada. Las
 
 #### Publicar desde esta computadora
 
-Actualiza el catalogo si hace falta y sube el codigo junto con `data/mudae/catalog.json` a GitHub. La carpeta `data/mudae/images/` esta excluida de Git: no hace falta subir los 2.620 archivos locales. Cloudinary guarda los medios y la otra computadora los descargara por su cuenta. `data/mudae/instances/` tambien queda excluida; no la borres ni la subas porque contiene los reclamos locales de cada grupo.
+El catálogo `data/mudae/catalog.json`, `data/additional-owners.json`, las imágenes locales y los estados de grupo son archivos locales excluidos de Git. Publica el código sin esos datos. Cloudinary conserva los medios; `data/mudae/instances/` contiene los reclamos locales y no debe borrarse ni compartirse.
 
 #### Preparar la otra computadora
 
-1. Primero publica desde la PC principal el codigo y el `data/mudae/catalog.json` actualizado. Las carpetas `data/mudae/images/` y `data/mudae/instances/` se ignoran en Git.
-2. En la otra PC, detene el bot y ejecuta `git pull`. Conserva el `.env` y toda la carpeta `data/mudae/instances/`: ahi estan los reclamos completos de esa computadora y el pull no debe reemplazarlos.
-3. Si Git dice que no puede actualizar porque existe `data/mudae/catalog.json`, respalda y quita solo ese catalogo local viejo, y repeti el pull. En PowerShell:
-
-   ```powershell
-   Copy-Item .\data\mudae\catalog.json "$env:TEMP\catalog-mudae-anterior.json"
-   Remove-Item .\data\mudae\catalog.json
-   git pull
-   ```
-
-   El catalogo publicado desde la PC principal queda como catalogo compartido. Conserva la copia temporal por si tenia personajes que quieras incorporar a mano. No borres ni restaures `data/mudae/instances/`.
-4. Verifica que el `.env` de la otra PC tenga `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MUDAE_IMAGE_SOURCE=local` y `MUDAE_CATALOG_FILE=data/mudae/catalog.json`. Los secretos de Cloudinary deben pertenecer a la misma cuenta; `.env` no se descarga con Git.
-5. Instala `cloudflared` en esa PC, porque `%on webbot` lo inicia automaticamente. El bot lo busca en `PATH` o en `%LOCALAPPDATA%\Programs\cloudflared\cloudflared.exe`. Si lo guardaste en otra ruta, agrega `CLOUDFLARED_PATH` a `.env` con la ruta completa.
-6. Ejecuta `npm install` y despues `npm run mudae:sync-cloudinary` para descargar todas las imagenes y videos de la carpeta `mudae/` de Cloudinary. Este paso se puede repetir para actualizar la copia local.
-7. Inicia con `npm start`. Para administrarlo localmente, abre el enlace `[MUDAE ADMIN] Panel local` de la consola. Para compartirlo temporalmente, manda `%on webbot` al bot por privado; devuelve un enlace que puede usar cualquiera que lo tenga. `%off webbot` lo apaga.
+1. Antes del primer `git pull` que incluya la eliminación de seguimiento de los JSON, detén el bot y haz una copia fuera del repositorio de `data/additional-owners.json` y `data/mudae/catalog.json`. Después del pull, restaura esos archivos locales en sus rutas. Conserva también el `.env` y toda la carpeta `data/mudae/instances/`.
+2. Si necesitas el mismo catálogo en ambas PCs, copia manualmente `data/mudae/catalog.json` desde la PC principal y reemplaza el de destino solo después de hacer una copia de seguridad. Las carpetas `data/mudae/images/` y `data/mudae/instances/` permanecen locales.
+3. Verifica que el `.env` de la otra PC tenga `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MUDAE_IMAGE_SOURCE=local` y `MUDAE_CATALOG_FILE=data/mudae/catalog.json`. Los secretos de Cloudinary deben pertenecer a la misma cuenta; `.env` no se descarga con Git.
+4. Instala `cloudflared` en esa PC, porque `%on webbot` lo inicia automaticamente. El bot lo busca en `PATH` o en `%LOCALAPPDATA%\Programs\cloudflared\cloudflared.exe`. Si lo guardaste en otra ruta, agrega `CLOUDFLARED_PATH` a `.env` con la ruta completa.
+5. Ejecuta `npm install` y despues `npm run mudae:sync-cloudinary` para descargar todas las imagenes y videos de la carpeta `mudae/` de Cloudinary. Este paso se puede repetir para actualizar la copia local.
+6. Inicia con `npm start`. Para administrarlo localmente, abre el enlace `[MUDAE ADMIN] Panel local` de la consola. Para compartirlo temporalmente, manda `%on webbot` al bot por privado; devuelve un enlace que puede usar cualquiera que lo tenga. `%off webbot` lo apaga.
 
 El catalogo necesita el `cloudinaryPublicId` de cada imagen para relacionarla con su copia local. Los reclamos permanecen en los archivos de grupo que ya existen en cada computadora; sincronizar el catalogo o las imagenes no los reemplaza ni los transfiere entre PCs.
 

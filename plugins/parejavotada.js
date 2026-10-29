@@ -40,6 +40,11 @@ const getParticipantIds = (participant) => [
   participant?.lid,
 ].filter((value) => typeof value === 'string' && value)
 
+const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
+const isDisplayName = (value) => typeof value === 'string' &&
+  value.trim() &&
+  !/^\+?[\d\s().-]+$/.test(value.trim())
+
 const resolveGender = (participant) => {
   for (const id of getParticipantIds(participant)) {
     const keys = [id]
@@ -62,12 +67,29 @@ const randomize = (items) => {
 }
 
 const displayName = async (conn, participant) => {
-  const user = getParticipantIds(participant)
-    .map((id) => global.db.data.users[id])
-    .find((entry) => entry?.name)
-  let name = participant.notify || participant.name || user?.name || ''
+  const identities = getParticipantIds(participant)
+  const identitySet = new Set(identities.map(normalizeJid))
+  const user = identities
+    .map((id) => global.db.data.users[id] || global.db.data.users[normalizeJid(id)])
+    .find((entry) => isDisplayName(entry?.name))
+  let name = [
+    participant.notify,
+    participant.name,
+    participant.pushName,
+    participant.verifiedName,
+    user?.name,
+  ].find(isDisplayName) || ''
   if (!name && typeof conn.getName === 'function') {
-    name = await conn.getName(participant.jid || participant.id || participant.phoneNumber)
+    for (const identity of identities) {
+      name = await conn.getName(identity)
+      if (name && !/^\+?[\d\s().-]+$/.test(String(name).trim())) break
+      name = ''
+    }
+  }
+  if (!name) {
+    const matchingUser = Object.entries(global.db.data.users || {})
+      .find(([id, entry]) => identitySet.has(normalizeJid(id)) && isDisplayName(entry?.name))
+    name = matchingUser?.[1]?.name
   }
   return String(name || 'Integrante').replace(/\s+/g, ' ').trim().slice(0, 24)
 }
@@ -117,28 +139,40 @@ const escapeXml = (value) => String(value)
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&apos;')
 
-const fetchAvatar = async (conn, jid) => {
-  if (!jid || typeof conn.profilePictureUrl !== 'function') return null
-  try {
-    const url = await conn.profilePictureUrl(jid, 'image')
-    if (!url) return null
-    const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    return await sharp(Buffer.from(await response.arrayBuffer()))
-      .resize(220, 220, { fit: 'cover' })
-      .png()
-      .toBuffer()
-  } catch (error) {
-    console.warn(`[PAREJAVOTADA] No se pudo obtener la foto de ${jid}:`, error?.message || error)
-    return null
+const fetchAvatar = async (conn, person) => {
+  if (typeof conn.profilePictureUrl !== 'function') return null
+  const candidates = [...new Set((person.jids || [person.jid]).filter(Boolean).map((jid) => {
+    const normalized = normalizeJid(jid)
+    if (/^\d{5,20}$/.test(normalized)) return `${normalized}@s.whatsapp.net`
+    return normalized
+  }))]
+  const lidJid = candidates.find((jid) => jid.endsWith('@lid'))
+  if (lidJid) {
+    const mappedJid = global.lidResolver?.getUserInfo?.(lidJid.split('@')[0])?.jid
+    if (mappedJid && !String(mappedJid).endsWith('@lid')) candidates.unshift(normalizeJid(mappedJid))
   }
+  for (const jid of candidates) {
+    try {
+      const url = await conn.profilePictureUrl(jid, 'image')
+      if (!url) continue
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return await sharp(Buffer.from(await response.arrayBuffer()))
+        .resize(220, 220, { fit: 'cover' })
+        .png()
+        .toBuffer()
+    } catch (error) {
+      console.warn(`[PAREJAVOTADA] No se pudo obtener la foto de ${jid}:`, error?.message || error)
+    }
+  }
+  return null
 }
 
 const createWinnerImage = async (conn, pair, groupName) => {
   const [first, second] = pair
   const [firstAvatar, secondAvatar] = await Promise.all([
-    fetchAvatar(conn, first.jid),
-    fetchAvatar(conn, second.jid),
+    fetchAvatar(conn, first),
+    fetchAvatar(conn, second),
   ])
   const avatar = (buffer) => buffer
     ? `data:image/png;base64,${buffer.toString('base64')}`
@@ -191,10 +225,11 @@ const finishRound = async (conn, chatId, chat, roundId) => {
   const winners = counts.map((votes, index) => votes === highest ? index : -1).filter((index) => index >= 0)
   const winnerIndex = winners[Math.floor(Math.random() * winners.length)]
   const winnerPair = round.pairs[winnerIndex]
+  let winnerImage
   try {
     const metadata = await conn.groupMetadata(chatId)
-    const image = await createWinnerImage(conn, winnerPair, metadata?.subject)
-    await conn.updateProfilePicture(chatId, image)
+    winnerImage = await createWinnerImage(conn, winnerPair, metadata?.subject)
+    await conn.updateProfilePicture(chatId, winnerImage)
   } catch (error) {
     round.status = 'failed'
     round.finishedAt = Date.now()
@@ -214,9 +249,13 @@ const finishRound = async (conn, chatId, chat, roundId) => {
   round.tied = winners.length > 1
   await global.db.write()
   const tieNote = round.tied ? '\n🤝 Hubo empate entre las parejas más votadas; se eligió una al azar.' : ''
-  await conn.sendMessage(chatId, {
-    text: `💞 *¡Terminó la votación!*\n\nLa pareja ganadora es *${winnerPair[0].name}* + *${winnerPair[1].name}* con *${highest} ${highest === 1 ? 'voto' : 'votos'}*. 🎉${tieNote}`,
-  })
+  const caption = `💞 *¡Terminó la votación!*\n\nLa pareja ganadora es *${winnerPair[0].name}* + *${winnerPair[1].name}* con *${highest} ${highest === 1 ? 'voto' : 'votos'}*. 🎉${tieNote}`
+  try {
+    await conn.sendMessage(chatId, { image: winnerImage, caption })
+  } catch (error) {
+    console.error(`[PAREJAVOTADA] No se pudo enviar la imagen ganadora a ${chatId}:`, error?.stack || error)
+    await conn.sendMessage(chatId, { text: `${caption}\n⚠️ No pude enviar la imagen al chat, pero la foto del grupo sí se actualizó.` })
+  }
 }
 
 const scheduleRound = (conn, chatId, chat, round) => {
@@ -278,6 +317,7 @@ const handler = async (m, { conn, command, chat, groupMetadata, isBotAdmin, isRO
 
   const people = await Promise.all(eligible.map(async ({ participant, gender }) => ({
     jid: personJid(participant),
+    jids: getParticipantIds(participant),
     gender,
     name: await displayName(conn, participant),
     phone: digitsFrom(participant.phoneNumber || participant.jid || participant.id),

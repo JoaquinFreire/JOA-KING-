@@ -78,6 +78,9 @@ let catalogLoad = null
 const DEFAULT_CHARACTER_CREATOR = '5493513117202@s.whatsapp.net'
 const reactionListenerSymbol = Symbol.for('joa-king.mudae.reaction-listener')
 const guessGameTimers = new Map()
+const localMediaCache = new Map()
+const LOCAL_MEDIA_CACHE_LIMIT = 16 * 1024 * 1024
+let localMediaCacheSize = 0
 
 export const normalizeMudaeIdentity = (value) => String(value || '')
   .normalize('NFD')
@@ -678,7 +681,24 @@ const getCharacterMedia = async (character) => {
       const filePath = path.resolve(legacyDataDirectory, relativePath)
       if (!filePath.startsWith(`${path.resolve(localImageDirectory)}${path.sep}`)) throw new Error('La ruta local de una imagen de Mudae sale de su carpeta permitida.')
       try {
-        return await fs.readFile(filePath)
+        const cached = localMediaCache.get(filePath)
+        if (cached) {
+          localMediaCache.delete(filePath)
+          localMediaCache.set(filePath, cached)
+          return cached
+        }
+        const media = await fs.readFile(filePath)
+        if (media.length <= LOCAL_MEDIA_CACHE_LIMIT) {
+          while (localMediaCacheSize + media.length > LOCAL_MEDIA_CACHE_LIMIT) {
+            const oldest = localMediaCache.keys().next().value
+            if (!oldest) break
+            localMediaCacheSize -= localMediaCache.get(oldest).length
+            localMediaCache.delete(oldest)
+          }
+          localMediaCache.set(filePath, media)
+          localMediaCacheSize += media.length
+        }
+        return media
       } catch (error) {
         if (error?.code !== 'ENOENT') throw error
       }
@@ -1283,8 +1303,10 @@ const formatPhoneLabel = async (conn, groupId, jid) => {
   return phoneJid ? `+${getPhoneNumber(phoneJid)}` : 'Número no disponible'
 }
 
-const createGroupUserDisplayResolver = (conn, groupId) => {
-  let participantsPromise
+const createGroupUserDisplayResolver = (conn, groupId, groupMetadata) => {
+  let participantsPromise = groupMetadata?.participants
+    ? Promise.resolve(groupMetadata.participants)
+    : null
   const displayCache = new Map()
   const getParticipants = async () => {
     if (!participantsPromise) {
@@ -1310,7 +1332,7 @@ const createGroupUserDisplayResolver = (conn, groupId) => {
     if (normalizedJid.endsWith('@lid')) {
       const participants = await getParticipants()
       const participant = participants.find((item) =>
-        [item.id, item.jid, item.lid].some((candidate) => normalizeJid(candidate) === normalizedJid)
+        [item.id, item.jid, item.lid, item.phoneNumber].some((candidate) => normalizeJid(candidate) === normalizedJid)
       )
       const participantPhone = getPhoneNumber(participant?.phoneNumber) ||
         getPhoneNumber(participant?.jid) ||
@@ -1335,8 +1357,31 @@ const createGroupUserDisplayResolver = (conn, groupId) => {
     }
 
     const phoneNumber = getPhoneNumber(resolvedJid) || getPhoneNumber(fallbackPhone)
-    let name = ''
-    for (const candidate of [normalizedJid, resolvedJid]) {
+    const participants = await getParticipants()
+    const participant = participants.find((item) =>
+      [item.id, item.jid, item.lid, item.phoneNumber].some((candidate) => normalizeJid(candidate) === normalizedJid)
+    )
+    const identities = [
+      normalizedJid,
+      resolvedJid,
+      participant?.id,
+      participant?.jid,
+      participant?.lid,
+      participant?.phoneNumber,
+    ].filter(Boolean).map(normalizeJid)
+    const users = global.db?.data?.users || {}
+    const storedName = identities
+      .map((identity) => users[identity]?.name)
+      .find((value) => typeof value === 'string' && value.trim() && !isPhoneNumberLabel(value))
+    const participantName = [
+      participant?.notify,
+      participant?.name,
+      participant?.pushName,
+      participant?.verifiedName,
+    ].find((value) => typeof value === 'string' && value.trim() && !isPhoneNumberLabel(value))
+    let name = participantName || ''
+    for (const candidate of [normalizedJid, resolvedJid, ...identities]) {
+      if (name) break
       if (!candidate) continue
       try {
         const value = await conn.getName?.(candidate)
@@ -1348,6 +1393,7 @@ const createGroupUserDisplayResolver = (conn, groupId) => {
         console.warn(`[MUDAE] No se pudo resolver el nombre de ${candidate}:`, error?.message || error)
       }
     }
+    name ||= storedName || ''
 
     const mentionJid = phoneNumber
       ? `${phoneNumber}@s.whatsapp.net`
@@ -1528,18 +1574,12 @@ const registerReactionListener = (conn) => {
   })
 }
 
-const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, usedPrefix }) => {
+const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, usedPrefix, groupMetadata }) => {
   if (!requireGroup(m)) return conn.reply(m.chat, 'Los comandos de Mudae solo funcionan en grupos.', m)
   registerReactionListener(conn)
 
   const action = String(command || '').toLowerCase()
   const actor = getActorJid(m)
-
-  if ((action === 'rw' || action === 'verpj') && typeof m.react === 'function') {
-    Promise.resolve()
-      .then(() => m.react('🎴'))
-      .catch((error) => console.warn(`[MUDAE] No se pudo enviar la reacción de ${action}:`, error?.message || error))
-  }
 
   if (action === 'info' && normalizeMudaeIdentity(text) !== 'mudae') return
 
@@ -1631,11 +1671,6 @@ ${status}
       `❤️ Reclamos: ${Math.max(0, MUDAE_CONFIG.CLAIM_LIMIT - claimCount)}/${MUDAE_CONFIG.CLAIM_LIMIT}${bonusClaimCredits ? ` +${bonusClaimCredits} extra · se gastan primero` : ''}${claimCooldown > 0 ? ` · ${bonusClaimCredits ? 'los normales vuelven' : 'disponibles'} en ${formatWait(claimCooldown)}` : ''}`,
       `🗳️ Voto: ${voteCooldown > 0 ? `nuevo voto disponible en ${formatWait(voteCooldown)} · tiradas habilitadas` : 'disponible'}`,
     ]
-    if (activeRolls.length) {
-      waits.push(`🎴 Personajes activos: ${activeRolls.map((roll) =>
-        `${current.characters.find((character) => character.id === roll.characterId)?.name || 'Personaje'}: vence en ${formatWait(roll.expiresAt - now)}`
-      ).join(' · ')}`)
-    }
     return conn.reply(m.chat, `⏳ *TUS ESPERAS*\n${waits.join('\n')}`, m)
   }
 
@@ -1647,7 +1682,7 @@ ${status}
     const suggestions = [...(state.pendingCharacterSuggestions || [])]
       .sort((left, right) => Number(left.suggestedAt || 0) - Number(right.suggestedAt || 0))
     if (!suggestions.length) return conn.reply(m.chat, 'No hay sugerencias de personajes pendientes en este grupo.', m)
-    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat)
+    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
     const entries = await Promise.all(suggestions.map(async (item, index) => {
       const suggester = normalizeJid(item.suggestedBy)
       const { label: suggesterName, mentionJid } = await getUserDisplay(suggester)
@@ -2444,7 +2479,7 @@ ${status}
     const page = pageMatch ? Number(pageMatch[1]) : 1
     const targetText = pageMatch ? rawText.slice(pageMatch[0].length).trim() : rawText
     const target = await getMentionTarget(m, conn, targetText)
-    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat)
+    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
     const targetFallbackPhone = getPhoneNumber(targetText.match(/@(\+?[\d\s().-]{7,25})/)?.[1])
     const targetDisplay = await getUserDisplay(target, targetFallbackPhone)
     const pushName = String(m.pushName || '').trim()
@@ -2514,7 +2549,7 @@ ${status}
       .filter((character) => normalizeMudaeIdentity(character.album) === albumQuery)
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
     if (!characters.length) return conn.reply(m.chat, `📚 *${album}* todavía no tiene personajes.`, m)
-    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat)
+    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
     const lines = await Promise.all(characters.map(async (character, index) => {
       if (!character.owner && (character.isGift || character.mediaType === 'video')) {
         return `${index + 1}. 🔒 *Bloqueado* — GIF oculto`

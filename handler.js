@@ -65,7 +65,17 @@ export async function handler(chatUpdate) {
 this.msgqueque = this.msgqueque || []
 this.uptime = this.uptime || Date.now()
 if (!chatUpdate || chatUpdate.type !== 'notify') return
-const messages = Array.isArray(chatUpdate.messages) ? chatUpdate.messages : []
+let messages = Array.isArray(chatUpdate.messages) ? chatUpdate.messages : []
+const ignoreMessagesBefore = Number(this.ignoreMessagesBefore)
+if (Number.isFinite(ignoreMessagesBefore)) {
+const cutoff = ignoreMessagesBefore - 5 * 60
+messages = messages.filter(message => {
+const timestamp = message?.messageTimestamp
+if (timestamp == null || timestamp === '') return true
+const messageTime = typeof timestamp?.toNumber === 'function' ? timestamp.toNumber() : Number(timestamp)
+return !Number.isFinite(messageTime) || messageTime >= cutoff
+})
+}
 if (!messages.length) return
 if (process.env.DEBUG_WA_MESSAGES === 'true') {
 const summaries = messages.map(message => {

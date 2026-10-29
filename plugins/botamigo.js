@@ -103,6 +103,7 @@ const sendDueMessages = async (conn) => {
 }
 
 const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin }) => {
+  if (command === 'list' && String(text || '').trim().toLowerCase() === 'nosex') return
   if (command === 'leerqr') {
     const quotedImage = m.quoted && /image/i.test(String(m.quoted.mimetype || m.quoted.msg?.mimetype || ''))
       ? m.quoted

@@ -1,4 +1,74 @@
-const handler = async (m, { conn, text, usedPrefix, isOwner }) => {
+const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
+const isDisplayName = (value) => typeof value === 'string' &&
+  value.trim() &&
+  !/^\+?[\d\s().-]+$/.test(value.trim())
+
+const handler = async (m, { conn, command, text, usedPrefix, isOwner, participants = [] }) => {
+  if (command === 'list' && String(text || '').trim().toLowerCase() !== 'nosex') return
+  if (command === 'list') {
+    if (!m.isGroup) return conn.reply(m.chat, 'Este comando solo funciona dentro de un grupo.', m)
+    const users = global.db.data.users || {}
+    const missingGender = participants.filter((participant) => {
+      const identities = [
+        participant.id,
+        participant.jid,
+        participant.lid,
+        participant.phoneNumber,
+      ].filter((identity) => typeof identity === 'string' && identity)
+      for (const identity of [...identities]) {
+        if (/^\d+$/.test(identity)) identities.push(`${identity}@s.whatsapp.net`)
+        if (identity.endsWith('@lid')) {
+          const mappedJid = global.lidResolver?.getUserInfo?.(identity.split('@')[0])?.jid
+          if (typeof mappedJid === 'string' && mappedJid) identities.push(mappedJid)
+        }
+      }
+      const user = identities
+        .map((identity) => users[identity] || users[normalizeJid(identity)])
+        .find((entry) => entry?.genre)
+      return !user
+    })
+    if (!missingGender.length) return conn.reply(m.chat, '✅ Todos los integrantes del grupo tienen el sexo registrado.', m)
+    const lines = await Promise.all(missingGender.map(async (participant, index) => {
+      const identities = [
+        participant.notify,
+        participant.name,
+        participant.pushName,
+        participant.verifiedName,
+      ]
+      let name = identities.find(isDisplayName) || ''
+      if (!name && typeof conn.getName === 'function') {
+        const participantIds = [
+          participant.id,
+          participant.jid,
+          participant.lid,
+          participant.phoneNumber,
+        ].filter((identity) => typeof identity === 'string' && identity)
+        for (const identity of participantIds) {
+          name = await conn.getName(identity)
+          if (isDisplayName(name)) break
+          name = ''
+        }
+      }
+      if (!name) {
+        const participantIds = new Set([
+          participant.id,
+          participant.jid,
+          participant.lid,
+          participant.phoneNumber,
+          ...(participant.id?.endsWith('@lid')
+            ? [global.lidResolver?.getUserInfo?.(participant.id.split('@')[0])?.jid]
+            : []),
+        ].filter(Boolean).flatMap((identity) =>
+          /^\d+$/.test(identity) ? [normalizeJid(identity), `${normalizeJid(identity)}@s.whatsapp.net`] : [normalizeJid(identity)]
+        ))
+        name = Object.entries(users).find(([jid, user]) =>
+          participantIds.has(normalizeJid(jid)) && isDisplayName(user?.name)
+        )?.[1]?.name || 'Integrante'
+      }
+      return `${index + 1}. ${String(name).replace(/\s+/g, ' ').trim()}`
+    }))
+    return conn.reply(m.chat, `👥 *INTEGRANTES SIN SEXO REGISTRADO · ${lines.length}*\n\n${lines.join('\n')}`, m)
+  }
   const parts = String(text || '').trim().split(/\s+/).filter(Boolean)
   const requestedGender = parts.at(-1)?.toLowerCase()
   const gender = requestedGender === 'hombre' ? 'Hombre' : requestedGender === 'mujer' ? 'Mujer' : null
@@ -42,8 +112,8 @@ const handler = async (m, { conn, text, usedPrefix, isOwner }) => {
   })
 }
 
-handler.help = ['misexo hombre|mujer', 'misexo @usuario hombre|mujer (owner)']
+handler.help = ['misexo hombre|mujer', 'misexo @usuario hombre|mujer (owner)', 'list nosex']
 handler.tags = ['rg']
-handler.command = ['misexo']
+handler.command = ['misexo', 'list']
 
 export default handler

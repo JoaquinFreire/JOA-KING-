@@ -743,6 +743,87 @@ const uploadCharacterGif = async (buffer, mimeType) => {
   return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer, 'video') }
 }
 
+export const getMudaeAdminCatalog = async () => {
+  const catalog = await loadCatalog()
+  return JSON.parse(JSON.stringify({ albums: catalog.albums, characters: catalog.characters }))
+}
+
+export const getMudaeAdminMedia = async (id) => {
+  const catalog = await loadCatalog()
+  const character = catalog.characters.find((item) => item.id === String(id))
+  if (!character) throw new Error('No encontré ese personaje.')
+  return { media: await getCharacterMedia(character), mediaType: character.mediaType || 'image' }
+}
+
+export const saveMudaeAdminAlbum = async (rawName) => withCatalogLock(async () => {
+  const name = normalizeMudaeLabel(rawName)
+  if (!name) throw new Error('Escribe un nombre para el álbum.')
+  const catalog = await loadCatalog()
+  const existing = catalog.albums.find((album) => normalizeMudaeIdentity(album) === normalizeMudaeIdentity(name))
+  if (existing) return existing
+  addCatalogAlbum(catalog, name)
+  await saveCatalog(catalog)
+  return name
+})
+
+export const moveMudaeAdminCharacters = async (rawIds, rawAlbum) => withCatalogLock(async () => {
+  const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map((id) => String(id || '').trim()).filter(Boolean))]
+  const name = normalizeMudaeLabel(rawAlbum)
+  if (!ids.length) throw new Error('Selecciona al menos un personaje.')
+  if (!name) throw new Error('Elige o escribe el álbum de destino.')
+  const catalog = await loadCatalog()
+  const selectedIds = new Set(ids)
+  const characters = catalog.characters.filter((character) => selectedIds.has(character.id))
+  if (characters.length !== ids.length) throw new Error('Algunos personajes seleccionados ya no están en el catálogo. Recarga la página e intenta de nuevo.')
+  const album = addCatalogAlbum(catalog, name)
+  for (const character of characters) character.album = album
+  await saveCatalog(catalog)
+  return { album, count: characters.length }
+})
+
+export const saveMudaeAdminCharacter = async ({ id = '', name: rawName, album: rawAlbum, value: rawValue, imageBuffer, imageMimeType }) => withCatalogLock(async () => {
+  const name = normalizeMudaeLabel(rawName)
+  const requestedAlbum = normalizeMudaeLabel(rawAlbum)
+  const value = Number(rawValue)
+  if (!name || !requestedAlbum) throw new Error('El nombre y el álbum son obligatorios.')
+  if (!Number.isFinite(value) || value < 0) throw new Error('El valor debe ser un número igual o mayor que cero.')
+  const catalog = await loadCatalog()
+  const existing = id ? catalog.characters.find((character) => character.id === String(id)) : null
+  if (id && !existing) throw new Error('Ese personaje ya no existe en el catálogo.')
+  if (!existing && (!Buffer.isBuffer(imageBuffer) || !imageBuffer.length)) throw new Error('Selecciona una imagen para el personaje nuevo.')
+  const duplicate = catalog.characters.find((character) =>
+    character.id !== existing?.id && normalizeMudaeIdentity(character.name) === normalizeMudaeIdentity(name)
+  )
+  if (duplicate) throw new Error(`Ya existe el personaje "${duplicate.name}"; los nombres deben ser únicos.`)
+
+  const album = addCatalogAlbum(catalog, requestedAlbum)
+  const uploaded = imageBuffer?.length ? await uploadCharacterImage(imageBuffer, imageMimeType) : null
+  const character = {
+    ...(existing || {}),
+    id: existing?.id || crypto.randomUUID(),
+    name,
+    album,
+    value,
+    imageUrl: uploaded?.imageUrl || existing?.imageUrl || '',
+    cloudinaryPublicId: uploaded?.cloudinaryPublicId || existing?.cloudinaryPublicId || '',
+    ...(uploaded?.localMediaPath ? { localMediaPath: uploaded.localMediaPath } : {}),
+    mediaType: 'image',
+    isGift: false,
+    createdAt: existing?.createdAt || Date.now(),
+    addedAt: existing?.addedAt || Date.now(),
+  }
+  if (!existing) catalog.characters.push(normalizeCatalogCharacter(character))
+  else catalog.characters[catalog.characters.findIndex((item) => item.id === existing.id)] = normalizeCatalogCharacter(character)
+  await saveCatalog(catalog)
+  if (uploaded && existing?.cloudinaryPublicId) {
+    await deleteCloudinaryMedia(existing.cloudinaryPublicId, existing.mediaType || 'image').catch((error) => {
+      console.warn(`[MUDAE ADMIN] No se pudo eliminar la imagen anterior ${existing.cloudinaryPublicId}: ${error.message}`)
+    })
+    await removeLocalMudaeMedia(existing.localMediaPath)
+  }
+  return { id: character.id, name: character.name, album: character.album, value: character.value }
+})
+
 export const uploadRemoteMudaeImage = async (imageUrl, source = imageUrl) => {
   const response = await fetch(imageUrl, { signal: AbortSignal.timeout(30000) })
   if (!response.ok) throw new Error(`No se pudo descargar la imagen original (HTTP ${response.status}).`)

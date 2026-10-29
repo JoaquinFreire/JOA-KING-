@@ -29,12 +29,18 @@ const phoneUtil = PhoneNumberUtil.getInstance()
 const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, jidNormalizedUser } = baileys
 import { format } from 'util'
 import { createServer } from 'http'
+import crypto from 'crypto'
 import NodeCache from 'node-cache'
 import QRCode from 'qrcode'
 const { CONNECTING } = ws
 const { chain } = lodash
 const PORT = process.env.PORT || process.env.SERVER_PORT || 3000
 const pairingSecret = process.env.PAIRING_SECRET || 'joa-frfr'
+const mudaeAdminToken = process.env.MUDAE_ADMIN_TOKEN?.trim() || crypto.randomBytes(24).toString('hex')
+const mudaeAdminHtml = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'web', 'mudae-admin.html'), 'utf8')
+const mudaeAdminPort = Number(process.env.MUDAE_ADMIN_PORT) || Number(PORT) + 1
+global.mudaeAdminToken = mudaeAdminToken
+global.mudaeAdminPort = mudaeAdminPort
 const ownerErrorJid = '5493513117202@s.whatsapp.net'
 const reportedErrors = new Map()
 const cryptoErrorLogs = new Map()
@@ -70,9 +76,109 @@ console.error = (...args) => {
 	}
 }
 
+const isLoopbackRequest = (request) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress)
+const sendJson = (response, status, payload) => {
+	response.writeHead(status, {
+		'Content-Type': 'application/json; charset=utf-8',
+		'Cache-Control': 'no-store',
+		'X-Content-Type-Options': 'nosniff',
+	})
+	response.end(JSON.stringify(payload))
+}
+const hasMudaeAdminToken = (request, requestUrl) => {
+	const provided = request.headers['x-mudae-admin'] || requestUrl.searchParams.get('key') || ''
+	const expectedBuffer = Buffer.from(mudaeAdminToken)
+	const providedBuffer = Buffer.from(String(provided))
+	return providedBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(providedBuffer, expectedBuffer)
+}
+const readJsonBody = async (request, limit = 18 * 1024 * 1024) => {
+	const chunks = []
+	let size = 0
+	for await (const chunk of request) {
+		size += chunk.length
+		if (size > limit) throw new Error('La solicitud supera el límite de tamaño.')
+		chunks.push(chunk)
+	}
+	try {
+		return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+	} catch {
+		throw new Error('El contenido enviado no es JSON válido.')
+	}
+}
+const mudaeAdminRequest = async (request, response, requestUrl) => {
+	if (!isLoopbackRequest(request)) return sendJson(response, 403, { error: 'El panel solo acepta conexiones desde esta computadora.' })
+	if (requestUrl.pathname === '/mudae-admin' && request.method === 'GET') {
+		response.writeHead(200, {
+			'Content-Type': 'text/html; charset=utf-8',
+			'Cache-Control': 'no-store',
+			'X-Content-Type-Options': 'nosniff',
+			'Referrer-Policy': 'no-referrer',
+			'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'",
+		})
+		return response.end(mudaeAdminHtml)
+	}
+	if (!hasMudaeAdminToken(request, requestUrl)) return sendJson(response, 401, { error: 'El enlace del panel venció. Usa el enlace nuevo de la consola del bot.' })
+	try {
+		const mudae = await import('./plugins/mudae.js')
+		if (request.method === 'GET' && requestUrl.pathname === '/api/mudae-admin/catalog') {
+			return sendJson(response, 200, await mudae.getMudaeAdminCatalog())
+		}
+		const mediaMatch = /^\/mudae-admin\/media\/([^/]+)$/.exec(requestUrl.pathname)
+		if (request.method === 'GET' && mediaMatch) {
+			const id = decodeURIComponent(mediaMatch[1])
+			const { media, mediaType } = await mudae.getMudaeAdminMedia(id)
+			if (Buffer.isBuffer(media)) {
+				response.writeHead(200, {
+					'Content-Type': mediaType === 'video' ? 'video/mp4' : 'image/webp',
+					'Cache-Control': 'private, max-age=3600',
+					'X-Content-Type-Options': 'nosniff',
+				})
+				return response.end(media)
+			}
+			response.writeHead(302, { Location: media.url, 'Cache-Control': 'no-store' })
+			return response.end()
+		}
+		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/albums') {
+			const body = await readJsonBody(request, 64 * 1024)
+			return sendJson(response, 200, { album: await mudae.saveMudaeAdminAlbum(body.name) })
+		}
+		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/characters/move-album') {
+			const body = await readJsonBody(request, 1024 * 1024)
+			return sendJson(response, 200, await mudae.moveMudaeAdminCharacters(body.ids, body.album))
+		}
+		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/characters') {
+			const body = await readJsonBody(request)
+			let imageBuffer
+			let imageMimeType
+			if (body.imageData) {
+				const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.imageData))
+				if (!match) return sendJson(response, 400, { error: 'La imagen debe ser PNG, JPG o WebP.' })
+				imageMimeType = `image/${match[1]}`
+				imageBuffer = Buffer.from(match[2], 'base64')
+				if (!imageBuffer.length || imageBuffer.length > 12 * 1024 * 1024) return sendJson(response, 400, { error: 'La imagen supera el límite de 12 MB.' })
+			}
+			const character = await mudae.saveMudaeAdminCharacter({
+				id: body.id,
+				name: body.name,
+				album: body.album,
+				value: body.value,
+				imageBuffer,
+				imageMimeType,
+			})
+			return sendJson(response, 200, { character })
+		}
+		return sendJson(response, 404, { error: 'Ruta del panel no encontrada.' })
+	} catch (error) {
+		return sendJson(response, 400, { error: error?.message || 'No se pudo completar la operación.' })
+	}
+}
+
 const webRequestHandler = async (request, response) => {
 	const requestUrl = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
 	const authorized = pairingSecret && requestUrl.searchParams.get('key') === pairingSecret
+	if (requestUrl.pathname === '/mudae-admin' || requestUrl.pathname.startsWith('/mudae-admin/media/') || requestUrl.pathname.startsWith('/api/mudae-admin/')) {
+		return mudaeAdminRequest(request, response, requestUrl)
+	}
 
 	if (requestUrl.pathname === '/https:/connect' || requestUrl.pathname === '/https://connect') {
 		response.writeHead(302, { Location: `/connect${requestUrl.search}` })
@@ -106,6 +212,23 @@ if (global.__joaBootstrapServer) {
 		console.log(`[ ✿ ] Servidor web activo en el puerto ${PORT}`)
 	})
 }
+console.log(`[MUDAE ADMIN] Panel local: http://127.0.0.1:${PORT}/mudae-admin#${encodeURIComponent(mudaeAdminToken)}`)
+
+const adminTunnelOriginServer = createServer((request, response) => {
+	const requestUrl = new URL(request.url, `http://127.0.0.1:${mudaeAdminPort}`)
+	if (requestUrl.pathname === '/mudae-admin' || requestUrl.pathname.startsWith('/mudae-admin/media/') || requestUrl.pathname.startsWith('/api/mudae-admin/')) {
+		return mudaeAdminRequest(request, response, requestUrl)
+	}
+	return sendJson(response, 404, { error: 'Ruta no disponible.' })
+})
+adminTunnelOriginServer.on('error', (error) => {
+	global.mudaeAdminReady = false
+	console.error(`[MUDAE ADMIN] No se pudo iniciar el servidor aislado en 127.0.0.1:${mudaeAdminPort}:`, error.message)
+})
+adminTunnelOriginServer.listen(mudaeAdminPort, '127.0.0.1', () => {
+	global.mudaeAdminReady = true
+	console.log(`[MUDAE ADMIN] Origen aislado para túnel listo en 127.0.0.1:${mudaeAdminPort}`)
+})
 
 let { say } = cfonts
 console.log(chalk.magentaBright('\n❀ Iniciando...'))

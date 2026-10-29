@@ -25,6 +25,7 @@ const {
   normalizeMudaeIdentity,
   normalizeMudaeLabel,
   parseMudaeParts,
+  moveMudaeAdminCharacters,
 } = await import('../plugins/mudae.js')
 const { default: animeInfoHandler } = await import('../plugins/anime-infoanime.js')
 const { default: legacySeriesHandler } = await import('../plugins/gacha-serielist.js')
@@ -1328,6 +1329,15 @@ try {
   assert.match(statsReply, new RegExp(`Personajes totales: \\*${statsState.characters.length.toLocaleString('es-AR')}\\*`))
   assert.match(statsReply, new RegExp(`Reclamados: \\*${statsState.characters.filter((character) => character.owner).length.toLocaleString('es-AR')}\\*`))
   assert.match(statsReply, /Fecha de reinicio:.*Al reclamar los/)
+
+  const bulkMoveResult = await moveMudaeAdminCharacters([chelsea.id, chelsea.id], 'Panel Bulk Album')
+  assert.deepEqual(bulkMoveResult, { album: 'Panel Bulk Album', count: 1 }, 'el panel crea el álbum nuevo y deduplica selecciones')
+  const panelMovedChelsea = (await readCatalog()).characters.find((character) => character.id === chelsea.id)
+  assert.equal(panelMovedChelsea.album, 'Panel Bulk Album')
+  await runCommand(conn, groupMessage(staleGroup), 'verpj', 'Chelsea Ra')
+  const panelMovedState = await readState(staleGroup)
+  assert.equal(panelMovedState.characters.find((character) => character.id === chelsea.id).album, 'Panel Bulk Album')
+  assert.equal(panelMovedState.characters.find((character) => character.id === chelsea.id).owner, userTwo, 'mover de álbum desde el panel conserva el reclamo del grupo')
 
   console.log('Todos los tests de Mudae pasaron')
 } finally {

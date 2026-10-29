@@ -135,10 +135,28 @@ Actualiza el catalogo si hace falta y sube el codigo junto con `data/mudae/catal
 
 #### Preparar la otra computadora
 
-1. Detene el bot y trae el codigo con `git pull`.
-2. Si es la primera actualizacion y esa computadora ya tiene un `data/mudae/catalog.json` local, hace una copia fuera del repositorio antes del pull. Si Git informa que ese archivo ignorado impide actualizar, guarda la copia, elimina el catalogo local viejo y repeti `git pull`; luego podes comparar la copia si tenia datos unicos. No borres `data/mudae/instances/`.
-3. Asegurate de tener `.env` en esa computadora con `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET` de la misma cuenta que usa este bot. `.env` no se trae con Git. Si cambiaste dependencias, ejecuta `npm install`.
-4. Ejecuta `npm run mudae:sync-cloudinary`. Descarga todos los medios de Cloudinary bajo `mudae/` como WebP o MP4. Se puede repetir cuando haya nuevas imagenes.
-5. Actualiza el catalogo manualmente cuando quieras agregar los personajes que faltaban y luego inicia el bot con `npm start`.
+1. Primero publica desde la PC principal el codigo y el `data/mudae/catalog.json` actualizado. Las carpetas `data/mudae/images/` y `data/mudae/instances/` se ignoran en Git.
+2. En la otra PC, detene el bot y ejecuta `git pull`. Conserva el `.env` y toda la carpeta `data/mudae/instances/`: ahi estan los reclamos completos de esa computadora y el pull no debe reemplazarlos.
+3. Si Git dice que no puede actualizar porque existe `data/mudae/catalog.json`, respalda y quita solo ese catalogo local viejo, y repeti el pull. En PowerShell:
+
+   ```powershell
+   Copy-Item .\data\mudae\catalog.json "$env:TEMP\catalog-mudae-anterior.json"
+   Remove-Item .\data\mudae\catalog.json
+   git pull
+   ```
+
+   El catalogo publicado desde la PC principal queda como catalogo compartido. Conserva la copia temporal por si tenia personajes que quieras incorporar a mano. No borres ni restaures `data/mudae/instances/`.
+4. Verifica que el `.env` de la otra PC tenga `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MUDAE_IMAGE_SOURCE=local` y `MUDAE_CATALOG_FILE=data/mudae/catalog.json`. Los secretos de Cloudinary deben pertenecer a la misma cuenta; `.env` no se descarga con Git.
+5. Instala `cloudflared` en esa PC, porque `%on webbot` lo inicia automaticamente. El bot lo busca en `PATH` o en `%LOCALAPPDATA%\Programs\cloudflared\cloudflared.exe`. Si lo guardaste en otra ruta, agrega `CLOUDFLARED_PATH` a `.env` con la ruta completa.
+6. Ejecuta `npm install` y despues `npm run mudae:sync-cloudinary` para descargar todas las imagenes y videos de la carpeta `mudae/` de Cloudinary. Este paso se puede repetir para actualizar la copia local.
+7. Inicia con `npm start`. Para administrarlo localmente, abre el enlace `[MUDAE ADMIN] Panel local` de la consola. Para compartirlo temporalmente, manda `%on webbot` al bot por privado; devuelve un enlace que puede usar cualquiera que lo tenga. `%off webbot` lo apaga.
 
 El catalogo necesita el `cloudinaryPublicId` de cada imagen para relacionarla con su copia local. Los reclamos permanecen en los archivos de grupo que ya existen en cada computadora; sincronizar el catalogo o las imagenes no los reemplaza ni los transfiere entre PCs.
+
+#### Panel web de administracion
+
+Al iniciar el bot, busca en la consola la linea `[MUDAE ADMIN] Panel local`. Abre ese enlace en un navegador de la misma computadora; el enlace incluye una clave temporal que cambia al reiniciar. Si quieres una clave fija, configura `MUDAE_ADMIN_TOKEN` en `.env`. El panel solo acepta conexiones desde `localhost`.
+
+Desde el panel puedes buscar por nombre o album, filtrar, ordenar por nombre/album/fecha/valor, paginar, seleccionar varios personajes y moverlos juntos a otro album. Los albumes del menu aparecen alfabeticamente; al editar puedes buscar uno existente o escribir uno nuevo, que se crea al guardar. Tambien puedes crear albumes, agregar personajes con una imagen y editar nombre, album, valor o imagen. Las imagenes nuevas o reemplazadas tambien se suben a Cloudinary. Los cambios se guardan en `data/mudae/catalog.json`; los reclamos de los grupos se conservan por ID cuando el bot sincroniza su estado. El panel no ofrece eliminar personajes para evitar borrar accidentalmente fichas que tengan reclamos.
+
+Para compartirlo temporalmente con un enlace, instala `cloudflared` y escribe en el chat privado del owner: `%on webbot`. El bot inicia un Quick Tunnel aislado que publica solo el panel Mudae y devuelve el enlace. Cualquiera que tenga el enlace completo puede administrar el catalogo. Escribe `%off webbot` para cerrar el acceso. El bot y el proceso del tunel deben permanecer activos; cada inicio genera un enlace nuevo. Esta modalidad no filtra por email: Cloudflare tiene un problema abierto con la autenticacion `--allowed-mail` de Quick Tunnels, por eso el comando no usa esa opcion. No agregues emails al comando; la autorizacion es por posesion del enlace.

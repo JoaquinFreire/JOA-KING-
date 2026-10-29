@@ -124,3 +124,21 @@ pm2 save
 ```
 
 El repositorio de GitHub se configura posteriormente en `package.json`, `settings.js` y los metadatos del proyecto.
+
+### Imagenes locales de Mudae
+
+Mudae sirve las imagenes desde `data/mudae/images/` de forma predeterminada. Las imagenes se convierten a WebP; los GIF/video se guardan como MP4. Las altas nuevas y los cambios de imagen siguen subiendose a Cloudinary y tambien escriben su copia local. Para volver a servir Cloudinary, cambia `MUDAE_IMAGE_SOURCE=cloudinary` en `.env` y reinicia el bot.
+
+#### Publicar desde esta computadora
+
+Actualiza el catalogo si hace falta y sube el codigo junto con `data/mudae/catalog.json` a GitHub. La carpeta `data/mudae/images/` esta excluida de Git: no hace falta subir los 2.620 archivos locales. Cloudinary guarda los medios y la otra computadora los descargara por su cuenta. `data/mudae/instances/` tambien queda excluida; no la borres ni la subas porque contiene los reclamos locales de cada grupo.
+
+#### Preparar la otra computadora
+
+1. Detene el bot y trae el codigo con `git pull`.
+2. Si es la primera actualizacion y esa computadora ya tiene un `data/mudae/catalog.json` local, hace una copia fuera del repositorio antes del pull. Si Git informa que ese archivo ignorado impide actualizar, guarda la copia, elimina el catalogo local viejo y repeti `git pull`; luego podes comparar la copia si tenia datos unicos. No borres `data/mudae/instances/`.
+3. Asegurate de tener `.env` en esa computadora con `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET` de la misma cuenta que usa este bot. `.env` no se trae con Git. Si cambiaste dependencias, ejecuta `npm install`.
+4. Ejecuta `npm run mudae:sync-cloudinary`. Descarga todos los medios de Cloudinary bajo `mudae/` como WebP o MP4. Se puede repetir cuando haya nuevas imagenes.
+5. Actualiza el catalogo manualmente cuando quieras agregar los personajes que faltaban y luego inicia el bot con `npm start`.
+
+El catalogo necesita el `cloudinaryPublicId` de cada imagen para relacionarla con su copia local. Los reclamos permanecen en los archivos de grupo que ya existen en cada computadora; sincronizar el catalogo o las imagenes no los reemplaza ni los transfiere entre PCs.

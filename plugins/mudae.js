@@ -6,6 +6,7 @@ import path from 'path'
 import fetch from 'node-fetch'
 import { Blob, FormData } from 'formdata-node'
 import Jimp from 'jimp'
+import sharp from 'sharp'
 import { beginCommandExecution } from '../lib/command-execution.js'
 
 export const MUDAE_CONFIG = Object.freeze({
@@ -55,6 +56,9 @@ const loadLocalEnv = () => {
 loadLocalEnv()
 
 const legacyDataDirectory = path.join(process.cwd(), 'data', 'mudae')
+const localImageDirectory = path.join(legacyDataDirectory, 'images')
+const configuredImageSource = String(process.env.MUDAE_IMAGE_SOURCE || 'local').trim().toLowerCase()
+const useLocalImages = configuredImageSource !== 'cloudinary'
 const configuredDataDirectory = process.env.MUDAE_DATA_DIR
 const dataDirectory = configuredDataDirectory || path.join(legacyDataDirectory, 'instances', os.hostname().toLowerCase())
 const catalogFile = process.env.MUDAE_CATALOG_FILE || (
@@ -141,6 +145,7 @@ const normalizeCatalogCharacter = (character) => {
   const album = normalizeMudaeLabel(character?.album)
   const imageUrl = String(character?.imageUrl || character?.imagen || '').trim()
   const cloudinaryPublicId = String(character?.cloudinaryPublicId || '').trim()
+  const localMediaPath = String(character?.localMediaPath || '').trim()
   const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
   const createdAt = Number(character?.createdAt || 0)
   const addedAt = Number(character?.addedAt || character?.createdAt || 0)
@@ -151,6 +156,7 @@ const normalizeCatalogCharacter = (character) => {
     value: Number(character?.value || MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE),
     imageUrl,
     cloudinaryPublicId,
+    ...(localMediaPath ? { localMediaPath } : {}),
     mediaType,
     isGift: mediaType === 'video',
     ...(Number.isFinite(createdAt) && createdAt > 0 ? { createdAt } : {}),
@@ -641,6 +647,56 @@ const makeMudaeCloudinaryPublicId = (source = '') => {
   return `catalog/${hash}`
 }
 
+const localMediaFilename = (id, mediaType = 'image') => `${String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_')}.${mediaType === 'video' ? 'mp4' : 'webp'}`
+
+const storeLocalMudaeMedia = async (id, buffer, mediaType = 'image') => {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('No hay contenido para guardar la imagen local de Mudae.')
+  await fs.mkdir(localImageDirectory, { recursive: true })
+  const filename = localMediaFilename(id, mediaType)
+  const destination = path.join(localImageDirectory, filename)
+  const output = mediaType === 'video'
+    ? buffer
+    : await sharp(buffer, { animated: false }).rotate().resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer()
+  await fs.writeFile(destination, output)
+  return `images/${filename}`
+}
+
+export const getCloudinaryLocalMediaPath = (publicId, mediaType = 'image') => {
+  const safePublicId = String(publicId || '').split('/').map((part) => part.replace(/[^a-zA-Z0-9_-]/g, '_')).filter(Boolean).join('/')
+  if (!safePublicId) return ''
+  const extension = mediaType === 'video' ? 'mp4' : 'webp'
+  return `images/cloudinary/${mediaType === 'video' ? 'video' : 'image'}/${safePublicId}.${extension}`
+}
+
+const getCharacterMedia = async (character) => {
+  if (useLocalImages) {
+    const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
+    const candidates = [character?.localMediaPath, getCloudinaryLocalMediaPath(character?.cloudinaryPublicId, mediaType)].filter(Boolean)
+    for (const candidate of [...new Set(candidates)]) {
+      const relativePath = String(candidate).replace(/\\/g, '/')
+      if (!relativePath.startsWith('images/')) throw new Error(`La ruta local de ${character.name || 'un personaje'} no es válida.`)
+      const filePath = path.resolve(legacyDataDirectory, relativePath)
+      if (!filePath.startsWith(`${path.resolve(localImageDirectory)}${path.sep}`)) throw new Error('La ruta local de una imagen de Mudae sale de su carpeta permitida.')
+      try {
+        return await fs.readFile(filePath)
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error
+      }
+    }
+    if (character?.localMediaPath || character?.cloudinaryPublicId) {
+      console.warn(`[MUDAE] Falta la copia local de ${character.name || character.cloudinaryPublicId}; se usará Cloudinary hasta sincronizar las imágenes.`)
+    }
+  }
+  return { url: getOptimizedCharacterImageUrl(character?.imageUrl || '') }
+}
+
+const removeLocalMudaeMedia = async (mediaPath) => {
+  const relativePath = String(mediaPath || '').replace(/\\/g, '/')
+  if (!relativePath.startsWith('images/')) return
+  const filePath = path.resolve(legacyDataDirectory, relativePath)
+  if (filePath.startsWith(`${path.resolve(localImageDirectory)}${path.sep}`)) await fs.unlink(filePath).catch(() => {})
+}
+
 const uploadCloudinaryMedia = async ({ file, mimeType, filename, publicId, mediaType = 'image' }) => {
   const { cloudName, apiKey, apiSecret } = getCloudinaryCredentials()
   const timestamp = Math.floor(Date.now() / 1000)
@@ -676,24 +732,25 @@ const uploadCloudinaryMedia = async ({ file, mimeType, filename, publicId, media
   return { imageUrl: result.secure_url, cloudinaryPublicId: result.public_id }
 }
 
-const uploadCharacterImage = async (buffer, mimeType) => uploadCloudinaryMedia({
-  file: buffer,
-  mimeType,
-  filename: 'character-image.webp',
-  publicId: makeMudaeCloudinaryPublicId(),
-})
-const uploadCharacterGif = async (buffer, mimeType) => uploadCloudinaryMedia({
-  file: buffer,
-  mimeType: mimeType || 'video/mp4',
-  filename: 'character-gif.mp4',
-  publicId: makeMudaeCloudinaryPublicId(),
-  mediaType: 'video',
-})
+const uploadCharacterImage = async (buffer, mimeType) => {
+  const id = crypto.randomUUID()
+  const uploaded = await uploadCloudinaryMedia({ file: buffer, mimeType, filename: 'character-image.webp', publicId: makeMudaeCloudinaryPublicId() })
+  return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer) }
+}
+const uploadCharacterGif = async (buffer, mimeType) => {
+  const id = crypto.randomUUID()
+  const uploaded = await uploadCloudinaryMedia({ file: buffer, mimeType: mimeType || 'video/mp4', filename: 'character-gif.mp4', publicId: makeMudaeCloudinaryPublicId(), mediaType: 'video' })
+  return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer, 'video') }
+}
 
-export const uploadRemoteMudaeImage = async (imageUrl, source = imageUrl) => uploadCloudinaryMedia({
-  file: imageUrl,
-  publicId: makeMudaeCloudinaryPublicId(source),
-})
+export const uploadRemoteMudaeImage = async (imageUrl, source = imageUrl) => {
+  const response = await fetch(imageUrl, { signal: AbortSignal.timeout(30000) })
+  if (!response.ok) throw new Error(`No se pudo descargar la imagen original (HTTP ${response.status}).`)
+  const buffer = await response.buffer()
+  const uploaded = await uploadCloudinaryMedia({ file: buffer, mimeType: response.headers.get('content-type') || 'image/jpeg', publicId: makeMudaeCloudinaryPublicId(source) })
+  const id = crypto.randomUUID()
+  return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer) }
+}
 
 const deleteCloudinaryMedia = async (publicId, mediaType = 'image') => {
   if (!publicId) return
@@ -806,7 +863,7 @@ const getMudaeVideo = (m) => {
 }
 
 const makeMudaeSilhouette = async (imageUrl) => {
-  let sourceUrl = String(imageUrl || '')
+  let sourceUrl = String(typeof imageUrl === 'string' ? imageUrl : imageUrl?.url || '')
   try {
     const url = new URL(sourceUrl)
     if (url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/')) {
@@ -815,9 +872,13 @@ const makeMudaeSilhouette = async (imageUrl) => {
     }
   } catch {}
 
-  const response = await fetch(sourceUrl, { signal: AbortSignal.timeout(15000) })
-  if (!response.ok) throw new Error(`No se pudo descargar la imagen del personaje (HTTP ${response.status}).`)
-  const buffer = await response.buffer()
+  let buffer
+  if (Buffer.isBuffer(imageUrl)) buffer = imageUrl
+  else {
+    const response = await fetch(sourceUrl, { signal: AbortSignal.timeout(15000) })
+    if (!response.ok) throw new Error(`No se pudo descargar la imagen del personaje (HTTP ${response.status}).`)
+    buffer = await response.buffer()
+  }
   if (!buffer.length || buffer.length > 12 * 1024 * 1024) throw new Error('La imagen supera el tamaño permitido para el juego.')
 
   const image = await Jimp.read(buffer)
@@ -906,7 +967,7 @@ export const renderGuessChallengeCard = async (silhouetteBuffer) => {
   return card.getBufferAsync(Jimp.MIME_PNG)
 }
 
-const makeGuessChallengeCard = async (imageUrl) => renderGuessChallengeCard(await makeMudaeSilhouette(imageUrl))
+const makeGuessChallengeCard = async (image) => renderGuessChallengeCard(await makeMudaeSilhouette(image))
 
 const getQuotedMessageId = (m) => m?.quoted?.id || m?.quoted?.key?.id ||
   m?.msg?.contextInfo?.stanzaId || m?.message?.extendedTextMessage?.contextInfo?.stanzaId || ''
@@ -927,7 +988,7 @@ const revealGuessGame = async (conn, state, game, winner = '') => {
     ? `🎉 @${winner.split('@')[0]} adivinó correctamente y ganó la ronda. Puede volver a votar con *%votarpj*.`
     : '⏰ Se terminó la ronda. ¡Acá está la respuesta:'
   return conn.sendMessage(state.groupId, {
-    image: { url: getOptimizedCharacterImageUrl(character.imageUrl) },
+    image: await getCharacterMedia(character),
     caption: `${winLine}\n\n🎴 *${character.name}*\n📚 ${character.album}`,
     mentions: winner ? [winner] : [],
   })
@@ -963,7 +1024,7 @@ const startGuessGame = async (m, conn, state) => {
   )
   if (!candidates.length) return conn.reply(m.chat, 'Todavía no hay personajes con imágenes normales para iniciar el juego.', m)
   const character = candidates[Math.floor(Math.random() * candidates.length)]
-  const challengeImage = await makeGuessChallengeCard(character.imageUrl)
+      const challengeImage = await makeGuessChallengeCard(await getCharacterMedia(character))
   const challenge = await conn.sendMessage(m.chat, {
     image: challengeImage,
     mimetype: 'image/png',
@@ -1714,6 +1775,7 @@ ${status}
           value: isGift ? MUDAE_CONFIG.GIFT_CHARACTER_VALUE : MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE,
           imageUrl: uploaded.imageUrl,
           cloudinaryPublicId: uploaded.cloudinaryPublicId,
+          localMediaPath: uploaded.localMediaPath,
           mediaType,
           isGift,
           owner: null,
@@ -1743,6 +1805,7 @@ ${status}
           })
           await saveState(current)
         } catch (saveError) {
+          await removeLocalMudaeMedia(uploaded.localMediaPath)
           try {
             await deleteCloudinaryMedia(uploaded.cloudinaryPublicId, mediaType)
           } catch (cleanupError) {
@@ -1837,6 +1900,7 @@ ${status}
             if (!lockedCharacter) throw new Error('El personaje ya no existe en el catálogo global.')
             lockedCharacter.imageUrl = uploaded.imageUrl
             lockedCharacter.cloudinaryPublicId = uploaded.cloudinaryPublicId
+            lockedCharacter.localMediaPath = uploaded.localMediaPath
             lockedCharacter.mediaType = 'image'
             lockedCharacter.isGift = false
             await saveCatalog(lockedCatalog)
@@ -1846,6 +1910,7 @@ ${status}
           await saveState(current)
         } catch (error) {
           if (!catalogSaved) {
+            await removeLocalMudaeMedia(uploaded.localMediaPath)
             try {
               await deleteCloudinaryMedia(uploaded.cloudinaryPublicId, 'image')
             } catch (cleanupError) {
@@ -2137,13 +2202,13 @@ ${status}
         m.chat,
         replacementIsGift
           ? {
-            video: { url: replacement.imageUrl },
+            video: await getCharacterMedia(replacement),
             mimetype: 'video/mp4',
             gifPlayback: true,
             caption: `🍀 *CAMBIO POR SUERTE*\n🎴 *${unwanted.name}* — ${unwanted.album} quedó libre.\n✨ Recibiste *${replacement.name}* — ${replacement.album} (${formatMoney(replacement.value)}).\n⏳ Podés volver a usar %suertepj en 12 horas.`,
           }
           : {
-            image: { url: replacement.imageUrl },
+            image: await getCharacterMedia(replacement),
             caption: `🍀 *CAMBIO POR SUERTE*\n🎴 *${unwanted.name}* — ${unwanted.album} quedó libre.\n✨ Recibiste *${replacement.name}* — ${replacement.album} (${formatMoney(replacement.value)}).\n⏳ Podés volver a usar %suertepj en 12 horas.`,
           },
         { quoted: m }
@@ -2250,7 +2315,7 @@ ${status}
           }, { quoted: m })
           await new Promise((resolve) => setTimeout(resolve, MUDAE_CONFIG.GIFT_REVEAL_DELAY))
           sent = await conn.sendMessage(m.chat, {
-            video: { url: character.imageUrl },
+          video: await getCharacterMedia(character),
             mimetype: 'video/mp4',
             gifPlayback: true,
             caption,
@@ -2258,7 +2323,7 @@ ${status}
           }, { quoted: m })
         } else if (character.isGift || character.mediaType === 'video') {
           sent = await conn.sendMessage(m.chat, {
-            video: { url: character.imageUrl },
+          video: await getCharacterMedia(character),
             mimetype: 'video/mp4',
             gifPlayback: true,
             caption,
@@ -2266,7 +2331,7 @@ ${status}
           }, { quoted: m })
         } else {
           sent = await conn.sendMessage(m.chat, {
-            image: { url: getOptimizedCharacterImageUrl(character.imageUrl) },
+          image: await getCharacterMedia(character),
             caption,
             mentions,
           }, { quoted: m })
@@ -2433,7 +2498,7 @@ ${status}
         const suggestedBy = normalizeJid(suggestion.suggestedBy)
         const suggestedName = await getDisplayName(conn, suggestedBy)
         return conn.sendMessage(m.chat, {
-          image: { url: getOptimizedCharacterImageUrl(suggestion.imageUrl) },
+          image: await getCharacterMedia(suggestion),
           caption: `PERSONAJE PENDIENTE DE APROBACION\n\n*${suggestion.name}*\nAlbum: ${suggestion.album}\nSugerido por: @${suggestedBy.split('@')[0]} (${suggestedName})\n\nTodavia no esta agregado al catalogo ni puede salir en tiradas o reclamarse.`,
           mentions: suggestedBy ? [suggestedBy] : [],
         }, { quoted: m })
@@ -2447,7 +2512,7 @@ ${status}
     }
     if (isGift) {
       return conn.sendMessage(m.chat, {
-        video: { url: character.imageUrl },
+        video: await getCharacterMedia(character),
         mimetype: 'video/mp4',
         gifPlayback: true,
         caption: info,
@@ -2455,7 +2520,7 @@ ${status}
       }, { quoted: m })
     }
     return conn.sendMessage(m.chat, {
-      image: { url: getOptimizedCharacterImageUrl(character.imageUrl) },
+      image: await getCharacterMedia(character),
       caption: info,
       mentions: character.owner ? [character.owner] : [],
     }, { quoted: m })

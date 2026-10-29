@@ -135,6 +135,7 @@ try {
         value: MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE,
         imageUrl: uploaded.imageUrl,
         cloudinaryPublicId: uploaded.cloudinaryPublicId,
+        localMediaPath: uploaded.localMediaPath,
         createdAt: Date.now(),
       })
       await writeJsonAtomic(catalogFile, catalog)

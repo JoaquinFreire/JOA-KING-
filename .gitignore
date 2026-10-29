@@ -24,6 +24,8 @@ npm-debug.log*
 pruebas/voices/*.onnx
 pruebas/voz-piper.wav
 data/mudae/catalog.json
+!/data/mudae/catalog.json
+/data/mudae/images/
 dataestesi/mudae/catalog.json
 
 data/additional-owners.json

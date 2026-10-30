@@ -4,9 +4,7 @@ chistes.json
 .venv/
 tmp/*
 !tmp/.gitkeep
-chistes.json
 database.json
-chistes.json
 Sessions/
 /data/mudae/instances/
 /data/mudae/group-*.json
@@ -30,4 +28,3 @@ dataestesi/mudae/catalog.json
 /data/additional-owners.json
 /data/html-app-sources.json
 lib/custom-html-apps.json
-chistes.json

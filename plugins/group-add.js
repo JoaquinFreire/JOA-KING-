@@ -24,7 +24,11 @@ handler.tags = ['group']
 handler.command = ['add', 'agregar', 'añadir']
 handler.group = true
 handler.botAdmin = true
-handler.before = (m, { command, text }) =>
-  command === 'add' && /^cmd(?:\s|$)/i.test(String(text || '').trim())
+handler.before = (m, { match }) => {
+  const prefix = match?.[0]?.[0]
+  if (!prefix || typeof m.text !== 'string') return false
+  const input = m.text.slice(prefix.length).trim()
+  return /^add\s+(?:cmd|chiste)(?:\s|$)/i.test(input)
+}
 
 export default handler

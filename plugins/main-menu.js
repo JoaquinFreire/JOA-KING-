@@ -243,7 +243,7 @@ let txt = `
 > 𓃦 Ver todos los piropos numerados.
  ✿  *%piropo @usuario*
 > 𓃦 Dedicar un piropo aleatorio.
- ✿  *%addchiste autor + chiste*
+ ✿  *%add chiste autor + [categoria +] chiste*
 > 𓃦 Agregar un chiste a la lista.
  ✿  *%edit chiste número autor + chiste*
 > 𓃦 Editar un chiste de la lista.
@@ -251,8 +251,8 @@ let txt = `
 > 𓃦 Eliminar un chiste de la lista.
  ✿  *%list chiste*
 > 𓃦 Ver todos los chistes numerados.
- ✿  *%chiste*
-> 𓃦 Contar un chiste aleatorio.
+ ✿  *%chiste [@usuario] [categoria]*
+> 𓃦 Dedicar un chiste; si no indicas categoría, elige entre todos.
  ✿  *%horoscopo signo hoy|ayer|mañana*
 > 𓃦 Consultar el horóscopo traducido con su fecha.
  ✿  *#afk* + [motivo]

@@ -9,11 +9,27 @@ const formatAuthor = (author) => Array.from(String(author).normalize('NFD').toLo
   return codePoint >= 97 && codePoint <= 122 ? italicLetters[codePoint - 97] : character
 }).join('')
 const formatChiste = (chiste) => `“${chiste.text}”\n\n> _${formatAuthor(chiste.author)}_`
+const normalizeCategory = (category) => String(category || '')
+  .normalize('NFD')
+  .replace(/\p{Diacritic}/gu, '')
+  .trim()
+  .replace(/\s+/g, ' ')
+  .toLocaleLowerCase('es')
 const readChistes = () => {
   const chistes = JSON.parse(readFileSync(chistesFile, 'utf8'))
   return Array.isArray(chistes) ? chistes : []
 }
 const saveChistes = (chistes) => writeFileSync(chistesFile, `${JSON.stringify(chistes, null, 2)}\n`)
+const parseChiste = (input) => {
+  const firstSeparator = input.indexOf('+')
+  if (firstSeparator < 0) return null
+  const secondSeparator = input.indexOf('+', firstSeparator + 1)
+  const author = input.slice(0, firstSeparator).trim()
+  const categoria = secondSeparator < 0 ? 'otros' : input.slice(firstSeparator + 1, secondSeparator).trim()
+  const text = input.slice(secondSeparator < 0 ? firstSeparator + 1 : secondSeparator + 1).trim()
+  if (!author || !categoria || !text) return null
+  return { author, categoria, text }
+}
 
 const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
   if (command === 'list' && String(text || '').trim().toLowerCase() === 'nosex') return
@@ -35,18 +51,19 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
     return conn.reply(m.chat, `🎭 *Lista de chistes · ${chistes.length}*\n\n${list}`, m)
   }
 
-  if (command === 'addchiste') {
-    const separator = String(text || '').indexOf('+')
-    if (separator < 0) return conn.reply(m.chat, `Formato: *${usedPrefix}addchiste autor + chiste*`, m)
-
-    const author = String(text).slice(0, separator).trim()
-    const joke = String(text).slice(separator + 1).trim()
-    if (!author || !joke) return conn.reply(m.chat, `Formato: *${usedPrefix}addchiste autor + chiste*`, m)
-    if (author.length > 80 || joke.length > 500) {
-      return conn.reply(m.chat, 'El autor puede tener hasta 80 caracteres y el chiste hasta 500.', m)
+  if (command === 'add' || command === 'addchiste') {
+    if (command === 'add' && !/^chiste(?:\s|$)/i.test(String(text || '').trim())) return
+    const input = command === 'add' ? String(text || '').trim().replace(/^chiste\s*/i, '') : String(text || '')
+    const chiste = parseChiste(input)
+    const usage = command === 'addchiste'
+      ? `Formato: *${usedPrefix}addchiste autor + [categoria +] chiste*`
+      : `Formato: *${usedPrefix}add chiste autor + [categoria +] chiste*`
+    if (!chiste) return conn.reply(m.chat, usage, m)
+    if (chiste.author.length > 80 || chiste.categoria.length > 40 || chiste.text.length > 500) {
+      return conn.reply(m.chat, 'El autor puede tener hasta 80 caracteres, la categoría hasta 40 y el chiste hasta 500.', m)
     }
 
-    chistes.push({ author, text: joke })
+    chistes.push(chiste)
     saveChistes(chistes)
     return conn.reply(m.chat, `Chiste agregado. Ya hay ${chistes.length} en la lista.`, m)
   }
@@ -67,7 +84,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
       return conn.reply(m.chat, 'El autor puede tener hasta 80 caracteres y el chiste hasta 500.', m)
     }
 
-    chistes[index] = { author, text: joke }
+    chistes[index] = { author, categoria: chistes[index].categoria || 'otros', text: joke }
     saveChistes(chistes)
     return conn.reply(m.chat, `Chiste número ${match[1]} editado.`, m)
   }
@@ -84,10 +101,21 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
     return conn.reply(m.chat, `Chiste número ${match[1]} eliminado.`, m)
   }
 
+  if (command !== 'chiste') return
   if (!chistes.length) return conn.reply(m.chat, 'Todavía no hay chistes en la lista.', m)
 
-  const index = Math.floor(Math.random() * chistes.length)
-  const chiste = chistes[index]
+  const categoryQuery = normalizeCategory(String(text || '').replace(/@\S+/g, ' '))
+  const matchingChistes = categoryQuery
+    ? chistes.filter((chiste) => normalizeCategory(chiste.categoria || 'otros') === categoryQuery)
+    : chistes
+  if (categoryQuery && !matchingChistes.length) {
+    const categories = [...new Set(chistes.map((chiste) => chiste.categoria || 'otros'))]
+      .sort((first, second) => first.localeCompare(second, 'es'))
+    return conn.reply(m.chat, `No encontré chistes de esa categoría.\nCategorías: ${categories.join(', ')}`, m)
+  }
+
+  const index = Math.floor(Math.random() * matchingChistes.length)
+  const chiste = matchingChistes[index]
   const mentionedJid = await m.mentionedJid
   const contextMentions = m.msg?.contextInfo?.mentionedJid ||
     m.message?.extendedTextMessage?.contextInfo?.mentionedJid || []
@@ -105,15 +133,18 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
   return conn.sendMessage(m.chat, { text: message, mentions: [target].filter(Boolean) }, { quoted: m })
 }
 
-handler.help = ['chiste', 'addchiste autor + chiste', 'edit chiste número autor + chiste', 'eliminar chiste número', 'list chiste']
+handler.help = ['chiste [@usuario] [categoría]', 'add chiste autor + [categoría +] chiste', 'addchiste autor + chiste', 'edit chiste número autor + chiste', 'eliminar chiste número', 'list chiste']
 handler.tags = ['fun']
-handler.command = ['chiste', 'addchiste', 'edit', 'eliminar', 'list']
+handler.command = ['chiste', 'add', 'addchiste', 'edit', 'eliminar', 'list']
 handler.customPrefix = /^(?:%|&)/
 handler.before = (m, { match }) => {
   const prefix = match?.[0]?.[0]
   if (!prefix || typeof m.text !== 'string') return false
   const [action, type] = m.text.slice(prefix.length).trim().split(/\s+/, 2)
-  return ['list', 'edit', 'eliminar'].includes(String(action).toLowerCase()) && String(type || '').toLowerCase() !== 'chiste'
+  const normalizedAction = String(action).toLowerCase()
+  const normalizedType = String(type || '').toLowerCase()
+  if (normalizedAction === 'add') return normalizedType !== 'chiste'
+  return ['list', 'edit', 'eliminar'].includes(normalizedAction) && normalizedType !== 'chiste'
 }
 
 export default handler

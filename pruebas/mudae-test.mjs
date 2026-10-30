@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import Jimp from 'jimp'
+import sharp from 'sharp'
 
 const testDataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-mudae-test-'))
 process.env.MUDAE_DATA_DIR = testDataDirectory
@@ -21,6 +22,7 @@ const {
   hasQuotedMudaeGif,
   scheduleGuessGameTimeout,
   renderGuessChallengeCard,
+  makeMudaeSilhouette,
   makeCharacterIdentity,
   normalizeMudaeIdentity,
   normalizeMudaeLabel,
@@ -389,6 +391,7 @@ try {
   assert.doesNotMatch(replies.at(-1).text, /variante/i)
   assert.match(replies.at(-1).text, /%votarpj/)
   assert.match(replies.at(-1).text, /%gpjs/)
+  assert.match(replies.at(-1).text, /%verlibres \[página\]/)
   assert.match(replies.at(-1).text, /GIF especiales sin reclamar aparecen bloqueados/)
   assert.match(replies.at(-1).text, /%wishremove/)
   assert.match(replies.at(-1).text, /%addpj <álbum> \+ <nombre>/)
@@ -398,6 +401,7 @@ try {
   assert.match(replies.at(-1).text, /%overpj <nombre>/)
   assert.ok(handler.command.includes('toppj'))
   assert.ok(handler.command.includes('gpjs'))
+  assert.ok(handler.command.includes('verlibres'))
   assert.ok(handler.command.includes('overpj'))
   assert.ok(handler.command.includes('ainfo'))
   assert.ok(handler.command.includes('info'))
@@ -421,6 +425,9 @@ try {
   const challengeCard = await Jimp.read(await renderGuessChallengeCard(await placeholderSilhouette.getBufferAsync(Jimp.MIME_PNG)))
   assert.equal(challengeCard.bitmap.width, 900, 'el reto debe generar una tarjeta visual diseñada')
   assert.equal(challengeCard.bitmap.height, 1100)
+  const placeholderWebp = await sharp(await placeholderSilhouette.getBufferAsync(Jimp.MIME_PNG)).webp().toBuffer()
+  const webpSilhouette = await makeMudaeSilhouette(placeholderWebp)
+  assert.equal((await Jimp.read(webpSilhouette)).bitmap.width, 640, 'adivinarpj debe convertir las imágenes locales WebP antes de procesarlas')
 
   const winningGuess = groupMessage(guessGroup)
   winningGuess.text = 'Trunks'
@@ -1073,11 +1080,11 @@ try {
   await runCommand(conn, groupMessage(otherGiftGroup), 'ainfo', 'Special GIF Album')
   assert.match(replies.at(-1).text, /🔒 \*Bloqueado\* — GIF oculto/, 'cada grupo empieza viendo el gift bloqueado')
   assert.doesNotMatch(replies.at(-1).text, /Special GIF Character/)
-  assert.equal(MUDAE_CONFIG.GIFT_ROLL_PROBABILITY, 0.01)
+  assert.equal(MUDAE_CONFIG.GIFT_ROLL_PROBABILITY, 0.005)
   assert.equal(MUDAE_CONFIG.GIFT_CHARACTER_VALUE, 6767)
   const totalGiftChance = getGiftRollProbability(3)
-  assert.equal(totalGiftChance, 0.01, 'el grupo de GIFs tiene un tope total de 1%')
-  assert.equal(getGiftRollProbability(100), MUDAE_CONFIG.GIFT_ROLL_PROBABILITY, 'el chance total de GIFs nunca supera 1%')
+  assert.equal(totalGiftChance, 0.005, 'el grupo de GIFs tiene un tope total de 0,5%')
+  assert.equal(getGiftRollProbability(100), MUDAE_CONFIG.GIFT_ROLL_PROBABILITY, 'el chance total de GIFs nunca supera 0,5%')
   assert.equal(getGiftRollProbability(3, 0), totalGiftChance, 'la chance especial no depende de los personajes normales libres')
   assert.equal(getGiftRollProbability(0), 0, 'sin GIFs no debe reservarse probabilidad especial')
   await runCommand(conn, groupMessage(giftGroup), 'verpj', 'Special GIF Character')
@@ -1338,6 +1345,61 @@ try {
   const panelMovedState = await readState(staleGroup)
   assert.equal(panelMovedState.characters.find((character) => character.id === chelsea.id).album, 'Panel Bulk Album')
   assert.equal(panelMovedState.characters.find((character) => character.id === chelsea.id).owner, userTwo, 'mover de álbum desde el panel conserva el reclamo del grupo')
+
+  const freeListingGroup = '120363000000000031@g.us'
+  const freeListingCharacters = Array.from({ length: 105 }, (_, index) => ({
+    ...available,
+    id: `free-list-character-${index}`,
+    name: `Free Character ${String(index).padStart(3, '0')}`,
+    album: 'Free Listing',
+    value: 1000 + index,
+    owner: null,
+  }))
+  const hiddenListingGift = {
+    ...available,
+    id: 'free-list-secret-gif',
+    name: 'Secret Gift Name',
+    album: 'Free Listing',
+    mediaType: 'video',
+    isGift: true,
+    owner: null,
+  }
+  await fs.writeFile(process.env.MUDAE_CATALOG_FILE, JSON.stringify({
+    version: 1,
+    albums: ['Free Listing'],
+    characters: [...freeListingCharacters, hiddenListingGift],
+    deletedCharacterIds: [],
+  }), 'utf8')
+  await fs.writeFile(filenameFor(freeListingGroup), JSON.stringify(createState(freeListingGroup, {
+    characters: [
+      ...freeListingCharacters.map((character, index) => index === 0 ? { ...character, owner: userTwo } : character),
+      hiddenListingGift,
+    ],
+  })), 'utf8')
+
+  const firstFreePageStart = replies.length
+  await runCommand(conn, groupMessage(freeListingGroup), 'verlibres', '1')
+  const firstFreePage = replies.slice(firstFreePageStart).map(({ text }) => text).join('\n')
+  assert.match(firstFreePage, /Página 1 de 3/)
+  assert.match(firstFreePage, /Free Character 001/)
+  assert.match(firstFreePage, /Free Character 050/)
+  assert.doesNotMatch(firstFreePage, /Free Character 051/)
+  assert.equal(firstFreePage.split('\n').filter((line) => /^\d+\. /.test(line)).length, 50)
+
+  await runCommand(conn, groupMessage(freeListingGroup), 'verlibres', '2')
+  assert.match(replies.at(-1).text, /Página 2 de 3/)
+  assert.match(replies.at(-1).text, /Free Character 051/)
+  assert.match(replies.at(-1).text, /Free Character 100/)
+  assert.doesNotMatch(replies.at(-1).text, /Free Character 101/)
+
+  await runCommand(conn, groupMessage(freeListingGroup), 'verlibres', '3')
+  assert.match(replies.at(-1).text, /Página 3 de 3/)
+  assert.match(replies.at(-1).text, /GIF especial oculto/)
+  assert.doesNotMatch(replies.at(-1).text, /Secret Gift Name/)
+  assert.equal(replies.at(-1).text.split('\n').filter((line) => /^\d+\. /.test(line)).length, 5)
+  assert.doesNotMatch(replies.at(-1).text, /Siguiente página/)
+  await runCommand(conn, groupMessage(freeListingGroup), 'verlibres', '4')
+  assert.match(replies.at(-1).text, /Esa página no existe/)
 
   console.log('Todos los tests de Mudae pasaron')
 } finally {

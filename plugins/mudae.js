@@ -20,7 +20,7 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIM_COOLDOWN: 60 * 60 * 1000,
   CLAIM_DURATION: 60 * 1000,
   EXTRA_CLAIM_CHARACTER_THRESHOLD: 7,
-  GIFT_ROLL_PROBABILITY: 0.01,
+  GIFT_ROLL_PROBABILITY: 0.005,
   GIFT_CHARACTER_VALUE: 6767,
   GIFT_REVEAL_DELAY: 5000,
   ADD_CHARACTER_COOLDOWN: 15 * 1000,
@@ -963,7 +963,7 @@ const getMudaeVideo = (m) => {
   return getQuotedVideo(m)
 }
 
-const makeMudaeSilhouette = async (imageUrl) => {
+export const makeMudaeSilhouette = async (imageUrl) => {
   let sourceUrl = String(typeof imageUrl === 'string' ? imageUrl : imageUrl?.url || '')
   try {
     const url = new URL(sourceUrl)
@@ -982,7 +982,7 @@ const makeMudaeSilhouette = async (imageUrl) => {
   }
   if (!buffer.length || buffer.length > 12 * 1024 * 1024) throw new Error('La imagen supera el tamaño permitido para el juego.')
 
-  const image = await Jimp.read(buffer)
+  const image = await Jimp.read(await sharp(buffer, { animated: false }).png().toBuffer())
   image.scaleToFit(640, 640)
   const { data, width, height } = image.bitmap
   const pixelCount = width * height
@@ -1635,7 +1635,41 @@ ${status}
   }
 
   if (action === 'menumudae') {
-    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%info mudae / %infomudae* — ver álbumes, personajes reclamados/disponibles y condición de reinicio\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas y reclamos extra\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%infopj <nombre>* — consultar álbum, valor, estado, fecha y número de quien lo agregó\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 3)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- Cada 7 personajes aceptados que aportes, recibís 1 reclamo extra; se gastan primero y se acumulan.\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
+    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%info mudae / %infomudae* — ver álbumes, personajes reclamados/disponibles y condición de reinicio\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas y reclamos extra\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%verlibres [página]* — ver hasta 50 personajes libres por página; los GIF especiales no reclamados quedan ocultos\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%infopj <nombre>* — consultar álbum, valor, estado, fecha y número de quien lo agregó\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 3)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- Cada 7 personajes aceptados que aportes, recibís 1 reclamo extra; se gastan primero y se acumulan.\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
+  }
+
+  if (action === 'verlibres') {
+    const pageText = String(text || '').trim()
+    const page = pageText ? Number(pageText) : 1
+    if (!/^\d+$/.test(pageText || '1') || !Number.isInteger(page) || page < 1) {
+      return conn.reply(m.chat, `Uso: ${usedPrefix}verlibres [página]`, m)
+    }
+    const current = await loadState(m.chat)
+    const freeCharacters = current.characters
+      .filter((character) => !character.owner)
+      .sort((first, second) =>
+        first.album.localeCompare(second.album, 'es') || first.name.localeCompare(second.name, 'es')
+      )
+    if (!freeCharacters.length) return conn.reply(m.chat, '🎴 No hay personajes libres en este grupo.', m)
+
+    const pageSize = 50
+    const totalPages = Math.ceil(freeCharacters.length / pageSize)
+    if (page > totalPages) {
+      return conn.reply(m.chat, `Esa página no existe. Hay ${totalPages}; usa ${usedPrefix}verlibres 1 para empezar.`, m)
+    }
+    const pageCharacters = freeCharacters.slice((page - 1) * pageSize, page * pageSize)
+    const lines = pageCharacters.map((character, index) => {
+      const isLockedGift = character.isGift || character.mediaType === 'video'
+      const label = isLockedGift ? '🔒 GIF especial oculto' : `*${character.name}*`
+      return `${(page - 1) * pageSize + index + 1}. ${label} — ${character.album} · ${formatMoney(character.value)}`
+    })
+    const nextPageHint = page < totalPages ? `\n➡️ Siguiente página: ${usedPrefix}verlibres ${page + 1}` : ''
+    return sendLongText(
+      conn,
+      m.chat,
+      `✨ *PERSONAJES LIBRES*\n📄 Página ${page} de ${totalPages}\n\n${lines.join('\n')}\n\nLibres: ${freeCharacters.length}${nextPageHint}`,
+      m
+    )
   }
 
   if (action === 'cd') {
@@ -2793,7 +2827,7 @@ handler.help = [
   'rw', 'cd', 'quitarpj <nombre>', 'regalarpj <nombre> @usuario',
   'cambiarpj <tuyo> + <del otro>', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>',
-  'personajes [página] [@usuario]', 'pjs [página] [@usuario]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario]', 'pjs [página] [@usuario]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishremove <personaje>', 'wishlist',
 ]
 handler.tags = ['mudae']
@@ -2802,7 +2836,7 @@ handler.command = [
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'cd', 'quitarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
-  'personajes', 'pjs', 'albumespj', 'ainfo', 'toppj', 'gpjs', 'verpj', 'overpj', 'votarpj',
+  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'toppj', 'gpjs', 'verpj', 'overpj', 'votarpj',
   'wish', 'wishremove', 'wishlist',
 ]
 handler.group = true

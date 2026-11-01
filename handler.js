@@ -348,6 +348,22 @@ const isAutotranscribeToggle = typeof m.text === 'string' && /^[@%&#]*\s*(?:on|o
 const commandPrefix = typeof m.text === 'string' ? global.prefix.exec(m.text)?.[0] : null
 const isBotResumeCommand = commandPrefix && /^(?:on(?:\s+.*)?|bot\s+(?:on|enable)(?:\s+.*)?)$/i.test(m.text.slice(commandPrefix.length).trim())
 const canResumeBot = isROwner || (m.isGroup && isAdmin)
+const directImpostorRole = !m.isGroup && String(m.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim().match(/^%+\s*impostor\s+(?:rol|role)\s+#?(\d{4})(?:\s+(once))?\s*$/i)
+if (directImpostorRole) {
+const impostorPlugin = global.plugins?.['fun-impostor.js']
+if (typeof impostorPlugin?.before !== 'function' || impostorPlugin.disabled) {
+await this.reply(m.chat, 'No pude cargar el sistema de roles del impostor. Avisale al owner para que revise el plugin fun-impostor.js.', m).catch(() => {})
+return
+}
+try {
+console.log(`[IMPOSTOR-ROLE-DM] solicitud recibida de ${m.sender}; sala #${directImpostorRole[1]}`)
+await impostorPlugin.before.call(this, m, { conn: this, participants, groupMetadata, userGroup: {}, user, chat, settings })
+} catch (error) {
+console.error('[IMPOSTOR-ROLE-DM] No se pudo responder la solicitud:', error?.stack || error)
+await this.reply(m.chat, 'Recibí tu pedido de rol, pero ocurrió un error al preparar la carta. Mira los logs del bot y vuelve a intentarlo.', m).catch(() => {})
+}
+return
+}
 if (chat.isBanned && !(isBotResumeCommand && canResumeBot)) return
 for (const name in global.plugins) {
 const plugin = global.plugins[name]

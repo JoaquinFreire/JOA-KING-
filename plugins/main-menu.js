@@ -207,6 +207,8 @@ let txt = `
 > 𓃦 Probar compatibilidad entre usuarios.
  ✿  *%pregunta • %preguntar <pregunta>*
 > 𓃦 Consultar al oráculo y recibir una respuesta aleatoria.
+ ✿  *%akinator*
+> Jugar Akinator en español respondiendo sus preguntas.
  ✿  *%geocapi*
 > 𓃦 Adivinar la capital de un país o provincia argentina; quien acierte primero gana 1000 de aura.
  ✿  *%geomundi*
@@ -373,10 +375,10 @@ let txt = `
 > ✿ El juego de deducción secreto para jugar en grupo.
  ✿  *%menuimpostor*
 > 𓃦 Guía completa de la sala, los roles, las rondas, los votos y la administración.
- ✿  *%impostor crear [categoría] • %impostor entrar • %impostor salir*
-> 𓃦 Crear una sala, elegir categoría o entrar y salir antes de empezar.
- ✿  *%impostor iniciar • %impostor rol #código*
-> 𓃦 Iniciar con 3 personas y consultar el rol secreto por privado.
+ ✿  *%impostor crear [categoría|random] • %impostor entrar • %impostor salir*
+> Crear una sala; sin categoría se anuncia la elegida y con random el impostor recibe tres opciones.
+ ✿  *%impostor iniciar • %impostor rol código [once]*
+> Iniciar con 3 personas; el rol privado se borra en 10 segundos. Agrega once para recibir la imagen de una vista.
  ✿  *%impostor decir <pista> • %impostor votar @persona*
 > 𓃦 Dar pistas en el orden aleatorio y votar para encontrar al impostor.
  ✿  *%impostor cambiar categoria [categoria]*

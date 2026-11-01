@@ -2417,9 +2417,12 @@ ${status}
         Number(second.value || 0) - Number(first.value || 0)
       )
       const rankById = new Map(rankedCharacters.map((character, rank) => [character.id, rank]))
+      const unclaimedCount = current.characters.filter((character) => !normalizeJid(character.owner)).length
+      const unclaimedRatio = current.characters.length ? unclaimedCount / current.characters.length : 0
+      const unclaimedWeightBoost = unclaimedRatio <= 0.05 ? 1.45 : unclaimedRatio <= 0.20 ? 1.20 : unclaimedRatio <= 0.50 ? 1.10 : 1
       const weightedCharacters = standardCharacters.map((character) => ({
         character,
-        weight: getRollWeight(rankById.get(character.id)),
+        weight: getRollWeight(rankById.get(character.id)) * (!normalizeJid(character.owner) ? unclaimedWeightBoost : 1),
       })).sort((first, second) =>
         rankById.get(first.character.id) - rankById.get(second.character.id)
       )

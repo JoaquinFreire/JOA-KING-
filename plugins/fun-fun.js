@@ -91,6 +91,13 @@ mentions: [target],
 if (command === 'pregunta' || command === 'preguntar') {
 const question = String(text || '').trim()
 if (!question) return conn.reply(m.chat, `❀ Escribe una pregunta para el oráculo. Ejemplo: *${usedPrefix}pregunta ¿me va a ir bien?*`, m)
+const questionMentions = Array.isArray(await m.mentionedJid) ? await m.mentionedJid : []
+let questionDisplay = question
+for (const jid of questionMentions) {
+const digits = String(jid).split('@')[0].split(':')[0]
+const displayName = String(global.db?.data?.users?.[jid]?.name || await conn.getName?.(jid) || digits).trim()
+if (digits && displayName) questionDisplay = questionDisplay.replace(new RegExp(`@${digits.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), `@${displayName}`)
+}
 const answers = [
 ['Sí, de una.', '🔮 El oráculo no duda: *sí*.'],
 ['No.', '🙅 Las estrellas dicen que *no* por ahora.'],
@@ -112,7 +119,7 @@ const answers = [
 ['Mmm… yo no me confiaría.', '🎲 Está complicado; mejor no apostar todo a que sí.'],
 ]
 const [answer, style] = pickRandom(answers)
-return conn.reply(m.chat, `🔮 *CONSULTA AL ORÁCULO* 🔮\n\n❔ ${question}\n\n${style}\n💬 _${answer}_`, m)
+return conn.reply(m.chat, `🔮 *CONSULTA AL ORÁCULO* 🔮\n\n❔ ${questionDisplay}\n\n${style}\n💬 _${answer}_`, m)
 }
 if (command === 'parejadeldia') {
 const participants = [...new Set(ps)]

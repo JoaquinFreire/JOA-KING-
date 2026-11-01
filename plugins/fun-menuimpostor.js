@@ -1,7 +1,7 @@
 const handler = async (m, { conn }) => conn.reply(m.chat, `╭━━━〔 🎭 *EL IMPOSTOR* 〕━━━╮
 
 *🕯️ ARMAR LA SALA*
-✦ *%impostor crear [categoría]* — crea una sala en este grupo. Sin categoría, el bot elige una al azar. El creador también juega.
+✦ *%impostor crear [categoría|random]* — crea una sala en este grupo. Sin argumento, el bot elige y anuncia una categoría; con *random*, el impostor recibe tres opciones. El creador también juega.
 ✦ *%impostor entrar* — sumarte antes de que empiece.
 ✦ *%impostor salir* — salir de la sala mientras espera.
 ✦ *%impostor estado* — ver el código, estado y jugadores.
@@ -9,7 +9,8 @@ const handler = async (m, { conn }) => conn.reply(m.chat, `╭━━━〔 🎭 
 
 *⚔️ DURANTE LA PARTIDA*
 ✦ *%impostor iniciar* — reparte los roles en privado y publica el orden aleatorio.
-✦ *%impostor rol #2334* — consultar tu rol por privado desde el grupo. Usa el código de esa sala.
+✦ *%impostor rol 2334* — en privado envía la explicación, que se borra a los 10 segundos.
+✦ *%impostor rol 2334 once* — recibe la carta como imagen de una sola vista.
 ✦ *%impostor decir <pista>* — dar una palabra, frase o emoji cuando te toque.
 ✦ *%impostor votar @persona* — elegir a quién expulsar; cada jugador vota una vez y pueden hacerlo en cualquier orden.
 ✦ Si hay empate, se abre otra ronda con un orden nuevo. Si expulsan a un civil, sigue la partida. Si descubren al impostor, ganan los civiles.

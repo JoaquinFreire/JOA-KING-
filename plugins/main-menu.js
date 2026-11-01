@@ -369,6 +369,24 @@ let txt = `
 > 𓃦 Ver enlace de invitación del grupo.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───ׅ
 
+╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('IMPOSTOR')}✰*.:｡✧*.｡:｡*.｡✱ ───
+> ✿ El juego de deducción secreto para jugar en grupo.
+ ✿  *%menuimpostor*
+> 𓃦 Guía completa de la sala, los roles, las rondas, los votos y la administración.
+ ✿  *%impostor crear [categoría] • %impostor entrar • %impostor salir*
+> 𓃦 Crear una sala, elegir categoría o entrar y salir antes de empezar.
+ ✿  *%impostor iniciar • %impostor rol #código*
+> 𓃦 Iniciar con 3 personas y consultar el rol secreto por privado.
+ ✿  *%impostor decir <pista> • %impostor votar @persona*
+> 𓃦 Dar pistas en el orden aleatorio y votar para encontrar al impostor.
+ ✿  *%impostor cambiar categoria [categoria]*
+> Cambia la categoria antes de iniciar o entre partidas; si se omite, el bot elige una al azar.
+ ✿  *%impostor skip • %impostor quitar @persona • %impostor agregar @persona • %impostor finalizar*
+> 𓃦 Reiniciar palabra, administrar jugadores o cerrar la sala.
+ ✿  *%add impostor <palabra> + <categoría> • %add impostorc <categoría> • %list impostorc • %del impostor <palabra>*
+> 𓃦 Admins y owner pueden editar el catálogo compartido de palabras y categorías.
+╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
+
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('MUDAE')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Coleccioná personajes en este grupo.
  ✿  *%menumudae*
@@ -539,12 +557,13 @@ grupo: 'GROUPS',
 grupos: 'GROUPS',
 groups: 'GROUPS',
 mudae: 'MUDAE',
+impostor: 'IMPOSTOR',
 }
 const sectionName = sectionAliases[requestedSection]
 if (!sectionName) {
 return conn.reply(
   m.chat,
-  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sockets*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos* o *${usedPrefix}menu mudae*.`,
+  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sockets*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor* o *${usedPrefix}menu mudae*.`,
   m
 )
 }

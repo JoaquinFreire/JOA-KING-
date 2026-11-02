@@ -12,7 +12,7 @@ const shuffle = (items) => {
 }
 const normalize = (value = '') => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 const normalizeWord = (value = '') => normalize(value).replace(/\s+/g, ' ')
-const mention = (jid) => '@' + String(jid).split('@')[0]
+const mention = (jid) => '@' + String(jid).split('@')[0].split(':')[0]
 const getChatState = (chat) => global.db.data.chats[chat] || (global.db.data.chats[chat] = {})
 const save = async () => global.db.write?.()
 const announce = (conn, chat, text, mentions = []) => conn.sendMessage(chat, { text, mentions })
@@ -489,22 +489,28 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
     const eliminated = expelled[0]
     game.players = game.players.filter((jid) => jid !== eliminated)
     if (eliminated === game.impostor) {
+      const word = game.word
+      const eliminatedMention = getWaMentionJid(game, eliminated, participants)
       resetLobby(game)
       await save()
-      return announce(conn, m.chat, '🔎 La votación señaló a ' + mention(eliminated) + '…\n\n☠️ *¡Era el impostor!*\n🎉 ¡Felicitaciones, equipo civil! Desenmascararon al infiltrado y salvaron la partida.\n\nLa sala *#' + game.code + '* sigue abierta con sus jugadores. Hay una palabra nueva; usen *%impostor iniciar* para otra partida o *%impostor finalizar* para cerrarla.', [eliminated, ...game.roomPlayers])
+      return announce(conn, m.chat, '🔎 La votación señaló a ' + mentionLine(eliminatedMention) + '…\n\n☠️ *¡Era el impostor!*\n🎉 ¡Felicitaciones, equipo civil! Desenmascararon al infiltrado y salvaron la partida.\n🔐 La palabra era *' + word + '*.\n\nLa sala *#' + game.code + '* sigue abierta con sus jugadores. Hay una palabra nueva; usen *%impostor iniciar* para otra partida o *%impostor finalizar* para cerrarla.', [eliminatedMention, ...game.roomPlayers])
     }
     if (game.players.length === 2 && game.players.includes(game.impostor)) {
       const winner = game.impostor
+      const word = game.word
+      const eliminatedMention = getWaMentionJid(game, eliminated, participants)
+      const winnerMention = getWaMentionJid(game, winner, participants)
       const user = global.db.data.users[winner] || (global.db.data.users[winner] = {})
       user.coin = (Number(user.coin) || 0) + 10000
       resetLobby(game)
       await save()
-      return announce(conn, m.chat, '🔎 ' + mention(eliminated) + ' fue expulsado… era del equipo civil.\n\n☠️ Con solo dos personas en pie, el impostor ' + mention(winner) + ' controló la partida.\n🏆 *¡Gana el impostor!* +10.000 de aura para ' + mention(winner) + '.\n\nLa sala *#' + game.code + '* sigue abierta con sus jugadores. Hay una palabra nueva; usen *%impostor iniciar* para otra partida o *%impostor finalizar* para cerrarla.', [eliminated, winner, ...game.roomPlayers])
+      return announce(conn, m.chat, '🔎 ' + mentionLine(eliminatedMention) + ' fue expulsado… era del equipo civil.\n\n☠️ Con solo dos personas en pie, el impostor ' + mentionLine(winnerMention) + ' controló la partida.\n🏆 *¡Gana el impostor!* +10.000 de aura para ' + mentionLine(winnerMention) + '.\n🔐 La palabra era *' + word + '*.\n\nLa sala *#' + game.code + '* sigue abierta con sus jugadores. Hay una palabra nueva; usen *%impostor iniciar* para otra partida o *%impostor finalizar* para cerrarla.', [eliminatedMention, winnerMention, ...game.roomPlayers])
     }
     startRound(game)
     await save()
     const orderMentions = game.order.map((jid) => getWaMentionJid(game, jid, participants))
-    return announce(conn, m.chat, '🔎 ' + mention(eliminated) + ' fue expulsado… era del equipo civil.\n\nLa partida sigue. *Ronda ' + game.round + '*, nuevo orden:\n' + orderMentions.map((jid, i) => (i + 1) + '. ' + mentionLine(jid)).join('\n') + '\n\nSigan con *%impostor decir <pista>*.', [...orderMentions, getWaMentionJid(game, eliminated, participants)])
+    const eliminatedMention = getWaMentionJid(game, eliminated, participants)
+    return announce(conn, m.chat, '🔎 ' + mentionLine(eliminatedMention) + ' fue expulsado… era del equipo civil.\n\nLa partida sigue. *Ronda ' + game.round + '*, nuevo orden:\n' + orderMentions.map((jid, i) => (i + 1) + '. ' + mentionLine(jid)).join('\n') + '\n\nSigan con *%impostor decir <pista>*.', [...orderMentions, eliminatedMention])
   }
 
   if (['estado', 'sala', 'status'].includes(action)) {

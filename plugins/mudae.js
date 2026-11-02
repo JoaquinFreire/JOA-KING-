@@ -28,7 +28,7 @@ export const MUDAE_CONFIG = Object.freeze({
   VOTE_COOLDOWN: 24 * 60 * 60 * 1000,
   VOTE_VALUE_INCREMENT: 125,
   CLAIMED_VOTE_VALUE_INCREMENT: 50,
-  WISHLIST_LIMIT: 3,
+  WISHLIST_LIMIT: 10,
   DEFAULT_CHARACTER_VALUE: 1000,
   GUESS_GAME_LIVES: 3,
   GUESS_GAME_DURATION: 10 * 60 * 1000,
@@ -103,11 +103,13 @@ const defaultState = (groupId) => ({
   albums: [],
   characters: [],
   pendingCharacterSuggestions: [],
+  resetMessage: '',
   users: {},
   rollCounts: {},
   rollCooldowns: {},
   claimCounts: {},
   claimCooldowns: {},
+  claimantAliases: {},
   tradeCooldowns: {},
   voteCooldowns: {},
   pendingVotes: {},
@@ -430,6 +432,7 @@ const loadState = async (groupId) => {
       'pendingVotes',
       'acceptedCharacterAdds',
       'bonusClaimCredits',
+      'claimantAliases',
     ]) {
       if (!state[key] || typeof state[key] !== 'object' || Array.isArray(state[key])) {
         state[key] = {}
@@ -1233,9 +1236,7 @@ const getMentionedJids = async (m, conn, text) => {
 const getMentionTarget = async (m, conn, text) => {
   const mentions = await getMentionedJids(m, conn, text)
   if (mentions.length) return mentions[0]
-  const number = String(text || '').match(/@(\+?[\d\s().-]{7,25})/)
-  const digits = number?.[1].replace(/\D/g, '')
-  return digits ? `${digits}@s.whatsapp.net` : getActorJid(m)
+  return getUserIdentifier(text) || getActorJid(m)
 }
 
 const getDisplayName = async (conn, jid, fallback = '') => {
@@ -1258,6 +1259,59 @@ const getPhoneNumber = (value) => {
   if (candidate.includes('@') && !candidate.endsWith('@s.whatsapp.net')) return ''
   const digits = candidate.replace(/\D/g, '')
   return digits.length >= 7 && digits.length <= 15 ? digits : ''
+}
+
+const getUserIdentifier = (value) => {
+  const identifier = String(value || '').trim()
+  if (/^\d{5,20}@(lid|s\.whatsapp\.net)$/i.test(identifier)) return normalizeJid(identifier)
+  if (!/^@?\+?[\d\s().-]+$/.test(identifier)) return ''
+  const digits = identifier.replace(/\D/g, '')
+  return digits.length >= 7 && digits.length <= 15 ? `${digits}@s.whatsapp.net` : ''
+}
+
+const normalizeUserAlias = (value) => {
+  const identifier = String(value || '').trim()
+  return normalizeJid(identifier.includes('@') ? identifier : getUserIdentifier(identifier) || identifier)
+}
+
+const getIdentityAliases = (state, jid, groupMetadata) => {
+  const aliases = new Set([normalizeJid(jid)].filter(Boolean))
+  const addStoredAliases = (identity) => {
+    for (const alias of state.claimantAliases?.[identity] || []) {
+      const normalized = normalizeUserAlias(alias)
+      if (normalized) aliases.add(normalized)
+    }
+  }
+  for (const identity of [...aliases]) addStoredAliases(identity)
+
+  const participants = Array.isArray(groupMetadata?.participants) ? groupMetadata.participants : []
+  for (const participant of participants) {
+    const identities = [participant.id, participant.jid, participant.lid, participant.phoneNumber]
+      .filter(Boolean)
+      .map(normalizeUserAlias)
+      .filter(Boolean)
+    if (identities.some((identity) => aliases.has(identity))) {
+      for (const identity of identities) aliases.add(identity)
+    }
+  }
+
+  for (const [identity, storedAliases] of Object.entries(state.claimantAliases || {})) {
+    const normalizedAliases = [identity, ...(Array.isArray(storedAliases) ? storedAliases : [])]
+      .map(normalizeUserAlias)
+      .filter(Boolean)
+    if (normalizedAliases.some((alias) => aliases.has(alias))) {
+      for (const alias of normalizedAliases) aliases.add(alias)
+    }
+  }
+  return aliases
+}
+
+const getClaimOwnerMatches = (state, jid, groupMetadata) => {
+  const targetAliases = getIdentityAliases(state, jid, groupMetadata)
+  return [...new Set(state.characters
+    .map((character) => normalizeJid(character.owner))
+    .filter(Boolean)
+    .filter((owner) => [...getIdentityAliases(state, owner, groupMetadata)].some((alias) => targetAliases.has(alias))))]
 }
 
 const getOptimizedCharacterImageUrl = (imageUrl) => {
@@ -1531,6 +1585,25 @@ const processReaction = async (conn, update) => {
 
     character.owner = userJid
     character.claimedAt = now
+    state.claimantAliases ||= {}
+    const knownAliases = new Set([userJid, ...(state.claimantAliases[userJid] || [])])
+    let participants = conn.chats?.[groupId]?.metadata?.participants || []
+    if (!participants.length && typeof conn.groupMetadata === 'function') {
+      try {
+        participants = (await conn.groupMetadata(groupId))?.participants || []
+      } catch (error) {
+        console.warn(`[MUDAE] No se pudieron guardar alias de ${userJid}:`, error?.message || error)
+      }
+    }
+    const claimantParticipant = participants.find((participant) =>
+      [participant.id, participant.jid, participant.lid, participant.phoneNumber]
+        .some((identity) => normalizeUserAlias(identity) === userJid)
+    )
+    for (const identity of [claimantParticipant?.id, claimantParticipant?.jid, claimantParticipant?.lid, claimantParticipant?.phoneNumber]) {
+      const normalized = normalizeUserAlias(identity)
+      if (normalized) knownAliases.add(normalized)
+    }
+    state.claimantAliases[userJid] = [...knownAliases]
     const usedBonusClaim = bonusClaimCredits > 0
     let nextClaimCount = Number(state.claimCounts[userJid] || 0)
     if (usedBonusClaim) {
@@ -1614,9 +1687,9 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const status = current.enabled
       ? `Activado desde: *${enabledDate}*`
       : `Estado: *Desactivado*${enabledDate !== 'Sin registro' ? `\nÚltima activación: *${enabledDate}*` : ''}`
-    const resetStatus = remaining
+    const resetStatus = String(current.resetMessage || '').trim() || (remaining
       ? `Cuando se me cante o si llenan los albumes que tiene pocos con _%albumespj 1_ verán por pagina.`
-      : 'Los personajes actuales ya están reclamados; listo para reiniciar.'
+      : 'Los personajes actuales ya están reclamados; listo para reiniciar.')
 
     return conn.reply(
       m.chat,
@@ -1635,7 +1708,7 @@ ${status}
   }
 
   if (action === 'menumudae') {
-    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%info mudae / %infomudae* — ver álbumes, personajes reclamados/disponibles y condición de reinicio\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas y reclamos extra\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%verlibres [página]* — ver hasta 50 personajes libres por página; los GIF especiales no reclamados quedan ocultos\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%infopj <nombre>* — consultar álbum, valor, estado, fecha y número de quien lo agregó\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 3)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- Cada 7 personajes aceptados que aportes, recibís 1 reclamo extra; se gastan primero y se acumulan.\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
+    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%info mudae / %infomudae* — ver álbumes, personajes reclamados/disponibles y condición de reinicio\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas y reclamos extra\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario|número|ID]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%verlibres [página]* — ver hasta 50 personajes libres por página; los GIF especiales no reclamados quedan ocultos\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%infopj <nombre>* — consultar álbum, valor, estado, fecha y número de quien lo agregó\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 10)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\u2726 *%mudae jugadores [pagina]* \u2014 listar reclamantes, incluso quienes ya salieron\n\u2726 *%mudae fecha <texto>* \u2014 editar Fecha de reinicio (usa *predeterminado* para restaurarlo)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- Cada 7 personajes aceptados que aportes, recibís 1 reclamo extra; se gastan primero y se acumulan.\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n\u2726 *%borrarjugador @usuario|numero|ID* \u2014 borrar sus reclamos de este grupo\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
   }
 
   if (action === 'verlibres') {
@@ -1706,6 +1779,111 @@ ${status}
       `🗳️ Voto: ${voteCooldown > 0 ? `nuevo voto disponible en ${formatWait(voteCooldown)} · tiradas habilitadas` : 'disponible'}`,
     ]
     return conn.reply(m.chat, `⏳ *TUS ESPERAS*\n${waits.join('\n')}`, m)
+  }
+
+  const mudaeArgs = String(text || '').trim()
+  const [mudaeSubcommand = '', ...mudaeRest] = mudaeArgs.split(/\s+/)
+  if (action === 'mudae' && ['jugadores', 'fecha'].includes(normalizeMudaeIdentity(mudaeSubcommand))) {
+    if (!isAdmin && !isOwner && !isROwner) return conn.reply(m.chat, 'Solo admins y owners pueden usar la administración de Mudae.', m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const subcommand = normalizeMudaeIdentity(mudaeSubcommand)
+      if (subcommand === 'fecha') {
+        const customText = mudaeRest.join(' ').trim()
+        if (!customText) return conn.reply(m.chat, `Uso: ${usedPrefix}mudae fecha <texto>\nPara volver al texto original: ${usedPrefix}mudae fecha predeterminado`, m)
+        if (customText.length > 200) return conn.reply(m.chat, 'El texto puede tener como máximo 200 caracteres.', m)
+        current.resetMessage = ['predeterminado', 'default', 'reset'].includes(normalizeMudaeIdentity(customText)) ? '' : customText
+        await saveState(current)
+        return conn.reply(m.chat, current.resetMessage
+          ? `✅ El texto de Fecha de reinicio ahora es: ${current.resetMessage}`
+          : '✅ Se restauró el texto predeterminado de Fecha de reinicio.', m)
+      }
+
+      const pageText = mudaeRest[0] || '1'
+      const page = Number(pageText)
+      if (!/^\d+$/.test(pageText) || !Number.isInteger(page) || page < 1) {
+        return conn.reply(m.chat, `Uso: ${usedPrefix}mudae jugadores [página]`, m)
+      }
+      const counts = new Map()
+      for (const character of current.characters) {
+        const owner = normalizeJid(character.owner)
+        if (owner) counts.set(owner, (counts.get(owner) || 0) + 1)
+      }
+      const owners = [...counts.keys()].sort((left, right) => left.localeCompare(right))
+      const pageSize = 50
+      const totalPages = Math.max(1, Math.ceil(owners.length / pageSize))
+      if (page > totalPages) return conn.reply(m.chat, `Solo hay ${totalPages} página(s) de jugadores.`, m)
+      const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
+      const entries = await Promise.all(owners.slice((page - 1) * pageSize, page * pageSize).map(async (owner) => {
+        const aliases = getIdentityAliases(current, owner, groupMetadata)
+        const phone = [...aliases].map(getPhoneNumber).find(Boolean) || getPhoneNumber(owner)
+        const { label } = await getUserDisplay(owner, phone)
+        const mentionJid = phone ? `${phone}@s.whatsapp.net` : ''
+        return {
+          line: `${mentionJid ? `@${phone}` : label} · ${counts.get(owner)} personaje(s) · ID: ${owner}`,
+          mentionJid,
+        }
+      }))
+      const lines = entries.length ? entries.map(({ line }) => line) : ['Todavía no hay personajes reclamados.']
+      return sendLongText(
+        conn,
+        m.chat,
+        `👥 *JUGADORES DE MUDAE* · Página ${page}/${totalPages}\nTotal: ${owners.length}\n\n${lines.join('\n')}`,
+        m,
+        entries.map(({ mentionJid }) => mentionJid).filter(Boolean)
+      )
+    })
+  }
+
+  if (action === 'borrarjugador') {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner del bot puede borrar jugadores de Mudae.', m)
+    const mentions = await getMentionedJids(m, conn, text)
+    const identifier = mentions[0] || getUserIdentifier(text)
+    if (!identifier || normalizeJid(identifier) === actor) {
+      return conn.reply(m.chat, `Indica a quién borrar: ${usedPrefix}borrarjugador @usuario|número|ID`, m)
+    }
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const candidates = new Set([
+        ...current.characters.map((character) => normalizeJid(character.owner)),
+        ...Object.keys(current.claimantAliases || {}),
+        ...Object.keys(current.users || {}),
+      ].filter(Boolean))
+      const targetAliases = getIdentityAliases(current, identifier, groupMetadata)
+      const matches = [...candidates].filter((candidate) =>
+        [...getIdentityAliases(current, candidate, groupMetadata)].some((alias) => targetAliases.has(alias))
+      )
+      if (!matches.length) return conn.reply(m.chat, 'No encontré a esa persona entre los datos de Mudae de este grupo.', m)
+      if (matches.length > 1) return conn.reply(m.chat, 'Ese número o ID coincide con más de un jugador; usa su ID exacto de %mudae jugadores.', m)
+      const [owner] = matches
+      const aliases = getIdentityAliases(current, owner, groupMetadata)
+      let removed = 0
+      for (const character of current.characters) {
+        if (aliases.has(normalizeJid(character.owner))) {
+          character.owner = null
+          delete character.claimedAt
+          removed += 1
+        }
+      }
+      for (const key of [
+        'rollCounts', 'rollCooldowns', 'claimCounts', 'claimCooldowns', 'tradeCooldowns',
+        'voteCooldowns', 'pendingVotes', 'guessVoteCredits', 'acceptedCharacterAdds', 'bonusClaimCredits',
+      ]) {
+        for (const identity of Object.keys(current[key] || {})) {
+          if (aliases.has(normalizeJid(identity))) delete current[key][identity]
+        }
+      }
+      for (const identity of Object.keys(current.users || {})) {
+        if (aliases.has(normalizeJid(identity))) delete current.users[identity]
+      }
+      for (const identity of Object.keys(current.claimantAliases || {})) {
+        if (aliases.has(normalizeJid(identity)) || (current.claimantAliases[identity] || []).some((alias) => aliases.has(normalizeUserAlias(alias)))) {
+          delete current.claimantAliases[identity]
+        }
+      }
+      await saveState(current)
+      return conn.reply(m.chat, `✅ Se borró al jugador ${owner} de este grupo y se liberaron ${removed} personaje(s).`, m)
+    })
   }
 
   const state = await ensureEnabled(m, conn)
@@ -2512,12 +2690,15 @@ ${status}
 
   if (action === 'personajes' || action === 'pjs') {
     const rawText = String(text || '').trim()
-    const pageMatch = /^(\d+)(?:\s+|$)/.exec(rawText)
+    const pageMatch = /^(\d{1,3})(?:\s+|$)/.exec(rawText)
     const page = pageMatch ? Number(pageMatch[1]) : 1
     const targetText = pageMatch ? rawText.slice(pageMatch[0].length).trim() : rawText
     const target = await getMentionTarget(m, conn, targetText)
+    const matchedOwners = getClaimOwnerMatches(state, target, groupMetadata)
     const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
-    const targetFallbackPhone = getPhoneNumber(targetText.match(/@(\+?[\d\s().-]{7,25})/)?.[1])
+    const targetFallbackPhone = getPhoneNumber(targetText.match(/@(\+?[\d\s().-]{7,25})/)?.[1]) ||
+      getPhoneNumber(targetText) ||
+      getPhoneNumber(target)
     const targetDisplay = await getUserDisplay(target, targetFallbackPhone)
     const pushName = String(m.pushName || '').trim()
     const ownerName = target === actor && pushName && !isPhoneNumberLabel(pushName)
@@ -2526,7 +2707,9 @@ ${status}
     const targetArgument = target === actor
       ? ''
       : ` @${targetDisplay.phoneNumber || (target.endsWith('@lid') ? 'usuario' : getPhoneNumber(target) || 'usuario')}`
-    const collection = state.characters.filter((character) => normalizeJid(character.owner) === target)
+    if (matchedOwners.length > 1) return conn.reply(m.chat, 'Ese número o ID coincide con más de un jugador; usa el ID exacto que muestra %mudae jugadores.', m)
+    const ownerIds = new Set(matchedOwners)
+    const collection = state.characters.filter((character) => ownerIds.has(normalizeJid(character.owner)))
     if (!collection.length) return conn.reply(m.chat, `👑 *${ownerName} todavía no tiene personajes en este grupo.*`, m)
     const total = collection.reduce((sum, character) => sum + Number(character.value || 0), 0)
     const pageSize = 100
@@ -2821,7 +3004,7 @@ handler.processReaction = processReaction
 handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
-  'onmudae', 'offmudae',
+  'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
   'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)',
   'sugpj (owner)', 'aceptarpj <nombre> (owner)', 'denegarpj <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
@@ -2830,12 +3013,12 @@ handler.help = [
   'rw', 'cd', 'quitarpj <nombre>', 'regalarpj <nombre> @usuario',
   'cambiarpj <tuyo> + <del otro>', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>',
-  'personajes [página] [@usuario]', 'pjs [página] [@usuario]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishremove <personaje>', 'wishlist',
 ]
 handler.tags = ['mudae']
 handler.command = [
-  'onmudae', 'offmudae', 'menumudae', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aceptarpj', 'denegarpj', 'editpj', 'editimgpj', 'editimpj', 'delpj',
+  'onmudae', 'offmudae', 'menumudae', 'mudae', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aceptarpj', 'denegarpj', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'cd', 'quitarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',

@@ -196,7 +196,7 @@ try {
   assert.equal(MUDAE_CONFIG.VOTE_COOLDOWN, 24 * 60 * 60 * 1000)
   assert.equal(MUDAE_CONFIG.VOTE_VALUE_INCREMENT, 125)
   assert.equal(MUDAE_CONFIG.CLAIMED_VOTE_VALUE_INCREMENT, 50)
-  assert.equal(MUDAE_CONFIG.WISHLIST_LIMIT, 3)
+  assert.equal(MUDAE_CONFIG.WISHLIST_LIMIT, 10)
   assert.equal(MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE, 1000)
   const previousCloudinaryUrl = process.env.CLOUDINARY_URL
   const previousCloudName = process.env.CLOUDINARY_CLOUD_NAME
@@ -681,7 +681,6 @@ try {
     await runCommand(conn, groupMessage(groupNine), 'wish', name)
   }
   await runCommand(conn, groupMessage(groupNine), 'wish', 'Wish 3')
-  assert.match(replies.at(-1).text, /límite de 3/, 'la wishlist no debe aceptar más de tres personajes')
   await runCommand(conn, groupMessage(groupNine), 'wishremove', 'Wish 1')
   assert.match(replies.at(-1).text, /DESEADO ELIMINADO/)
   await runCommand(conn, groupMessage(groupNine), 'wish', 'Wish 3')
@@ -689,7 +688,7 @@ try {
   assert.match(replies.at(-1).text, /Wish 0/)
   assert.match(replies.at(-1).text, /Wish 2/)
   assert.match(replies.at(-1).text, /Wish 3/)
-  assert.doesNotMatch(replies.at(-1).text, /Wish 1/)
+  assert.doesNotMatch(replies.at(-1).text, /\*Wish 1\*/)
 
   await runCommand(conn, groupMessage(groupTen), 'wishlist')
   const groupTenStateForRoll = await readState(groupTen)
@@ -791,6 +790,7 @@ try {
   assert.equal(claimed.activeRolls.length, 1, 'reclamar un personaje debe conservar otros rolls activos del grupo')
   assert.equal(claimed.activeRolls[0].characterId, groupOneAfterSecondRoll.activeRolls[1].characterId)
   assert.equal(claimed.activeRoll, null, 'debe cerrar el roll inmediatamente al reclamar')
+  assert.deepEqual(claimed.claimantAliases[claimedRollCharacter.owner], [claimedRollCharacter.owner], 'debe persistir la identidad del jugador al reclamar')
   assert.equal(Object.keys(claimed.claimCounts).length, 1, 'solamente un usuario debe quedar registrado como ganador')
   assert.equal(Object.values(claimed.claimCounts)[0], 1, 'el ganador debe consumir un reclamo')
   const claimMessage = sent.find((message) => /¡Reclamado!/.test(message.content.text || ''))
@@ -1324,8 +1324,11 @@ try {
   const statsGroup = '120363000000000029@g.us'
   await fs.writeFile(filenameFor(statsGroup), JSON.stringify(createState(statsGroup, {
     enabledAt: Date.now() - 60_000,
+    claimantAliases: {
+      [userTwo]: [userTwo, '123456789012345@lid'],
+    },
     characters: [
-      { ...available, id: 'stats-claimed', owner: userTwo },
+      { ...available, id: 'stats-claimed', name: 'Stats Claimed', owner: userTwo },
       { ...available, id: 'stats-available', name: 'Stats Available', owner: null },
     ],
   })), 'utf8')
@@ -1336,6 +1339,22 @@ try {
   assert.match(statsReply, new RegExp(`Personajes totales: \\*${statsState.characters.length.toLocaleString('es-AR')}\\*`))
   assert.match(statsReply, new RegExp(`Reclamados: \\*${statsState.characters.filter((character) => character.owner).length.toLocaleString('es-AR')}\\*`))
   assert.match(statsReply, /Fecha de reinicio:.*Al reclamar los/)
+  await runCommand(conn, groupMessage(statsGroup), 'mudae', 'fecha reinicia el 20 de diciembre', { isAdmin: true })
+  await runCommand(conn, groupMessage(statsGroup), 'info', 'mudae')
+  assert.match(replies.at(-1).text, /Fecha de reinicio: \*reinicia el 20 de diciembre\*/)
+  await runCommand(conn, groupMessage(statsGroup), 'mudae', 'fecha predeterminado', { isAdmin: true })
+  await runCommand(conn, groupMessage(statsGroup), 'mudae', 'jugadores', { isAdmin: true })
+  assert.match(sent.at(-1).content.text, /JUGADORES DE MUDAE/)
+  assert.match(sent.at(-1).content.text, /@5491222222222 · 1 personaje\(s\) · ID: 5491222222222@s\.whatsapp\.net/)
+  await runCommand(conn, groupMessage(statsGroup), 'pjs', '5491222222222')
+  assert.match(replies.at(-1).text, /Stats Claimed/)
+  await runCommand(conn, groupMessage(statsGroup), 'pjs', '123456789012345@lid')
+  assert.match(replies.at(-1).text, /Stats Claimed/)
+  await runCommand(conn, groupMessage(statsGroup), 'borrarjugador', '5491222222222', { isOwner: true })
+  assert.match(replies.at(-1).text, /se liberaron 1 personaje/)
+  const deletedPlayerState = await readState(statsGroup)
+  assert.equal(deletedPlayerState.characters.find((character) => character.id === 'stats-claimed').owner, null)
+  assert.equal(deletedPlayerState.claimantAliases[userTwo], undefined)
 
   const bulkMoveResult = await moveMudaeAdminCharacters([chelsea.id, chelsea.id], 'Panel Bulk Album')
   assert.deepEqual(bulkMoveResult, { album: 'Panel Bulk Album', count: 1 }, 'el panel crea el álbum nuevo y deduplica selecciones')
@@ -1400,6 +1419,39 @@ try {
   assert.doesNotMatch(replies.at(-1).text, /Siguiente página/)
   await runCommand(conn, groupMessage(freeListingGroup), 'verlibres', '4')
   assert.match(replies.at(-1).text, /Esa página no existe/)
+
+  const wishlistLimitGroup = '120363000000000032@g.us'
+  const wishlistLimitCharacters = Array.from({ length: 11 }, (_, index) => ({
+    ...available,
+    id: `wishlist-limit-${index}`,
+    name: `Wishlist Limit ${index}`,
+    album: 'Wishlist Limit Album',
+    owner: null,
+  }))
+  const playerListingCharacters = Array.from({ length: 51 }, (_, index) => ({
+    ...available,
+    id: `player-listing-${index}`,
+    name: `Player Listing ${index}`,
+    album: 'Player Listing Album',
+    owner: `549200000${String(index).padStart(4, '0')}@s.whatsapp.net`,
+  }))
+  const finalCatalog = await readCatalog()
+  finalCatalog.albums.push('Wishlist Limit Album', 'Player Listing Album')
+  finalCatalog.characters.push(...wishlistLimitCharacters, ...playerListingCharacters)
+  await fs.writeFile(process.env.MUDAE_CATALOG_FILE, JSON.stringify(finalCatalog), 'utf8')
+  await fs.writeFile(filenameFor(wishlistLimitGroup), JSON.stringify(createState(wishlistLimitGroup, {
+    characters: [...wishlistLimitCharacters, ...playerListingCharacters],
+  })), 'utf8')
+  for (let index = 0; index < 10; index += 1) {
+    await runCommand(conn, groupMessage(wishlistLimitGroup), 'wish', `Wishlist Limit ${index}`)
+  }
+  await runCommand(conn, groupMessage(wishlistLimitGroup), 'wish', 'Wishlist Limit 10')
+  assert.match(replies.at(-1).text, /límite de 10/, 'la wishlist debe aceptar diez personajes y rechazar el undécimo')
+  await runCommand(conn, groupMessage(wishlistLimitGroup), 'mudae', 'jugadores', { isAdmin: true })
+  assert.match(sent.at(-1).content.text, /Página 1\/2/)
+  assert.match(sent.at(-1).content.text, /Total: 51/)
+  await runCommand(conn, groupMessage(wishlistLimitGroup), 'mudae', 'jugadores 2', { isAdmin: true })
+  assert.match(sent.at(-1).content.text, /Página 2\/2/)
 
   console.log('Todos los tests de Mudae pasaron')
 } finally {

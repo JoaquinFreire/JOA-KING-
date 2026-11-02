@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { sticker } from '../lib/sticker.js'
+import { getStickerMetadata, sticker } from '../lib/sticker.js'
 
 const QUOTE_API = 'https://bot.lyo.su/quote/generate'
 const FALLBACK_AVATAR = 'https://telegra.ph/file/a2ae6cbfa40f6eeea0cf1.jpg'
@@ -78,12 +78,12 @@ const handler = async (m, { conn, text, args }) => {
     }
 
     const image = Buffer.from(encodedImage, 'base64')
-    const usersSettings = users[m.sender] || {}
+    const { packname, author } = await getStickerMetadata(m, conn)
     const webpSticker = await sticker(
       image,
       false,
-      usersSettings.text1 || global.packsticker || 'JOA-KING',
-      usersSettings.text2 || global.packsticker2 || 'WhatsApp'
+      packname,
+      author
     )
     if (!webpSticker) throw new Error('No se pudo convertir la imagen en sticker.')
     return conn.sendMessage(m.chat, { sticker: webpSticker }, { quoted: m })

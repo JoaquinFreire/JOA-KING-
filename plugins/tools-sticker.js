@@ -1,40 +1,58 @@
-import { sticker } from '../lib/sticker.js'
-import uploadFile from '../lib/uploadFile.js'
-import uploadImage from '../lib/uploadImage.js'
-import { webp2png } from '../lib/webp2mp4.js'
+import { getStickerMetadata, sticker } from '../lib/sticker.js'
+
+const allowedZooms = new Set(Array.from({ length: 10 }, (_, index) => (index + 1) * 20))
+export const parseStickerOptions = (args) => {
+  const values = [...args]
+  const zoomMatch = /^(\d{1,3})%?$/.exec(values[0] || '')
+  const zoom = zoomMatch ? Number(zoomMatch[1]) : 100
+  if (zoomMatch && allowedZooms.has(zoom)) values.shift()
+  else if (zoomMatch) throw new Error('El zoom debe ser 20%, 40%, 60%, 80%, 100%, 120%, 140%, 160%, 180% o 200%.')
+  return { zoom: zoomMatch ? zoom : 100, text: values.join(' ').trim() }
+}
 
 let handler = async (m, { conn, args }) => {
-let stiker = false
-let userId = m.sender
-let packstickers = global.db.data.users[userId] || {}
-let texto1 = packstickers.text1 || global.packsticker
-let texto2 = packstickers.text2 || global.packsticker2
-try {
-let q = m.quoted ? m.quoted : m
-let mime = (q.msg || q).mimetype || q.mediaType || ''
-let txt = args.join(' ')
-if (/webp|image|video/g.test(mime) && q.download) {
-if (/video/.test(mime) && (q.msg || q).seconds > 16)
-return conn.reply(m.chat, '✧ El video no puede durar más de *15 segundos*', m)
-let buffer = await q.download()
-await m.react('🕓')
-let marca = txt ? txt.split(/[\u2022|]/).map(part => part.trim()) : [texto1, texto2]
-stiker = await sticker(buffer, false, marca[0], marca[1])
-} else if (args[0] && isUrl(args[0])) {
-let buffer = await sticker(false, args[0], texto1, texto2)
-stiker = buffer
-} else {
-return conn.reply(m.chat, '❀ Por favor, envía una *imagen* o *video* para hacer un sticker.', m)
-}} catch (e) {
-await conn.reply(m.chat, '⚠︎ Ocurrió un Error: ' + e.message, m)
-await m.react('✖️')
-} finally {
-if (stiker) {
-conn.sendFile(m.chat, stiker, 'sticker.webp', '', m)
-await m.react('✅')
-}}}
+  let stickerBuffer = false
+  try {
+    const { zoom, text } = parseStickerOptions(args)
+    const { packname, author } = await getStickerMetadata(m, conn)
+    const quoted = m.quoted || m
+    const mime = (quoted.msg || quoted).mimetype || quoted.mediaType || ''
+    const imageOrVideo = /(?:webp|image|video)/i.test(mime)
 
-handler.help = ['sticker']
+    if (imageOrVideo && quoted.download) {
+      if (/video/i.test(mime) && Number((quoted.msg || quoted).seconds) > 15) {
+        return conn.reply(m.chat, '✧ El video no puede durar más de *15 segundos*', m)
+      }
+      const buffer = await quoted.download()
+      await m.react('🕓')
+      const metadata = text ? text.split(/[\u2022|]/).map((part) => part.trim()) : []
+      stickerBuffer = await sticker(
+        buffer,
+        false,
+        metadata[0] || packname,
+        metadata[1] || author,
+        [""],
+        { zoom }
+      )
+    } else {
+      const url = text.split(/\s+/)[0]
+      if (!url || !isUrl(url)) {
+        return conn.reply(m.chat, '❀ Por favor, envía una *imagen* o *video* para hacer un sticker.', m)
+      }
+      await m.react('🕓')
+      stickerBuffer = await sticker(false, url, packname, author, [""], { zoom })
+    }
+
+    if (!Buffer.isBuffer(stickerBuffer)) throw new Error('No se pudo convertir el archivo en sticker.')
+    await conn.sendFile(m.chat, stickerBuffer, 'sticker.webp', '', m)
+    await m.react('✅')
+  } catch (error) {
+    await conn.reply(m.chat, '⚠︎ Ocurrió un error: ' + error.message, m)
+    await m.react('✖️')
+  }
+}
+
+handler.help = ['sticker [zoom%]']
 handler.tags = ['sticker']
 handler.command = ['s', 'sticker']
 

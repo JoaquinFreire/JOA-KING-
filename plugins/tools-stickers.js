@@ -1,4 +1,4 @@
-import { sticker, addExif } from '../lib/sticker.js'
+import { getStickerMetadata, sticker, addExif } from '../lib/sticker.js'
 import axios from 'axios'
 import fetch from 'node-fetch'
 
@@ -24,10 +24,7 @@ const fetchJson = (url, options) =>
 new Promise((resolve, reject) => { fetch(url, options).then(res => res.json()).then(json => resolve(json)).catch(err => reject(err)) })
 const handler = async (m, { conn, text, args, command, usedPrefix }) => {
 try {
-let userId = m.sender
-let packstickers = global.db.data.users[userId] || {}
-let texto1 = packstickers.text1 || global.packsticker
-let texto2 = packstickers.text2 || global.packsticker2
+const { packname: texto1, author: texto2 } = await getStickerMetadata(m, conn)
 switch (command) {
 case 'brat': {
 text = m.quoted?.text || text

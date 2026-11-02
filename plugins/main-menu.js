@@ -115,6 +115,8 @@ let txt = `
 > 𓃦 El owner principal puede agregar o quitar owners del bot.
  ✿  *%vozarg • %vozloquendo • %vozloquendo2 • %vozanime* + [texto]
 > 𓃦 Generar audio con voz argentina, alternativa o anime; también puedes responder a un mensaje.
+ ✿  *%vozfemenina • %vozmasculina • %vozniño • %vozanciano*
+> 𓃦 Responde a una nota de voz para aplicarle un efecto local.
  ✿  *#ejecutar* + [HTML] o respondiendo a un mensaje con HTML
 > 𓃦 Enviar una mini-app interactiva para WhatsApp Android.
  ✿  *%codi* {respondiendo a un mensaje}

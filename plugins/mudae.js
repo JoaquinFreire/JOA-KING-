@@ -30,7 +30,7 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIMED_VOTE_VALUE_INCREMENT: 50,
   WISHLIST_LIMIT: 3,
   WISHLIST_MAX: 16,
-  DIAMOND_DROP_PROBABILITY: 0.01,
+  DIAMOND_DROP_PROBABILITY: 0.10, // Probabilidad por RW de personaje reclamado: 0.10 = 10%.
   DEFAULT_CHARACTER_VALUE: 1000,
   GUESS_GAME_LIVES: 3,
   GUESS_GAME_DURATION: 10 * 60 * 1000,
@@ -1640,6 +1640,15 @@ const processReaction = async (conn, update) => {
     }
     state.claimantAliases[userJid] = [...knownAliases]
     const usedBonusClaim = bonusClaimCredits > 0
+    const claimantAliases = getIdentityAliases(state, userJid, conn.chats?.[groupId]?.metadata)
+    const wishlistOwner = Object.entries(state.users || {}).find(([jid, user]) =>
+      claimantAliases.has(normalizeJid(jid)) && Array.isArray(user?.wishlist) && user.wishlist.includes(character.id)
+    )
+    const wishlistBonus = wishlistOwner ? 50 : 0
+    if (wishlistBonus) {
+      state.wallets ||= {}
+      state.wallets[userJid] = Number(state.wallets[userJid] || 0) + wishlistBonus
+    }
     let nextClaimCount = Number(state.claimCounts[userJid] || 0)
     if (usedBonusClaim) {
       state.bonusClaimCredits[userJid] = bonusClaimCredits - 1
@@ -1658,7 +1667,7 @@ const processReaction = async (conn, update) => {
 
     const name = await getDisplayName(conn, userJid)
     await conn.sendMessage(groupId, {
-      text: `🎉 *¡Reclamado!*\n\n🎴 *${character.name}*\n📚 ${character.album} · ${formatMoney(character.value)}\n👑 @${userJid.split('@')[0]}${usedBonusClaim ? `\n✨ Usaste un reclamo extra; te quedan ${Number(state.bonusClaimCredits[userJid] || 0)}.` : nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT ? '\n⏳ Agotaste tus 2 reclamos; podés reclamar de nuevo en 1 hora.' : ''}`,
+      text: `🎉 *¡Reclamado!*\n\n🎴 *${character.name}*\n📚 ${character.album} · ${formatMoney(character.value)}\n👑 @${userJid.split('@')[0]}${wishlistBonus ? `\n💎 Bonus wishlist: +${wishlistBonus} ${state.currency.name}.` : ''}${usedBonusClaim ? `\n✨ Usaste un reclamo extra; te quedan ${Number(state.bonusClaimCredits[userJid] || 0)}.` : nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT ? '\n⏳ Agotaste tus 2 reclamos; podés reclamar de nuevo en 1 hora.' : ''}`,
       mentions: [userJid],
     })
     console.log(`[MUDAE] ${character.id} reclamado por ${userJid} en ${groupId} (${name})`)
@@ -1686,11 +1695,12 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   if (!requireGroup(m)) return conn.reply(m.chat, 'Los comandos de Mudae solo funcionan en grupos.', m)
   registerReactionListener(conn)
 
-  const action = String(command || '').toLowerCase()
+  const commandName = String(command || '').toLowerCase()
+  const action = commandName === 'wishl' ? 'wishlist' : commandName === 'wishr' ? 'wishremove' : commandName
   const actor = getActorJid(m)
 
   if (action === 'edit') {
-    const currencyEdit = /^mudae\s+moneda\s*\+\s*([^+]+?)\s*\+\s*(\S+)\s*$/i.exec(String(text || '').trim())
+    const currencyEdit = /^mudae\s+moneda\s+\+?\s*(.+?)\s*\+\s*(\S+)\s*$/i.exec(String(text || '').trim())
     if (!currencyEdit) return
     if (!isAdmin && !isOwner && !isROwner) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar la moneda de Mudae.', m)
     return withGroupLock(m.chat, async () => {
@@ -1711,7 +1721,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const forSale = listings.length
       ? listings.map(({ character, listing }) => `• *${character.name}* — ${listing.price} ${currency.name} · ${character.album}`).join('\n')
       : 'No hay personajes en venta.'
-    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 200 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
+    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 400 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
   }
 
   if (['comprarrw', 'comprarclaim', 'comprarwish'].includes(action)) {
@@ -1744,7 +1754,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       const user = current.users[actor] || (current.users[actor] = { wishlist: [] })
       const slots = Math.min(MUDAE_CONFIG.WISHLIST_MAX, Math.max(MUDAE_CONFIG.WISHLIST_LIMIT, Number(user.wishlistLimit || MUDAE_CONFIG.WISHLIST_LIMIT)))
       if (slots >= MUDAE_CONFIG.WISHLIST_MAX) return conn.reply(m.chat, 'Tu wishlist ya llegó al máximo de 16 lugares.', m)
-      if (!charge(200)) return conn.reply(m.chat, `Necesitás 200 ${current.currency.name}.`, m)
+      if (!charge(400)) return conn.reply(m.chat, `Necesitás 400 ${current.currency.name}.`, m)
       user.wishlistLimit = Math.min(MUDAE_CONFIG.WISHLIST_MAX, slots + 2)
       await saveState(current)
       return conn.reply(m.chat, `Wishlist ampliada: ${user.wishlistLimit}/16 lugares.`, m)
@@ -1849,12 +1859,12 @@ ${status}
   if (action === 'menumudae') {
     const current = await loadState(m.chat)
     const adminSection = isAdmin || isOwner || isROwner
-      ? `\n\n*ADMIN*\n• %addalbum <nombre> · crea un álbum.\n• %addpj <álbum> + <nombre> · agrega un personaje.\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda + <nombre> + <emoji> · configura la moneda.`
+      ? `\n\n*ADMIN*\n• %addalbum <nombre> · crea un álbum.\n• %addpj <álbum> + <nombre> · agrega un personaje.\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : ''
     const ownerSection = isOwner || isROwner
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aceptarpj / %denegarpj · acepta o rechaza propuestas.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje; ❤️ reclama uno libre.\n• %votarpj <nombre> · vota, suma valor y habilita tiradas por 24 h.\n• %cd · consulta cuándo vuelven tus tiradas y reclamos.\n\n*PERSONAJES*\n• %pjs [página] · mira tu colección o la de otra persona.\n• %verlibres [página] · explora personajes disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n• %toppj · ranking por valor de personajes.\n• %topk · ranking por saldo de ${current.currency.name}.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · propone un intercambio.\n• Para ofrecer moneda: %cambiarpj <cantidad> + <tu pj> + <pj ajeno>.\n• Para pedir moneda: %cambiarpj <tu pj> + <pj ajeno> + <cantidad>.\n• Solo se acepta la oferta si quien paga tiene ese saldo. %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno propio a la venta.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado; empezás con 3 lugares.\n• %wishremove <nombre> · quita un deseado.\n• %wishlist · muestra tu lista.\n• %kiosko · muestra tu saldo, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por 150 (hasta 10 extra guardadas).\n• %comprarclaim · compra 1 reclamo por 600 (uno por día).\n• %comprarwish · suma 2 lugares por 200 (máximo 16).${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje; ❤️ reclama uno libre.\n• %votarpj <nombre> · vota, suma valor y habilita tiradas por 24 h.\n• %cd · consulta cuándo vuelven tus tiradas y reclamos.\n\n*PERSONAJES*\n• %pjs [página] · mira tu colección o la de otra persona.\n• %verlibres [página] · explora personajes disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n• %toppj · ranking por valor de personajes.\n• %topk · ranking por saldo de ${current.currency.name}.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · propone un intercambio.\n• Para ofrecer moneda: %cambiarpj <cantidad> + <tu pj> + <pj ajeno>.\n• Para pedir moneda: %cambiarpj <tu pj> + <pj ajeno> + <cantidad>.\n• Solo se acepta la oferta si quien paga tiene ese saldo. %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno propio a la venta.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado; empezás con 3 lugares.\n• %wishr <nombre> · quita un deseado (alias: %wishremove).\n• %wishl · muestra tu wishlist (alias: %wishlist).\n• %kiosko · muestra tu saldo, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por 150 (hasta 10 extra guardadas).\n• %comprarclaim · compra 1 reclamo por 600 (uno por día).\n• %comprarwish · suma 2 lugares por 400 (máximo 16).${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -3254,7 +3264,7 @@ handler.help = [
   'cambiarpj <tuyo> + <del otro> [+ cantidad]', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
-  'wish <personaje>', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
+  'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
 ]
 handler.tags = ['mudae']
@@ -3264,7 +3274,7 @@ handler.command = [
   'rw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
-  'wish', 'wishremove', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
+  'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
 ]
 handler.group = true
 

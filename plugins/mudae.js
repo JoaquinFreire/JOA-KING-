@@ -1711,7 +1711,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const forSale = listings.length
       ? listings.map(({ character, listing }) => `• *${character.name}* — ${listing.price} ${currency.name} · ${character.album}`).join('\n')
       : 'No hay personajes en venta.'
-    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: *${wallet} ${currency.name}*\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 200 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
+    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 200 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
   }
 
   if (['comprarrw', 'comprarclaim', 'comprarwish'].includes(action)) {
@@ -1848,12 +1848,12 @@ ${status}
 
   if (action === 'menumudae') {
     const adminSection = isAdmin || isOwner || isROwner
-      ? `\n\n*ADMIN*\n• %addalbum <nombre> · %addpj <álbum> + <nombre>\n• %mudae jugadores [página] · %mudae fecha <texto>\n• %edit mudae moneda + <nombre> + <emoji>`
+      ? `\n\n*ADMIN*\n• %addalbum <nombre> · crea un álbum.\n• %addpj <álbum> + <nombre> · agrega un personaje.\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda + <nombre> + <emoji> · configura la moneda.`
       : ''
     const ownerSection = isOwner || isROwner
-      ? `\n\n*OWNER*\n• %onmudae / %offmudae · %sugpj · %aceptarpj · %denegarpj\n• %editpj · %editimgpj · %delpj · %delalbum · %borrarjugador`
+      ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aceptarpj / %denegarpj · acepta o rechaza propuestas.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · votá con %votarpj <nombre>; ❤️ reclama los libres\n• %cd · ver tus tiradas y reclamos\n• %kiosko · saldo, mejoras y personajes en venta\n• %comprarrw · %comprarclaim · %comprarwish\n\n*PERSONAJES*\n• %pjs · %verlibres · %albumespj · %verpj · %infopj\n• %liberarpj <nombre> · libera y recibí 50 monedas\n• %regalarpj · %cambiarpj · %suertepj\n• %venderpj <personaje> + <precio> · %comprarpj <personaje> · %rventapj <personaje>\n\n*WISHLIST*\n• %wish <nombre> · %wishremove <nombre> · %wishlist (3 lugares iniciales)${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje; ❤️ reclama uno libre.\n• %votarpj <nombre> · vota, suma valor y habilita tiradas por 24 h.\n• %cd · consulta cuándo vuelven tus tiradas y reclamos.\n\n*PERSONAJES*\n• %pjs [página] · mira tu colección o la de otra persona.\n• %verlibres [página] · explora personajes disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${state.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n• %toppj · ranking por valor de personajes.\n• %topk · ranking por saldo de ${state.currency.name}.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · propone un intercambio.\n• Para ofrecer moneda: %cambiarpj <cantidad> + <tu pj> + <pj ajeno>.\n• Para pedir moneda: %cambiarpj <tu pj> + <pj ajeno> + <cantidad>.\n• Solo se acepta la oferta si quien paga tiene ese saldo. %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno propio a la venta.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado; empezás con 3 lugares.\n• %wishremove <nombre> · quita un deseado.\n• %wishlist · muestra tu lista.\n• %kiosko · muestra tu saldo, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por 150 (hasta 10 extra guardadas).\n• %comprarclaim · compra 1 reclamo por 600 (uno por día).\n• %comprarwish · suma 2 lugares por 200 (máximo 16).${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -2548,8 +2548,27 @@ ${status}
   }
 
   if (action === 'cambiarpj') {
-    const parts = parseMudaeParts(text, 2)
-    if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}cambiarpj <tu personaje> + <personaje del otro>`, m)
+    const tradeParts = String(text || '').split('+').map((part) => normalizeMudaeLabel(part))
+    let parts
+    let currencyTransfer = null
+    if (tradeParts.length === 2 && tradeParts.every(Boolean)) {
+      parts = tradeParts
+    } else if (tradeParts.length === 3 && tradeParts.every(Boolean) && /^\d+$/.test(tradeParts[0])) {
+      const amount = Number(tradeParts[0])
+      if (Number.isSafeInteger(amount) && amount > 0) {
+        parts = tradeParts.slice(1)
+        currencyTransfer = { amount, direction: 'offer' }
+      }
+    } else if (tradeParts.length === 3 && tradeParts.every(Boolean) && /^\d+$/.test(tradeParts[2])) {
+      const amount = Number(tradeParts[2])
+      if (Number.isSafeInteger(amount) && amount > 0) {
+        parts = tradeParts.slice(0, 2)
+        currencyTransfer = { amount, direction: 'request' }
+      }
+    }
+    if (!parts) {
+      return conn.reply(m.chat, `Uso: ${usedPrefix}cambiarpj <tu personaje> + <personaje ajeno>\nPara ofrecer moneda: ${usedPrefix}cambiarpj <cantidad> + <tu personaje> + <personaje ajeno>\nPara pedir moneda: ${usedPrefix}cambiarpj <tu personaje> + <personaje ajeno> + <cantidad>`, m)
+    }
     if (!actor) return conn.reply(m.chat, 'No pude identificar tu usuario para proponer el cambio.', m)
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
@@ -2572,17 +2591,32 @@ ${status}
       const recipient = normalizeJid(second.character.owner)
       if (!recipient) return conn.reply(m.chat, 'El segundo personaje no tiene dueño; ambos personajes deben pertenecer a alguien para intercambiarlos.', m)
       if (recipient === actor) return conn.reply(m.chat, 'El segundo personaje debe pertenecer a otra persona.', m)
+      if (currencyTransfer) {
+        current.wallets ||= {}
+        const payer = currencyTransfer.direction === 'offer' ? actor : recipient
+        const balance = Number(current.wallets[payer] || 0)
+        if (balance < currencyTransfer.amount) {
+          const payerLabel = payer === actor ? 'No tenés' : 'La otra persona no tiene'
+          return conn.reply(m.chat, `${payerLabel} ${currencyTransfer.amount} ${current.currency.name} para este intercambio.`, m)
+        }
+      }
 
       current.pendingTrade = {
         proposer: actor,
         recipient,
         offeredCharacterId: first.character.id,
         requestedCharacterId: second.character.id,
+        ...(currencyTransfer ? { currencyTransfer } : {}),
         expiresAt: now + 30 * 1000,
       }
       await saveState(current)
+      const currencyLine = currencyTransfer
+        ? currencyTransfer.direction === 'offer'
+          ? `\n💰 Además ofrecés ${currencyTransfer.amount} ${current.currency.name}.`
+          : `\n💰 Además pedís ${currencyTransfer.amount} ${current.currency.name}.`
+        : ''
       return conn.sendMessage(m.chat, {
-        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone cambiar *${first.character.name}* por *${second.character.name}*.\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 30 segundos para aceptar.`,
+        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone cambiar *${first.character.name}* por *${second.character.name}*.${currencyLine}\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 30 segundos para aceptar.`,
         mentions: [actor, recipient],
       }, { quoted: m })
     }).catch((error) => {
@@ -2617,18 +2651,36 @@ ${status}
         return conn.reply(m.chat, 'La propuesta ya no es válida porque cambió la propiedad de uno de los personajes.', m)
       }
 
+      const currencyTransfer = pending.currencyTransfer
+      if (currencyTransfer) {
+        current.wallets ||= {}
+        const payer = currencyTransfer.direction === 'offer' ? normalizeJid(pending.proposer) : normalizeJid(pending.recipient)
+        const receiver = payer === normalizeJid(pending.proposer) ? normalizeJid(pending.recipient) : normalizeJid(pending.proposer)
+        const balance = Number(current.wallets[payer] || 0)
+        if (balance < Number(currencyTransfer.amount || 0)) {
+          current.pendingTrade = null
+          await saveState(current)
+          return conn.reply(m.chat, `Se canceló el intercambio: quien debía pagar ya no tiene ${currencyTransfer.amount} ${current.currency.name}.`, m)
+        }
+        current.wallets[payer] = balance - Number(currencyTransfer.amount)
+        current.wallets[receiver] = Number(current.wallets[receiver] || 0) + Number(currencyTransfer.amount)
+      }
+
       const now = Date.now()
       offered.owner = pending.recipient
       offered.claimedAt = now
       requested.owner = pending.proposer
       requested.claimedAt = now
+      delete current.marketplace[offered.id]
+      delete current.marketplace[requested.id]
       current.pendingTrade = null
       current.activeRolls = current.activeRolls.filter((roll) =>
         roll.characterId !== offered.id && roll.characterId !== requested.id
       )
       await saveState(current)
+      const currencyLine = currencyTransfer ? `\n💰 ${currencyTransfer.amount} ${current.currency.name} cambiaron de dueño.` : ''
       return conn.sendMessage(m.chat, {
-        text: `✅ *INTERCAMBIO ACEPTADO*\n🎴 *${offered.name}* ahora pertenece a @${pending.recipient.split('@')[0]}.\n🎴 *${requested.name}* ahora pertenece a @${pending.proposer.split('@')[0]}.`,
+        text: `✅ *INTERCAMBIO ACEPTADO*\n🎴 *${offered.name}* ahora pertenece a @${pending.recipient.split('@')[0]}.\n🎴 *${requested.name}* ahora pertenece a @${pending.proposer.split('@')[0]}.${currencyLine}`,
         mentions: [normalizeJid(pending.proposer), normalizeJid(pending.recipient)],
       }, { quoted: m })
     }).catch((error) => {
@@ -2973,6 +3025,23 @@ ${status}
     }, { quoted: m })
   }
 
+  if (action === 'topk') {
+    const ranking = Object.entries(state.wallets || {})
+      .map(([jid, balance]) => [normalizeJid(jid), Number(balance)])
+      .filter(([jid, balance]) => jid && Number.isFinite(balance) && balance >= 0)
+      .sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
+      .slice(0, 10)
+    if (!ranking.length) return conn.reply(m.chat, `Todavía nadie tiene ${state.currency.name} en el kiosko.`, m)
+    const medals = ['🥇', '🥈', '🥉']
+    const lines = ranking.map(([jid, balance], index) =>
+      `${medals[index] || `${index + 1}.`} @${jid.split('@')[0]} · ${state.currency.emoji} *${balance} ${state.currency.name}*`
+    )
+    return conn.sendMessage(m.chat, {
+      text: `🏆 *TOP KIOSKO*\nMayores saldos de ${state.currency.name}:\n\n${lines.join('\n')}`,
+      mentions: ranking.map(([jid]) => jid),
+    }, { quoted: m })
+  }
+
   if (action === 'gpjs') {
     const top = [...state.characters]
       .sort((a, b) => Number(b.value || 0) - Number(a.value || 0) || a.name.localeCompare(b.name, 'es'))
@@ -3181,8 +3250,8 @@ handler.help = [
   'editimgpj <álbum> + <nombre> (alias: editimpj; responde a una imagen nueva; owner)',
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
-  'cambiarpj <tuyo> + <del otro>', 'aceptarcambio', 'suertepj <nombre>',
-  'info mudae', 'infomudae', 'infopj <personaje>',
+  'cambiarpj <tuyo> + <del otro> [+ cantidad]', 'aceptarcambio', 'suertepj <nombre>',
+  'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
@@ -3193,7 +3262,7 @@ handler.command = [
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
-  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'toppj', 'gpjs', 'verpj', 'overpj', 'votarpj',
+  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
   'wish', 'wishremove', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
 ]
 handler.group = true

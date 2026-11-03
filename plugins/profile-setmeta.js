@@ -2,6 +2,7 @@ let handler = async (m, { text, usedPrefix, command }) => {
 let action = command
 let value = String(text || '').trim()
 if (command === 'edit') {
+if (/^mudae\b/i.test(value)) return
 const match = /^meta\s+([\s\S]+)$/i.exec(value)
 if (!match) return
 action = 'setmeta'

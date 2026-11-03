@@ -2,6 +2,7 @@ import ws from 'ws'
 
 const handler = async (m, { conn, command, text }) => {
 if (command === 'edit') {
+if (/^mudae\b/i.test(String(text || '').trim())) return
 const match = /^primary\s+([\s\S]+)$/i.exec(String(text || '').trim())
 if (!match) return
 } else if (command !== 'setprimary' && command !== 'editprimary') {

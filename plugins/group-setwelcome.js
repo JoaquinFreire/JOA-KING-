@@ -4,6 +4,7 @@ const handler = async (m, { conn, command, usedPrefix, text, groupMetadata, chat
 let action = command
 let value = String(text || '').trim()
 if (command === 'edit') {
+if (/^mudae\b/i.test(value)) return
 const match = /^(welcome|bye)\s+([\s\S]+)$/i.exec(value)
 if (!match) return
 action = match[1].toLowerCase() === 'welcome' ? 'setwelcome' : 'setbye'

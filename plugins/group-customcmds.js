@@ -54,6 +54,7 @@ const handler = async (m, { conn, command, text, chat, isROwner, isOwner, isAdmi
   }
 
   if (command === 'add' || command === 'edit') {
+    if (command === 'edit' && /^mudae\b/i.test(rest)) return
     const separator = rest.indexOf('+')
     if (separator < 0) return conn.reply(m.chat, usage, m)
     const name = rest.slice(0, separator).trim().replace(/^%/, '').toLowerCase()

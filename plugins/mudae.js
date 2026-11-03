@@ -28,7 +28,9 @@ export const MUDAE_CONFIG = Object.freeze({
   VOTE_COOLDOWN: 24 * 60 * 60 * 1000,
   VOTE_VALUE_INCREMENT: 125,
   CLAIMED_VOTE_VALUE_INCREMENT: 50,
-  WISHLIST_LIMIT: 10,
+  WISHLIST_LIMIT: 3,
+  WISHLIST_MAX: 16,
+  DIAMOND_DROP_PROBABILITY: 0.01,
   DEFAULT_CHARACTER_VALUE: 1000,
   GUESS_GAME_LIVES: 3,
   GUESS_GAME_DURATION: 10 * 60 * 1000,
@@ -116,6 +118,11 @@ const defaultState = (groupId) => ({
   guessVoteCredits: {},
   acceptedCharacterAdds: {},
   bonusClaimCredits: {},
+  wallets: {},
+  claimPurchaseCooldowns: {},
+  bonusRollCredits: {},
+  marketplace: {},
+  currency: { name: 'diamantes', emoji: '💎' },
   enabledAt: null,
   lastRollAt: 0,
   activeRolls: [],
@@ -433,11 +440,19 @@ const loadState = async (groupId) => {
       'acceptedCharacterAdds',
       'bonusClaimCredits',
       'claimantAliases',
+      'wallets',
+      'claimPurchaseCooldowns',
+      'bonusRollCredits',
+      'marketplace',
     ]) {
       if (!state[key] || typeof state[key] !== 'object' || Array.isArray(state[key])) {
         state[key] = {}
         migrated = true
       }
+    }
+    state.currency = {
+      name: String(state.currency?.name || 'diamantes').trim().slice(0, 24) || 'diamantes',
+      emoji: String(state.currency?.emoji || '💎').trim().slice(0, 32) || '💎',
     }
     state.enabledAt = Number.isFinite(Number(state.enabledAt)) && Number(state.enabledAt) > 0
       ? Number(state.enabledAt)
@@ -1558,13 +1573,33 @@ const processReaction = async (conn, update) => {
   const messageId = update?.key?.id
   const reactionText = String(update?.reaction?.text || '').replace(/\uFE0F/g, '')
   const userJid = getReactionSender(conn, update)
-  if (!isGroupJid(groupId) || !messageId || reactionText !== '\u2764' || !userJid) return
+  if (!isGroupJid(groupId) || !messageId || !userJid) return
 
   await withGroupLock(groupId, async () => {
     const state = await loadState(groupId)
     const now = Date.now()
     const rollIndex = state.activeRolls.findIndex((item) => item.messageId === messageId)
     const roll = rollIndex >= 0 ? state.activeRolls[rollIndex] : null
+    const currencyEmoji = String(roll?.diamondDrop?.emoji || state.currency?.emoji || '💎').replace(/\uFE0F/g, '')
+    if (roll?.diamondDrop && reactionText === currencyEmoji) {
+      if (roll.expiresAt <= now) {
+        state.activeRolls.splice(rollIndex, 1)
+        await saveState(state)
+        return
+      }
+      state.wallets ||= {}
+      state.wallets[userJid] = Number(state.wallets[userJid] || 0) + Number(roll.diamondDrop.amount || 0)
+      const amount = Number(roll.diamondDrop.amount || 0)
+      state.activeRolls.splice(rollIndex, 1)
+      await saveState(state)
+      await conn.sendMessage(groupId, {
+        text: `${roll.diamondDrop.emoji || state.currency.emoji} @${userJid.split('@')[0]} encontró ${roll.diamondDrop.color} *${amount} ${roll.diamondDrop.name || state.currency.name}*. Saldo: *${state.wallets[userJid]} ${roll.diamondDrop.name || state.currency.name}*.`,
+        mentions: [userJid],
+      })
+      return
+    }
+    if (roll?.diamondDrop && reactionText === '❤') return
+    if (reactionText !== '❤') return
     if (!state.enabled || !roll || roll.expiresAt <= now) {
       const remainingRolls = state.activeRolls.filter((item) => item.expiresAt > now)
       if (remainingRolls.length !== state.activeRolls.length) {
@@ -1654,6 +1689,110 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   const action = String(command || '').toLowerCase()
   const actor = getActorJid(m)
 
+  if (action === 'edit') {
+    const currencyEdit = /^mudae\s+moneda\s*\+\s*([^+]+?)\s*\+\s*(\S+)\s*$/i.exec(String(text || '').trim())
+    if (!currencyEdit) return
+    if (!isAdmin && !isOwner && !isROwner) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar la moneda de Mudae.', m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      current.currency = { name: currencyEdit[1].trim().slice(0, 24), emoji: currencyEdit[2].trim().slice(0, 32) }
+      await saveState(current)
+      return conn.reply(m.chat, `Moneda actualizada: ${current.currency.emoji} *${current.currency.name}*.`, m)
+    })
+  }
+
+  if (action === 'kiosko') {
+    const current = await loadState(m.chat)
+    const currency = current.currency
+    const wallet = Number(current.wallets[actor] || 0)
+    const listings = Object.entries(current.marketplace)
+      .map(([id, listing]) => ({ character: current.characters.find((item) => item.id === id), listing }))
+      .filter(({ character, listing }) => character && normalizeJid(character.owner) === normalizeJid(listing.seller))
+    const forSale = listings.length
+      ? listings.map(({ character, listing }) => `• *${character.name}* — ${listing.price} ${currency.name} · ${character.album}`).join('\n')
+      : 'No hay personajes en venta.'
+    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: *${wallet} ${currency.name}*\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 200 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
+  }
+
+  if (['comprarrw', 'comprarclaim', 'comprarwish'].includes(action)) {
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      current.wallets ||= {}
+      const balance = Number(current.wallets[actor] || 0)
+      const charge = (price) => {
+        if (balance < price) return false
+        current.wallets[actor] = balance - price
+        return true
+      }
+      if (action === 'comprarrw') {
+        const credits = Number(current.bonusRollCredits[actor] || 0)
+        if (credits + 5 > 10) return conn.reply(m.chat, `Usá tus RW extra primero; tenés ${credits}/10 guardados.`, m)
+        if (!charge(150)) return conn.reply(m.chat, `Necesitás 150 ${current.currency.name}.`, m)
+        current.bonusRollCredits[actor] = Math.min(10, credits + 5)
+        await saveState(current)
+        return conn.reply(m.chat, `Compraste RW extra. Tenés ${current.bonusRollCredits[actor]}/10.`, m)
+      }
+      if (action === 'comprarclaim') {
+        const nextPurchase = Number(current.claimPurchaseCooldowns[actor] || 0)
+        if (nextPurchase > Date.now()) return conn.reply(m.chat, 'Ya compraste un reclamo hoy; probá mañana.', m)
+        if (!charge(600)) return conn.reply(m.chat, `Necesitás 600 ${current.currency.name}.`, m)
+        current.bonusClaimCredits[actor] = Number(current.bonusClaimCredits[actor] || 0) + 1
+        current.claimPurchaseCooldowns[actor] = Date.now() + 24 * 60 * 60 * 1000
+        await saveState(current)
+        return conn.reply(m.chat, `Compraste 1 reclamo extra. Tenés ${current.bonusClaimCredits[actor]} disponible(s).`, m)
+      }
+      const user = current.users[actor] || (current.users[actor] = { wishlist: [] })
+      const slots = Math.min(MUDAE_CONFIG.WISHLIST_MAX, Math.max(MUDAE_CONFIG.WISHLIST_LIMIT, Number(user.wishlistLimit || MUDAE_CONFIG.WISHLIST_LIMIT)))
+      if (slots >= MUDAE_CONFIG.WISHLIST_MAX) return conn.reply(m.chat, 'Tu wishlist ya llegó al máximo de 16 lugares.', m)
+      if (!charge(200)) return conn.reply(m.chat, `Necesitás 200 ${current.currency.name}.`, m)
+      user.wishlistLimit = Math.min(MUDAE_CONFIG.WISHLIST_MAX, slots + 2)
+      await saveState(current)
+      return conn.reply(m.chat, `Wishlist ampliada: ${user.wishlistLimit}/16 lugares.`, m)
+    })
+  }
+
+  if (['venderpj', 'comprarpj', 'rventapj'].includes(action)) {
+    const query = String(text || '').trim()
+    if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}${action} <personaje>${action === 'venderpj' ? ' + <precio>' : ''}`, m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      current.marketplace ||= {}
+      const parts = action === 'venderpj' ? parseMudaeParts(query, 2) : [query]
+      if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}venderpj <personaje> + <precio>`, m)
+      const name = parts[0]
+      const { character, matches } = findCharacter(current, name)
+      if (matches.length > 1) return replyAmbiguous(conn, m, matches)
+      if (!character) return conn.reply(m.chat, 'No encontré ese personaje.', m)
+      const listing = current.marketplace[character.id]
+      if (action === 'venderpj') {
+        const price = Number(String(parts[1]).replace(/[^\d]/g, ''))
+        if (!Number.isSafeInteger(price) || price < 1) return conn.reply(m.chat, 'Indicá un precio válido mayor que 0.', m)
+        if (normalizeJid(character.owner) !== actor) return conn.reply(m.chat, 'Solo podés vender un personaje tuyo.', m)
+        current.marketplace[character.id] = { seller: actor, price, listedAt: Date.now() }
+        await saveState(current)
+        return conn.reply(m.chat, `*${character.name}* está en venta por ${price} ${current.currency.name}.`, m)
+      }
+      if (!listing || normalizeJid(character.owner) !== normalizeJid(listing.seller)) return conn.reply(m.chat, 'Ese personaje no está en venta.', m)
+      if (action === 'rventapj') {
+        if (normalizeJid(listing.seller) !== actor) return conn.reply(m.chat, 'Solo quien lo publicó puede quitarlo de la venta.', m)
+        delete current.marketplace[character.id]
+        await saveState(current)
+        return conn.reply(m.chat, `*${character.name}* ya no está en venta.`, m)
+      }
+      if (normalizeJid(listing.seller) === actor) return conn.reply(m.chat, 'No podés comprar tu propio personaje.', m)
+      const buyerBalance = Number(current.wallets[actor] || 0)
+      if (buyerBalance < Number(listing.price)) return conn.reply(m.chat, `Necesitás ${listing.price} ${current.currency.name}.`, m)
+      current.wallets[actor] = buyerBalance - Number(listing.price)
+      current.wallets[listing.seller] = Number(current.wallets[listing.seller] || 0) + Number(listing.price)
+      character.owner = actor
+      character.claimedAt = Date.now()
+      delete current.marketplace[character.id]
+      current.activeRolls = current.activeRolls.filter((roll) => roll.characterId !== character.id)
+      await saveState(current)
+      return conn.reply(m.chat, `Compraste *${character.name}* por ${listing.price} ${current.currency.name}.`, m)
+    })
+  }
+
   if (action === 'info' && normalizeMudaeIdentity(text) !== 'mudae') return
 
   if (action === 'onmudae' || action === 'offmudae') {
@@ -1708,7 +1847,13 @@ ${status}
   }
 
   if (action === 'menumudae') {
-    return conn.reply(m.chat, `╭━━━〔 🎴 *MUDAE* 〕━━━╮\n\n*🎲 JUGAR*\n✦ *%info mudae / %infomudae* — ver álbumes, personajes reclamados/disponibles y condición de reinicio\n✦ *%rw* — después de votar, tirá personajes durante 24 h; reaccioná con ❤️ para reclamar. Si ya está reclamado, no hay que esperar.\n✦ *%cd* — consultar tus esperas y reclamos extra\n✦ *%votarpj <nombre>* — sumar *125* al valor (*50* si ya está reclamado) y habilitar tiradas durante 24 h (un voto cada 24 h)\n\n*👑 TUS PERSONAJES*\n✦ *%personajes / %pjs [página] [@usuario|número|ID]* — colección propia o de otra persona; cada parte muestra hasta 100 personajes (ej.: *%pjs 2* o *%pjs 2 @usuario*)\n✦ *%verlibres [página]* — ver hasta 50 personajes libres por página; los GIF especiales no reclamados quedan ocultos\n✦ *%albumespj [página]* — álbumes y cantidad de personajes\n✦ *%quitarpj <nombre>* — liberá un personaje\n✦ *%regalarpj <nombre> @usuario* — regalá uno a otra persona\n✦ *%suertepj <nombre>* — cambiá uno propio por uno libre al azar (cada 12 h)\n✦ *%cambiarpj <tuyo> + <del otro>* — proponé un intercambio; el otro tiene 30 s para aceptar con *%aceptarcambio*\n✦ *%toppj* — ranking por valor total; 👑 marca a quien tiene más personajes\n✦ *%gpjs* — top 20 por valor; los GIF especiales sin reclamar aparecen bloqueados\n✦ *%verpj <nombre>* — ficha e imagen; los GIF especiales se revelan al reclamarlos\n✦ *%infopj <nombre>* — consultar álbum, valor, estado, fecha y número de quien lo agregó\n✦ *%overpj <nombre>* — ver cualquier GIF especial (owner)\n✦ *%ainfo <álbum>* — muestra los nombres normales; los GIF especiales no reclamados aparecen bloqueados\n\n*💖 DESEOS*\n✦ *%wish <nombre>* — guardar (máximo 10)\n✦ *%wishremove <nombre>* — quitar de tu lista\n✦ *%wishlist* — ver tus deseados; te mencionamos cuando salgan\n\n*🛠️ ADMINISTRACIÓN · ADMINS*\n✦ *%addalbum <nombre>* — crear álbum\n✦ *%addpj <álbum> + <nombre>* — responder a una imagen normal para agregar (no acepta GIFs)\n\u2726 *%mudae jugadores [pagina]* \u2014 listar reclamantes, incluso quienes ya salieron\n\u2726 *%mudae fecha <texto>* \u2014 editar Fecha de reinicio (usa *predeterminado* para restaurarlo)\n\n*👑 NUEVOS PERSONAJES*\n- %addpj <album> + <nombre>: cualquiera puede proponer con imagen; el owner lo aprueba.\n- Admins y owner: alta inmediata; los demas usuarios esperan aprobacion.\n- %verpj <nombre>: consulta tambien personajes pendientes.\n- %sugpj: ver la lista de sugerencias (owner).\n- %aceptarpj <nombre>: aceptar una sugerencia (owner).\n- Cada 7 personajes aceptados que aportes, recibís 1 reclamo extra; se gastan primero y se acumulan.\n- %denegarpj <nombre>: rechazar una sugerencia (owner).\n\n*OWNER*\n✦ *%editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>*\n✦ *%editimgpj <album> + <nombre>* — cambia la imagen (owner)\n✦ *%delpj <álbum> + <nombre>* — borrar personaje\n✦ *%delalbum <nombre>* — borrar álbum vacío\n✦ *%onmudae / %offmudae* — activar o desactivar\n\u2726 *%borrarjugador @usuario|numero|ID* \u2014 borrar sus reclamos de este grupo\n╰━━━━━━━━━━━━━━━━━━━━╯`, m)
+    const adminSection = isAdmin || isOwner || isROwner
+      ? `\n\n*ADMIN*\n• %addalbum <nombre> · %addpj <álbum> + <nombre>\n• %mudae jugadores [página] · %mudae fecha <texto>\n• %edit mudae moneda + <nombre> + <emoji>`
+      : ''
+    const ownerSection = isOwner || isROwner
+      ? `\n\n*OWNER*\n• %onmudae / %offmudae · %sugpj · %aceptarpj · %denegarpj\n• %editpj · %editimgpj · %delpj · %delalbum · %borrarjugador`
+      : ''
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · votá con %votarpj <nombre>; ❤️ reclama los libres\n• %cd · ver tus tiradas y reclamos\n• %kiosko · saldo, mejoras y personajes en venta\n• %comprarrw · %comprarclaim · %comprarwish\n\n*PERSONAJES*\n• %pjs · %verlibres · %albumespj · %verpj · %infopj\n• %liberarpj <nombre> · libera y recibí 50 monedas\n• %regalarpj · %cambiarpj · %suertepj\n• %venderpj <personaje> + <precio> · %comprarpj <personaje> · %rventapj <personaje>\n\n*WISHLIST*\n• %wish <nombre> · %wishremove <nombre> · %wishlist (3 lugares iniciales)${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -2349,12 +2494,12 @@ ${status}
     )
   }
 
-  if (action === 'quitarpj' || action === 'regalarpj') {
+  if (action === 'quitarpj' || action === 'liberarpj' || action === 'regalarpj') {
     const gifting = action === 'regalarpj'
     const parts = parseMudaeParts(text, gifting ? 2 : 1)
     const mentions = gifting ? await getMentionedJids(m, conn, text) : []
     if (!parts && !gifting) {
-      return conn.reply(m.chat, `Uso: ${usedPrefix}quitarpj <nombre>`, m)
+      return conn.reply(m.chat, `Uso: ${usedPrefix}liberarpj <nombre>`, m)
     }
 
     const textualMention = /@(\d{7,16})/.exec(String(text || ''))?.[1]
@@ -2380,6 +2525,7 @@ ${status}
       if (gifting) {
         character.owner = recipient
         character.claimedAt = Date.now()
+        delete current.marketplace[character.id]
         current.activeRolls = current.activeRolls.filter((roll) => roll.characterId !== character.id)
         await saveState(current)
         return conn.sendMessage(m.chat, {
@@ -2390,9 +2536,11 @@ ${status}
 
       character.owner = null
       delete character.claimedAt
+      delete current.marketplace[character.id]
       current.activeRolls = current.activeRolls.filter((roll) => roll.characterId !== character.id)
+      current.wallets[actor] = Number(current.wallets[actor] || 0) + 50
       await saveState(current)
-      return conn.reply(m.chat, `🔓 *PERSONAJE LIBERADO*\n🎴 *${character.name}* — ${character.album}\nAhora cualquiera puede reclamarlo con %rw.`, m)
+      return conn.reply(m.chat, `🔓 *PERSONAJE LIBERADO*\n🎴 *${character.name}* · ${character.album}\n+50 ${current.currency.name}.`, m)
     }).catch((error) => {
       console.error(`[MUDAE] No se pudo ${gifting ? 'regalar' : 'liberar'} un personaje:`, error?.stack || error)
       return conn.reply(m.chat, `No se pudo ${gifting ? 'regalar' : 'liberar'} el personaje.\n> ${error.message}`, m)
@@ -2558,7 +2706,8 @@ ${status}
       current.activeRolls = current.activeRolls.filter((roll) => roll.expiresAt > now)
       if (now < Number(current.lastRollAt || 0) + MUDAE_CONFIG.ROLL_COOLDOWN) return
       const availableAt = Number(current.rollCooldowns[actor] || 0)
-      if (availableAt > now) {
+      let usingBonusRoll = Number(current.bonusRollCredits[actor] || 0) > 0
+      if (availableAt > now && !usingBonusRoll) {
         const seconds = Math.ceil((availableAt - now) / 1000)
         const minutes = Math.floor(seconds / 60)
         return conn.reply(
@@ -2567,12 +2716,12 @@ ${status}
           m
         )
       }
-      if (availableAt > 0) {
+      if (availableAt > 0 && availableAt <= now) {
         current.rollCounts[actor] = 0
         delete current.rollCooldowns[actor]
       }
       const rollCount = Number(current.rollCounts[actor] || 0)
-      if (rollCount >= MUDAE_CONFIG.ROLL_LIMIT) {
+      if (rollCount >= MUDAE_CONFIG.ROLL_LIMIT && !usingBonusRoll) {
         current.rollCooldowns[actor] = now + MUDAE_CONFIG.ROLL_EXHAUSTED_COOLDOWN
         await saveState(current)
         return conn.reply(
@@ -2625,20 +2774,32 @@ ${status}
         }
       }
       const expiresAt = now + MUDAE_CONFIG.CLAIM_DURATION
+      const owner = normalizeJid(character.owner)
+      let diamondDrop = null
+      if (owner && Math.random() < MUDAE_CONFIG.DIAMOND_DROP_PROBABILITY) {
+        const tier = Math.random()
+        diamondDrop = tier < 0.65
+        ? { amount: 10, color: '🟠', emoji: current.currency.emoji, name: current.currency.name }
+          : tier < 0.92
+            ? { amount: 20, color: '🟢', emoji: current.currency.emoji, name: current.currency.name }
+            : { amount: 30, color: '🔵', emoji: current.currency.emoji, name: current.currency.name }
+      }
       const wishers = Object.entries(current.users)
         .filter(([, user]) => Array.isArray(user?.wishlist) && user.wishlist.includes(character.id))
         .map(([jid]) => normalizeJid(jid))
       const wishLine = wishers.length
         ? `\n💖 *Deseado por:* ${wishers.map((jid) => `@${jid.split('@')[0]}`).join(', ')}`
         : ''
-      const owner = normalizeJid(character.owner)
       const ownershipLine = owner
         ? `\n👑 *Reclamado por:* @${owner.split('@')[0]}\n🚫 Este personaje ya no se puede reclamar.`
         : '\nReaccioná con ❤️ para reclamarlo.'
       const mentions = [...new Set([...wishers, ...(owner ? [owner] : [])])]
       let sent
       try {
-        const caption = `❤️ *PERSONAJE*\n\n🎴 *${character.name}*\n📚 ${character.album}\n💰 ${formatMoney(character.value)}${wishLine}${ownershipLine}${owner ? '' : '\n⏱️ Vence en 1 minuto.'}${rollCount + 1 >= MUDAE_CONFIG.ROLL_LIMIT ? '\n⏳ Agotaste tus 10 tiradas RW; podés volver a tirar en 30 minutos.' : ''}`
+      const diamondLine = diamondDrop
+        ? `\n\n💎 ¡Encontraste ${diamondDrop.color} *${diamondDrop.amount} ${current.currency.name}*! Reaccioná con ${current.currency.emoji}; quien llegue primero se los queda.`
+        : ''
+      const caption = `❤️ *PERSONAJE*\n\n🎴 *${character.name}*\n📚 ${character.album}\n💰 ${formatMoney(character.value)}${wishLine}${ownershipLine}${owner ? '' : '\n⏱️ Vence en 1 minuto.'}${diamondLine}${rollCount + 1 >= MUDAE_CONFIG.ROLL_LIMIT && !usingBonusRoll ? '\n⏳ Agotaste tus 10 tiradas RW; podés volver a tirar en 30 minutos.' : ''}`
         if ((character.isGift || character.mediaType === 'video') && !owner) {
           await conn.sendMessage(m.chat, {
             text: `🎁 *PERSONAJE CON IMAGEN OCULTA DESBLOQUEADO*\n\n🎴 *${character.name}* apareció...\n⏳ En 5 segundos revelamos su GIF. ¡Atentos!`,
@@ -2668,14 +2829,22 @@ ${status}
           }, { quoted: m })
         }
         if (!sent?.key?.id) throw new Error('WhatsApp no devolvió el ID del mensaje del roll.')
-        current.activeRolls.push({ messageId: sent.key.id, characterId: character.id, expiresAt })
-        current.rollCounts[actor] = rollCount + 1
+        current.activeRolls.push({ messageId: sent.key.id, characterId: character.id, expiresAt, ...(diamondDrop ? { diamondDrop } : {}) })
+        if (usingBonusRoll) {
+          current.bonusRollCredits[actor] = Math.max(0, Number(current.bonusRollCredits[actor] || 0) - 1)
+          if (!current.bonusRollCredits[actor]) delete current.bonusRollCredits[actor]
+        } else {
+          current.rollCounts[actor] = rollCount + 1
+        }
         delete current.pendingVotes[actor]
         current.lastRollAt = now
         if (rollCount + 1 >= MUDAE_CONFIG.ROLL_LIMIT) {
           current.rollCooldowns[actor] = now + MUDAE_CONFIG.ROLL_EXHAUSTED_COOLDOWN
         }
         await saveState(current)
+        if (diamondDrop) {
+          try { await conn.sendMessage(m.chat, { react: { text: current.currency.emoji, key: sent.key } }) } catch {}
+        }
         return sent
       } catch (error) {
         current.activeRolls = current.activeRolls.filter((roll) => roll.messageId !== sent?.key?.id)
@@ -2951,8 +3120,9 @@ ${status}
       const user = current.users[actor] || (current.users[actor] = { wishlist: [] })
       user.wishlist = Array.isArray(user.wishlist) ? user.wishlist : []
       if (user.wishlist.includes(character.id)) return conn.reply(m.chat, `✨ *${character.name}* ya está en tu wishlist.`, m)
-      if (user.wishlist.length >= MUDAE_CONFIG.WISHLIST_LIMIT) {
-        return conn.reply(m.chat, `💖 Tu wishlist ya llegó al límite de ${MUDAE_CONFIG.WISHLIST_LIMIT} personajes. Quitá uno con %wishremove <nombre> antes de agregar otro.`, m)
+      const wishlistLimit = Math.min(MUDAE_CONFIG.WISHLIST_MAX, Math.max(MUDAE_CONFIG.WISHLIST_LIMIT, Number(user.wishlistLimit || MUDAE_CONFIG.WISHLIST_LIMIT)))
+      if (user.wishlist.length >= wishlistLimit) {
+        return conn.reply(m.chat, `Tu wishlist está llena (${wishlistLimit}). Ampliá lugares en %kiosko o quitá uno con %wishremove.`, m)
       }
       user.wishlist.push(character.id)
       await saveState(current)
@@ -3010,20 +3180,21 @@ handler.help = [
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
   'editimgpj <álbum> + <nombre> (alias: editimpj; responde a una imagen nueva; owner)',
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
-  'rw', 'cd', 'quitarpj <nombre>', 'regalarpj <nombre> @usuario',
+  'rw', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tuyo> + <del otro>', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
-  'wish <personaje>', 'wishremove <personaje>', 'wishlist',
+  'wish <personaje>', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
+  'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
 ]
 handler.tags = ['mudae']
 handler.command = [
-  'onmudae', 'offmudae', 'menumudae', 'mudae', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aceptarpj', 'denegarpj', 'editpj', 'editimgpj', 'editimpj', 'delpj',
+  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aceptarpj', 'denegarpj', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
-  'rw', 'cd', 'quitarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
+  'rw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'toppj', 'gpjs', 'verpj', 'overpj', 'votarpj',
-  'wish', 'wishremove', 'wishlist',
+  'wish', 'wishremove', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
 ]
 handler.group = true
 

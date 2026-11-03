@@ -193,6 +193,7 @@ const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin }) =>
   }
 
   if (command === 'edit') {
+    if (/^mudae\b/i.test(String(text || '').trim())) return
     const match = /^botamigo\s+(\d+)\s*\+\s*(\d{1,2}:\d{2})\s*\+\s*([\s\S]+)$/i.exec(args)
     if (!match) return m.reply(`Uso: ${usedPrefix}edit botamigo 5 + 7:43 + Nuevo mensaje`)
     const index = Number(match[1])

@@ -1,5 +1,12 @@
 const CONFESSION_COOLDOWN = 5 * 60 * 1000
 const CONFESSION_MAX_LENGTH = 1500
+const CONFESSION_TIME_ZONE = 'America/Argentina/Buenos_Aires'
+const confessionTimeFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: CONFESSION_TIME_ZONE,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+const confessionTimers = global.__confessTimers ||= new Map()
 
 const normalizeJid = (value) => String(value || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
 
@@ -68,6 +75,38 @@ const parseConfession = (text) => {
   return { time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, message }
 }
 
+const getLocalDateParts = (timestamp) => Object.fromEntries(
+  confessionTimeFormatter.formatToParts(new Date(timestamp))
+    .filter((part) => part.type !== 'literal')
+    .map((part) => [part.type, Number(part.value)])
+)
+
+const getTimeZoneOffset = (timestamp) => {
+  const parts = getLocalDateParts(timestamp)
+  const localTimestamp = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+  return localTimestamp - Math.floor(timestamp / 1000) * 1000
+}
+
+const toBuenosAiresTimestamp = (year, month, day, hour, minute) => {
+  const wallClock = Date.UTC(year, month - 1, day, hour, minute, 0)
+  let timestamp = wallClock
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    timestamp = wallClock - getTimeZoneOffset(timestamp)
+  }
+  return timestamp
+}
+
+const getNextConfessionTime = (time, now = Date.now()) => {
+  const [hour, minute] = time.split(':').map(Number)
+  const today = getLocalDateParts(now)
+  let target = toBuenosAiresTimestamp(today.year, today.month, today.day, hour, minute)
+  if (target + 60 * 1000 <= now) {
+    const nextDay = new Date(Date.UTC(today.year, today.month - 1, today.day + 1))
+    target = toBuenosAiresTimestamp(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate(), hour, minute)
+  }
+  return target
+}
+
 const sendConfession = async (conn, group, confession) => conn.sendMessage(group.jid, {
   text: `╭─〔 *CONFESIÓN ANÓNIMA* 〕─╮\n🕒 ${confession.time}\n\nHan confesado que:\n_${confession.message}_\n╰────────────────╯`,
 })
@@ -77,12 +116,54 @@ const reactCheck = async (conn, m) => {
   await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
 }
 
-const finishPendingConfession = async (conn, m, user, pending, group) => {
-  await sendConfession(conn, group, pending.confession)
-  user.confessionPending = null
-  user.lastConfessionAt = Date.now()
-  await global.db.write()
-  await reactCheck(conn, m).catch(() => {})
+const getConfessionTimerKey = (userJid, botJid) => `${normalizeJid(botJid)}|${normalizeJid(userJid)}`
+
+const scheduleConfession = (conn, userJid, pending) => {
+  if (!pending?.group || !Number.isFinite(Number(pending.sendAt))) return
+  const botJid = normalizeJid(pending.botJid || conn.user?.jid || conn.user?.id)
+  const key = getConfessionTimerKey(userJid, botJid)
+  const previousTimer = confessionTimers.get(key)
+  if (previousTimer) clearTimeout(previousTimer)
+
+  const scheduledFor = Math.max(Number(pending.sendAt), Number(pending.retryAt || 0))
+  const timer = setTimeout(async () => {
+    if (confessionTimers.get(key) === timer) confessionTimers.delete(key)
+    const user = global.db?.data?.users?.[userJid]
+    const current = user?.confessionPending
+    if (!current?.group || current.createdAt !== pending.createdAt || normalizeJid(current.botJid) !== botJid) return
+    if (Date.now() < Number(current.sendAt || 0) || Date.now() < Number(current.retryAt || 0)) {
+      scheduleConfession(conn, userJid, current)
+      return
+    }
+
+    try {
+      await sendConfession(conn, current.group, current.confession)
+    } catch (error) {
+      current.retryAt = Date.now() + 60 * 1000
+      await global.db.write().catch(() => {})
+      console.error('[CONFESS] No se pudo publicar a la hora programada; reintento en un minuto:', error?.stack || error)
+      scheduleConfession(conn, userJid, current)
+      return
+    }
+
+    user.confessionPending = null
+    user.lastConfessionAt = Date.now()
+    await global.db.write().catch((error) => console.error('[CONFESS] No se pudo guardar el envío:', error?.message || error))
+  }, Math.max(0, scheduledFor - Date.now()))
+  timer.unref?.()
+  confessionTimers.set(key, timer)
+}
+
+const initializeConfessionTimers = (conn) => {
+  const botJid = normalizeJid(conn?.user?.jid || conn?.user?.id)
+  if (!botJid) return
+  for (const [userJid, user] of Object.entries(global.db?.data?.users || {})) {
+    const pending = user?.confessionPending
+    if (!pending?.group || !Number.isFinite(Number(pending.sendAt))) continue
+    if (pending.botJid && normalizeJid(pending.botJid) !== botJid) continue
+    pending.botJid ||= botJid
+    scheduleConfession(conn, userJid, pending)
+  }
 }
 
 const handler = async (m, { conn, command, text, usedPrefix }) => {
@@ -107,7 +188,7 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
 
   const confession = parseConfession(text)
   if (!confession) {
-    return conn.reply(m.chat, `Formato: ${usedPrefix}confess HH:MM + mensaje\nEjemplo: ${usedPrefix}confess 14:56 + Hoy me animé a decirlo. (máximo ${CONFESSION_MAX_LENGTH} caracteres)`, m)
+    return conn.reply(m.chat, `Formato: ${usedPrefix}confess HH:MM + mensaje\nHH:MM es la hora de publicación en Buenos Aires; si ya pasó, se programa para mañana.\nEjemplo: ${usedPrefix}confess 14:56 + Hoy me animé a decirlo.`, m)
   }
 
   user.confessionPending = { preparing: true, createdAt: Date.now() }
@@ -126,21 +207,24 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
     return conn.reply(m.chat, 'No encontré grupos en común con este bot para enviar la confesión.', m)
   }
 
-  const pending = { confession, groups, createdAt: Date.now() }
+  const pending = {
+    confession,
+    groups,
+    createdAt: Date.now(),
+    botJid: normalizeJid(conn.user?.jid || conn.user?.id),
+  }
   if (groups.length === 1) {
-    try {
-      await finishPendingConfession(conn, m, user, pending, groups[0])
-    } catch (error) {
-      user.confessionPending = null
-      await global.db.write()
-      console.error('[CONFESS] No se pudo enviar la confesión:', error?.stack || error)
-      return conn.reply(m.chat, 'No pude enviar la confesión. Revisá que el bot siga en el grupo e intentá de nuevo.', m)
-    }
+    pending.group = groups[0]
+    pending.sendAt = getNextConfessionTime(confession.time)
+    user.confessionPending = pending
+    scheduleConfession(conn, m.sender, pending)
+    await global.db.write().catch((error) => console.error('[CONFESS] No se pudo persistir el horario:', error?.message || error))
+    await reactCheck(conn, m).catch(() => {})
     return
   }
 
   user.confessionPending = pending
-  await global.db.write()
+  await global.db.write().catch((error) => console.error('[CONFESS] No se pudo persistir la selección:', error?.message || error))
   const options = groups.map((group, index) => `${index + 1}. ${group.name}`).join('\n')
   await conn.reply(m.chat, `¿A qué grupo querés que la mande? Respondé solo con el número.\n\n${options}`, m)
   await reactCheck(conn, m).catch(() => {})
@@ -162,17 +246,20 @@ handler.all = async function (m) {
     return
   }
 
-  try {
-    await finishPendingConfession(this, m, user, pending, group)
-  } catch (error) {
-    user.confessionPending = null
-    await global.db.write()
-    console.error('[CONFESS] No se pudo enviar la confesión elegida:', error?.stack || error)
-    await this.sendMessage(m.chat, { text: 'No pude enviar la confesión a ese grupo. Ya podés intentar de nuevo.' }, { quoted: m })
+  const scheduled = {
+    ...pending,
+    group,
+    botJid: normalizeJid(this.user?.jid || this.user?.id),
+    sendAt: getNextConfessionTime(pending.confession.time),
   }
+  user.confessionPending = scheduled
+  scheduleConfession(this, m.sender, scheduled)
+  await global.db.write().catch((error) => console.error('[CONFESS] No se pudo persistir el horario:', error?.message || error))
+  await reactCheck(this, m).catch(() => {})
 }
 
-handler.help = ['confess HH:MM + mensaje (por privado)']
+handler.init = initializeConfessionTimers
+handler.help = ['confess HH:MM + mensaje (por privado; HH:MM es la hora de publicación)']
 handler.tags = ['fun']
 handler.command = ['confess']
 

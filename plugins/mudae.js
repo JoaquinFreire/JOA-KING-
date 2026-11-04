@@ -30,7 +30,12 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIMED_VOTE_VALUE_INCREMENT: 50,
   WISHLIST_LIMIT: 3,
   WISHLIST_MAX: 16,
-  DIAMOND_DROP_PROBABILITY: 0.10, // Probabilidad por RW de personaje reclamado: 0.10 = 10%.
+  DIAMOND_DROP_PROBABILITY: 0.07, // Probabilidad por RW de personaje reclamado: 0.07 = 7%.
+  DIAMOND_ENERGY: Object.freeze({
+    orange: Object.freeze({ emoji: '🟠', capacity: 5, rechargeMs: 2 * 60 * 60 * 1000 }),
+    green: Object.freeze({ emoji: '🟢', capacity: 3, rechargeMs: 4 * 60 * 60 * 1000 }),
+    blue: Object.freeze({ emoji: '🔵', capacity: 2, rechargeMs: 6 * 60 * 60 * 1000 }),
+  }),
   DEFAULT_CHARACTER_VALUE: 1000,
   GUESS_GAME_LIVES: 3,
   GUESS_GAME_DURATION: 10 * 60 * 1000,
@@ -122,6 +127,7 @@ const defaultState = (groupId) => ({
   claimPurchaseCooldowns: {},
   bonusRollCredits: {},
   marketplace: {},
+  diamondEnergy: {},
   currency: { name: 'diamantes', emoji: '💎' },
   enabledAt: null,
   lastRollAt: 0,
@@ -444,6 +450,7 @@ const loadState = async (groupId) => {
       'claimPurchaseCooldowns',
       'bonusRollCredits',
       'marketplace',
+      'diamondEnergy',
     ]) {
       if (!state[key] || typeof state[key] !== 'object' || Array.isArray(state[key])) {
         state[key] = {}
@@ -558,6 +565,59 @@ const saveState = async (state) => {
 }
 
 const formatMoney = (value) => `$${Number(value || 0).toLocaleString('es-AR')}`
+const getDiamondEnergy = (state, userJid, tier, now = Date.now()) => {
+  const config = MUDAE_CONFIG.DIAMOND_ENERGY[tier]
+  if (!config) return null
+  state.diamondEnergy ||= {}
+  const userEnergy = state.diamondEnergy[userJid] ||= {}
+  let energy = userEnergy[tier]
+  let changed = false
+  if (!energy || typeof energy !== 'object') {
+    energy = userEnergy[tier] = { charges: config.capacity, lastUpdated: now }
+    changed = true
+  }
+  energy.charges = Math.max(0, Math.min(config.capacity, Number(energy.charges ?? config.capacity)))
+  energy.lastUpdated = Math.max(0, Number(energy.lastUpdated || now))
+  if (energy.charges >= config.capacity) {
+    energy.charges = config.capacity
+    if (energy.lastUpdated !== now) {
+      energy.lastUpdated = now
+      changed = true
+    }
+  } else {
+    const recovered = Math.floor(Math.max(0, now - energy.lastUpdated) / config.rechargeMs)
+    if (recovered > 0) {
+      energy.charges = Math.min(config.capacity, energy.charges + recovered)
+      energy.lastUpdated += recovered * config.rechargeMs
+      if (energy.charges >= config.capacity) energy.lastUpdated = now
+      changed = true
+    }
+  }
+  return {
+    config,
+    energy,
+    changed,
+    nextRechargeAt: energy.charges < config.capacity ? energy.lastUpdated + config.rechargeMs : 0,
+  }
+}
+
+const formatEnergyWait = (milliseconds) => {
+  const totalMinutes = Math.max(1, Math.ceil(milliseconds / 60000))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (!hours) return `${minutes}m`
+  return `${hours}h${minutes ? ` ${minutes}m` : ''}`
+}
+
+const formatDiamondEnergy = (state, userJid, now = Date.now()) => Object.entries(MUDAE_CONFIG.DIAMOND_ENERGY)
+  .map(([tier, config]) => {
+    const status = getDiamondEnergy(state, userJid, tier, now)
+    const recharge = status.energy.charges < config.capacity
+      ? ` (+1 en ${formatEnergyWait(status.nextRechargeAt - now)})`
+      : ''
+    return `${config.emoji} ${status.energy.charges}/${config.capacity}${recharge}`
+  }).join(' · ')
+
 export const makeCharacterIdentity = (album, name) => [album, name].map(normalizeMudaeIdentity).join('\u0000')
 const getRollWeight = (rank) => rank === 0
   ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_1
@@ -1587,13 +1647,23 @@ const processReaction = async (conn, update) => {
         await saveState(state)
         return
       }
+      const tier = roll.diamondDrop.tier || ({ '🟠': 'orange', '🟢': 'green', '🔵': 'blue' })[roll.diamondDrop.color]
+      const energyStatus = getDiamondEnergy(state, userJid, tier, now)
+      if (!energyStatus || energyStatus.energy.charges <= 0) {
+        if (energyStatus?.changed) await saveState(state)
+        try {
+          await conn.sendMessage(userJid, { text: `No te queda energía ${energyStatus?.config.emoji || roll.diamondDrop.color}. Revisá %kiosko para ver cuándo recarga.` })
+        } catch {}
+        return
+      }
+      energyStatus.energy.charges -= 1
       state.wallets ||= {}
       state.wallets[userJid] = Number(state.wallets[userJid] || 0) + Number(roll.diamondDrop.amount || 0)
       const amount = Number(roll.diamondDrop.amount || 0)
       state.activeRolls.splice(rollIndex, 1)
       await saveState(state)
       await conn.sendMessage(groupId, {
-        text: `${roll.diamondDrop.emoji || state.currency.emoji} @${userJid.split('@')[0]} encontró ${roll.diamondDrop.color} *${amount} ${roll.diamondDrop.name || state.currency.name}*. Saldo: *${state.wallets[userJid]} ${roll.diamondDrop.name || state.currency.name}*.`,
+        text: `@${userJid.split('@')[0]} reclamó *${amount} ${roll.diamondDrop.name || state.currency.name}* ${energyStatus.config.emoji}.`,
         mentions: [userJid],
       })
       return
@@ -1715,13 +1785,16 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const current = await loadState(m.chat)
     const currency = current.currency
     const wallet = Number(current.wallets[actor] || 0)
+    const previousEnergy = JSON.stringify(current.diamondEnergy?.[actor] || {})
+    const energy = formatDiamondEnergy(current, actor)
+    if (JSON.stringify(current.diamondEnergy?.[actor] || {}) !== previousEnergy) await saveState(current)
     const listings = Object.entries(current.marketplace)
       .map(([id, listing]) => ({ character: current.characters.find((item) => item.id === id), listing }))
       .filter(({ character, listing }) => character && normalizeJid(character.owner) === normalizeJid(listing.seller))
     const forSale = listings.length
       ? listings.map(({ character, listing }) => `• *${character.name}* — ${listing.price} ${currency.name} · ${character.album}`).join('\n')
       : 'No hay personajes en venta.'
-    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 400 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
+    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n🔋 ${energy}\nRecarga: 🟠 +1/2h · 🟢 +1/4h · 🔵 +1/6h\n\n*Precios*\n• 5 RW extra: 150 (máximo 10 guardados)\n• 1 reclamo extra: 600 (uno por día)\n• +2 lugares en wishlist: 400 (máximo 16)\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
   }
 
   if (['comprarrw', 'comprarclaim', 'comprarwish'].includes(action)) {
@@ -1829,6 +1902,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     }
     const total = current.characters.length
     const remaining = total - claimed
+    const remainingPercent = total ? ((remaining / total) * 100).toFixed(1) : '0.0'
     const enabledAt = Number(current.enabledAt || current.createdAt) || 0
     const enabledDate = enabledAt
       ? `${new Date(enabledAt).toLocaleString('es-AR')}${current.enabledAt ? '' : ' (fecha aproximada)'}`
@@ -1848,7 +1922,7 @@ ${status}
 📚 Álbumes: *${current.albums.length.toLocaleString('es-AR')}*
 🎴 Personajes totales: *${total.toLocaleString('es-AR')}*
 👑 Reclamados: *${claimed.toLocaleString('es-AR')}*
-✨ Disponibles: *${remaining.toLocaleString('es-AR')}*
+✨ Disponibles: *${remaining.toLocaleString('es-AR')}* (${remainingPercent}%)
 
 🔄 Fecha de reinicio: *${resetStatus}*
 ╰━━━━━━━━━━━━━━━━━━━━╯`,
@@ -2840,12 +2914,16 @@ ${status}
       const owner = normalizeJid(character.owner)
       let diamondDrop = null
       if (owner && Math.random() < MUDAE_CONFIG.DIAMOND_DROP_PROBABILITY) {
-        const tier = Math.random()
-        diamondDrop = tier < 0.65
-        ? { amount: 10, color: '🟠', emoji: current.currency.emoji, name: current.currency.name }
-          : tier < 0.92
-            ? { amount: 20, color: '🟢', emoji: current.currency.emoji, name: current.currency.name }
-            : { amount: 30, color: '🔵', emoji: current.currency.emoji, name: current.currency.name }
+        const rollTier = Math.random()
+        const tier = rollTier < 0.65 ? 'orange' : rollTier < 0.92 ? 'green' : 'blue'
+        const amount = tier === 'orange' ? 10 : tier === 'green' ? 20 : 30
+        diamondDrop = {
+          tier,
+          amount,
+          color: MUDAE_CONFIG.DIAMOND_ENERGY[tier].emoji,
+          emoji: current.currency.emoji,
+          name: current.currency.name,
+        }
       }
       const wishers = Object.entries(current.users)
         .filter(([, user]) => Array.isArray(user?.wishlist) && user.wishlist.includes(character.id))
@@ -2860,7 +2938,7 @@ ${status}
       let sent
       try {
       const diamondLine = diamondDrop
-        ? `\n\n💎 ¡Encontraste ${diamondDrop.color} *${diamondDrop.amount} ${current.currency.name}*! Reaccioná con ${current.currency.emoji}; quien llegue primero se los queda.`
+        ? `\n\nAparecieron *${diamondDrop.amount} ${diamondDrop.name}* ${diamondDrop.color}. Reaccioná con ${diamondDrop.emoji} para reclamar.`
         : ''
       const caption = `❤️ *PERSONAJE*\n\n🎴 *${character.name}*\n📚 ${character.album}\n💰 ${formatMoney(character.value)}${wishLine}${ownershipLine}${owner ? '' : '\n⏱️ Vence en 1 minuto.'}${diamondLine}${rollCount + 1 >= MUDAE_CONFIG.ROLL_LIMIT && !usingBonusRoll ? '\n⏳ Agotaste tus 10 tiradas RW; podés volver a tirar en 30 minutos.' : ''}`
         if ((character.isGift || character.mediaType === 'video') && !owner) {
@@ -2924,25 +3002,51 @@ ${status}
     const rawText = String(text || '').trim()
     const pageMatch = /^(\d{1,3})(?:\s+|$)/.exec(rawText)
     const page = pageMatch ? Number(pageMatch[1]) : 1
-    const targetText = pageMatch ? rawText.slice(pageMatch[0].length).trim() : rawText
+    const queryText = pageMatch ? rawText.slice(pageMatch[0].length).trim() : rawText
+    const albumSeparator = queryText.indexOf('+')
+    const targetText = (albumSeparator >= 0 ? queryText.slice(0, albumSeparator) : queryText).trim()
+    const albumText = albumSeparator >= 0 ? queryText.slice(albumSeparator + 1).trim() : ''
+    if (albumSeparator >= 0 && !albumText) return conn.reply(m.chat, `Uso: ${usedPrefix}pjs [persona] + <álbum>`, m)
     const target = await getMentionTarget(m, conn, targetText)
-    const matchedOwners = getClaimOwnerMatches(state, target, groupMetadata)
+    let resolvedTarget = target
+    if (targetText && target === actor && !getUserIdentifier(targetText) && !(await getMentionedJids(m, conn, targetText)).length) {
+      const nameQuery = normalizeMudaeIdentity(targetText.replace(/^@/, ''))
+      const participants = Array.isArray(groupMetadata?.participants) ? groupMetadata.participants : []
+      const nameMatches = participants.filter((participant) => {
+        const names = [participant.name, participant.notify, participant.pushName, participant.vname, participant.verifiedName]
+          .filter(Boolean).map(normalizeMudaeIdentity)
+        return names.includes(nameQuery)
+      })
+      if (nameMatches.length === 1) resolvedTarget = nameMatches[0].id || nameMatches[0].jid || nameMatches[0].lid || actor
+      else if (nameMatches.length > 1) return conn.reply(m.chat, 'Ese nombre coincide con varias personas; mencioná a quien buscás.', m)
+      else return conn.reply(m.chat, 'No encontré a esa persona. Mencionala o usá %pjs + <álbum> para ver tus personajes.', m)
+    }
+    const selectedAlbumQuery = normalizeMudaeIdentity(albumText)
+    const selectedAlbum = albumSeparator >= 0
+      ? state.albums.find((item) => normalizeMudaeIdentity(item) === selectedAlbumQuery)
+      : null
+    if (albumSeparator >= 0 && !selectedAlbum) return conn.reply(m.chat, `No encontré el álbum "${albumText}".`, m)
+    const matchedOwners = getClaimOwnerMatches(state, resolvedTarget, groupMetadata)
     const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
     const targetFallbackPhone = getPhoneNumber(targetText.match(/@(\+?[\d\s().-]{7,25})/)?.[1]) ||
       getPhoneNumber(targetText) ||
-      getPhoneNumber(target)
-    const targetDisplay = await getUserDisplay(target, targetFallbackPhone)
+      getPhoneNumber(resolvedTarget)
+    const targetDisplay = await getUserDisplay(resolvedTarget, targetFallbackPhone)
     const pushName = String(m.pushName || '').trim()
-    const ownerName = target === actor && pushName && !isPhoneNumberLabel(pushName)
+    const ownerName = resolvedTarget === actor && pushName && !isPhoneNumberLabel(pushName)
       ? pushName
       : targetDisplay.label
-    const targetArgument = target === actor
+    const targetArgument = `${resolvedTarget === actor
       ? ''
-      : ` @${targetDisplay.phoneNumber || (target.endsWith('@lid') ? 'usuario' : getPhoneNumber(target) || 'usuario')}`
+      : ` @${targetDisplay.phoneNumber || (resolvedTarget.endsWith('@lid') ? 'usuario' : getPhoneNumber(resolvedTarget) || 'usuario')}`}${selectedAlbum ? ` + ${selectedAlbum}` : ''}`
     if (matchedOwners.length > 1) return conn.reply(m.chat, 'Ese número o ID coincide con más de un jugador; usa el ID exacto que muestra %mudae jugadores.', m)
     const ownerIds = new Set(matchedOwners)
-    const collection = state.characters.filter((character) => ownerIds.has(normalizeJid(character.owner)))
-    if (!collection.length) return conn.reply(m.chat, `👑 *${ownerName} todavía no tiene personajes en este grupo.*`, m)
+    const collection = state.characters.filter((character) =>
+      ownerIds.has(normalizeJid(character.owner)) && (!selectedAlbum || normalizeMudaeIdentity(character.album) === selectedAlbumQuery)
+    )
+    if (!collection.length) return conn.reply(m.chat, selectedAlbum
+      ? `${ownerName} no tiene personajes del álbum *${selectedAlbum}*.`
+      : `👑 *${ownerName} todavía no tiene personajes en este grupo.*`, m)
     const total = collection.reduce((sum, character) => sum + Number(character.value || 0), 0)
     const pageSize = 100
     const grouped = new Map()

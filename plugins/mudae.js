@@ -1951,9 +1951,9 @@ ${status}
 
   if (action === 'menumudae') {
     const current = await loadState(m.chat)
-    const adminSection = isAdmin || isOwner || isROwner
+    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 monedas de economía: podés duplicarlas o perderlas.\n• %retom <cantidad> · crea un reto desde 10 monedas; otro entra con la misma cantidad y entrar.\n• %retom iniciar · el creador sortea; si nadie acierta, puede repetir en 3 min con los mismos números.\n• %retom numero <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %addalbum <nombre> · crea un álbum.\n• %addpj <álbum> + <nombre> · agrega un personaje.\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
-      : ''
+      : '')
     const ownerSection = isOwner || isROwner
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aceptarpj / %denegarpj · acepta o rechaza propuestas.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''

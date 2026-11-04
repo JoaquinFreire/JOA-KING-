@@ -32,17 +32,16 @@ const clearExpiry = (conn, chatId) => {
 
 const refundAndExpire = async (conn, chatId, chat, gameId) => withLock(chatId, async () => {
   const game = chat.retom
-  if (!game || game.id !== gameId || game.status !== 'lobby' || game.expiresAt > Date.now()) return
+  if (!game || game.id !== gameId || !['lobby', 'reroll'].includes(game.status) || game.expiresAt > Date.now()) return
   for (const player of Object.values(game.players || {})) getUser(player.jid).coin = (Number(getUser(player.jid).coin) || 0) + game.bet
   chat.retom = null
   clearExpiry(conn, chatId)
   await global.db.write()
-  await conn.sendMessage(chatId, { text: '⌛ Se cerró el reto: nadie entró en 3 minutos. Se devolvieron las apuestas.' })
 })
 
 const scheduleExpiry = (conn, chatId, chat, game) => {
   clearExpiry(conn, chatId)
-  if (game.status !== 'lobby') return
+  if (!['lobby', 'reroll'].includes(game.status)) return
   const timer = setTimeout(() => {
     refundAndExpire(conn, chatId, chat, game.id).catch((error) => console.error('[RETOM] No se pudo cerrar el reto:', error?.stack || error))
   }, Math.max(0, Number(game.expiresAt) - Date.now()))
@@ -55,9 +54,10 @@ const resolveRound = async (conn, chatId, chat, game) => {
   const winners = Object.values(game.players).filter((player) => Number(player.number) === number)
   if (!winners.length) {
     game.status = 'reroll'
-    for (const player of Object.values(game.players)) player.number = null
+    game.expiresAt = Date.now() + LOBBY_DURATION
     await global.db.write()
-    return conn.sendMessage(chatId, { text: `🎲 Salió el *${number}* y nadie lo eligió. No se pierde ni se paga nada todavía. La persona que creó el reto puede usar %retom iniciar para volver a tirar; todos deberán elegir de nuevo.` })
+    scheduleExpiry(conn, chatId, chat, game)
+    return conn.sendMessage(chatId, { text: '🎲 Nadie acertó. El creador puede usar %retom iniciar en 3 minutos; se mantienen los números.' })
   }
 
   const players = Object.values(game.players)
@@ -93,20 +93,19 @@ const handler = async (m, { conn, text, chat, usedPrefix }) => {
 
   return withLock(m.chat, async () => {
     let game = currentChat.retom
-    if (!game || game.expiresAt && game.expiresAt <= Date.now() && game.status === 'lobby') {
-      if (game?.status === 'lobby') {
+    if (game && ['lobby', 'reroll'].includes(game.status) && Number(game.expiresAt) <= Date.now()) {
         for (const player of Object.values(game.players || {})) getUser(player.jid).coin = (Number(getUser(player.jid).coin) || 0) + game.bet
         clearExpiry(conn, m.chat)
         currentChat.retom = null
         await global.db.write()
         game = null
-      }
     }
 
     if (commandParts[0]?.toLowerCase() === 'iniciar') {
       if (!game) return conn.reply(m.chat, `No hay un reto activo. Creá uno con ${usedPrefix}retom <apuesta>.`, m)
       if (game.creatorJid !== m.sender) return conn.reply(m.chat, 'Solo quien creó el reto puede iniciarlo.', m)
       if (!['lobby', 'reroll'].includes(game.status)) return conn.reply(m.chat, 'El reto ya está esperando los números.', m)
+      if (game.status === 'reroll') return resolveRound(conn, m.chat, currentChat, game)
       const players = Object.values(game.players || {})
       if (players.length < 2) return conn.reply(m.chat, 'Esperá a que entre al menos otra persona; el reto vence en 3 minutos.', m)
       clearExpiry(conn, m.chat)
@@ -188,8 +187,9 @@ handler.init = (conn) => {
   for (const [storedChatId, chat] of Object.entries(global.db?.data?.chats || {})) {
     const chatId = storedChatId.split('::').at(-1)
     const game = chat?.retom
-    if (chatId?.endsWith('@g.us') && game?.status === 'lobby' && Number(game.expiresAt) > Date.now()) {
-      scheduleExpiry(conn, chatId, chat, game)
+    if (chatId?.endsWith('@g.us') && ['lobby', 'reroll'].includes(game?.status)) {
+      if (Number(game.expiresAt) > Date.now()) scheduleExpiry(conn, chatId, chat, game)
+      else refundAndExpire(conn, chatId, chat, game.id).catch((error) => console.error('[RETOM] No se pudo cerrar el reto:', error?.stack || error))
     }
   }
 }

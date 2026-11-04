@@ -100,7 +100,7 @@ const getNextConfessionTime = (time, now = Date.now()) => {
   const [hour, minute] = time.split(':').map(Number)
   const today = getLocalDateParts(now)
   let target = toBuenosAiresTimestamp(today.year, today.month, today.day, hour, minute)
-  if (target + 60 * 1000 <= now) {
+  if (target <= now) {
     const nextDay = new Date(Date.UTC(today.year, today.month - 1, today.day + 1))
     target = toBuenosAiresTimestamp(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate(), hour, minute)
   }
@@ -136,9 +136,12 @@ const scheduleConfession = (conn, userJid, pending) => {
       return
     }
 
+    if (current.sending) return
+    current.sending = true
     try {
       await sendConfession(conn, current.group, current.confession)
     } catch (error) {
+      current.sending = false
       current.retryAt = Date.now() + 60 * 1000
       await global.db.write().catch(() => {})
       console.error('[CONFESS] No se pudo publicar a la hora programada; reintento en un minuto:', error?.stack || error)
@@ -162,6 +165,7 @@ const initializeConfessionTimers = (conn) => {
     if (!pending?.group || !Number.isFinite(Number(pending.sendAt))) continue
     if (pending.botJid && normalizeJid(pending.botJid) !== botJid) continue
     pending.botJid ||= botJid
+    pending.sending = false
     scheduleConfession(conn, userJid, pending)
   }
 }
@@ -173,6 +177,19 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
   }
 
   const user = getUser(m.sender)
+  if (String(text || '').trim().toLowerCase() === 'delete') {
+    const pending = user.confessionPending
+    if (!pending) return conn.reply(m.chat, 'No tenés ninguna confesión pendiente para borrar.', m)
+    if (pending.sending) return conn.reply(m.chat, 'La confesión ya se está publicando y no se puede cancelar.', m)
+    const timerKey = getConfessionTimerKey(m.sender, pending.botJid || conn.user?.jid || conn.user?.id)
+    const timer = confessionTimers.get(timerKey)
+    if (timer) clearTimeout(timer)
+    confessionTimers.delete(timerKey)
+    user.confessionPending = null
+    await global.db.write().catch((error) => console.error('[CONFESS] No se pudo guardar la cancelación:', error?.message || error))
+    return conn.reply(m.chat, 'Confesión pendiente eliminada. No se enviará y no consume el tiempo de espera.', m)
+  }
+
   if (user.confessionPending) {
     return conn.reply(m.chat, user.confessionPending.preparing
       ? 'Ya estoy preparando tu confesión; esperá un momento.'
@@ -191,31 +208,43 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
     return conn.reply(m.chat, `Formato: ${usedPrefix}confess HH:MM + mensaje\nHH:MM es la hora de publicación en Buenos Aires; si ya pasó, se programa para mañana.\nEjemplo: ${usedPrefix}confess 14:56 + Hoy me animé a decirlo.`, m)
   }
 
-  user.confessionPending = { preparing: true, createdAt: Date.now() }
+  const requestedSendAt = getNextConfessionTime(confession.time)
+  const requestId = Date.now()
+  user.confessionPending = { preparing: true, createdAt: requestId }
   let groups
   try {
     groups = await getParticipatingGroups(conn, m)
   } catch (error) {
+    if (user.confessionPending?.createdAt !== requestId) return
     user.confessionPending = null
     await global.db.write()
     console.error('[CONFESS] No se pudieron listar los grupos:', error?.stack || error)
     return conn.reply(m.chat, 'No pude revisar tus grupos. Intentá de nuevo en un momento.', m)
   }
+  if (user.confessionPending?.createdAt !== requestId) return
   if (!groups.length) {
     user.confessionPending = null
     await global.db.write()
     return conn.reply(m.chat, 'No encontré grupos en común con este bot para enviar la confesión.', m)
   }
 
+  if (Date.now() >= requestedSendAt) {
+    user.confessionPending = null
+    await global.db.write()
+    return conn.reply(m.chat, `Horario inválido: la hora pasó mientras buscaba tus grupos. Empezá de nuevo con ${usedPrefix}confess HH:MM + mensaje.`, m)
+  }
+
   const pending = {
     confession,
     groups,
-    createdAt: Date.now(),
+    createdAt: requestId,
+    requestedSendAt,
+    usedPrefix,
     botJid: normalizeJid(conn.user?.jid || conn.user?.id),
   }
   if (groups.length === 1) {
     pending.group = groups[0]
-    pending.sendAt = getNextConfessionTime(confession.time)
+    pending.sendAt = requestedSendAt
     user.confessionPending = pending
     scheduleConfession(conn, m.sender, pending)
     await global.db.write().catch((error) => console.error('[CONFESS] No se pudo persistir el horario:', error?.message || error))
@@ -246,12 +275,23 @@ handler.all = async function (m) {
     return
   }
 
+  const requestedSendAt = Number(pending.requestedSendAt || getNextConfessionTime(pending.confession.time, pending.createdAt))
+  if (Date.now() >= requestedSendAt) {
+    user.confessionPending = null
+    await global.db.write().catch((error) => console.error('[CONFESS] No se pudo limpiar el horario inválido:', error?.message || error))
+    await this.sendMessage(m.chat, {
+      text: `Horario inválido: la hora pasó mientras elegías el grupo. Empezá de nuevo con ${pending.usedPrefix || '%'}confess HH:MM + mensaje.`,
+    }, { quoted: m })
+    return
+  }
+
   const scheduled = {
     ...pending,
     group,
     botJid: normalizeJid(this.user?.jid || this.user?.id),
-    sendAt: getNextConfessionTime(pending.confession.time),
+    sendAt: requestedSendAt,
   }
+  delete scheduled.requestedSendAt
   user.confessionPending = scheduled
   scheduleConfession(this, m.sender, scheduled)
   await global.db.write().catch((error) => console.error('[CONFESS] No se pudo persistir el horario:', error?.message || error))
@@ -259,7 +299,7 @@ handler.all = async function (m) {
 }
 
 handler.init = initializeConfessionTimers
-handler.help = ['confess HH:MM + mensaje (por privado; HH:MM es la hora de publicación)']
+handler.help = ['confess HH:MM + mensaje (por privado)', 'confess delete (borra una confesión pendiente)']
 handler.tags = ['fun']
 handler.command = ['confess']
 

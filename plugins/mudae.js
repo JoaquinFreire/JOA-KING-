@@ -566,6 +566,53 @@ const saveState = async (state) => {
   }
 }
 
+export const applyMudaeWalletChanges = async (groupId, changes) => withGroupLock(groupId, async () => {
+  const state = await loadState(groupId)
+  state.wallets ||= {}
+  const deltas = new Map()
+  const requirements = new Map()
+  for (const change of changes || []) {
+    const jid = normalizeJid(change?.jid)
+    const delta = Number(change?.delta)
+    const required = Number(change?.required || 0)
+    if (!jid || !Number.isSafeInteger(delta) || !Number.isSafeInteger(required) || required < 0) {
+      throw new Error('La operación de moneda Mudae no es válida.')
+    }
+    const combinedDelta = (deltas.get(jid) || 0) + delta
+    if (!Number.isSafeInteger(combinedDelta)) throw new Error('La cantidad de moneda Mudae excede el límite permitido.')
+    deltas.set(jid, combinedDelta)
+    requirements.set(jid, (requirements.get(jid) || 0) + required)
+  }
+
+  for (const [jid, delta] of deltas) {
+    const balance = Number(state.wallets[jid] || 0)
+    const required = Math.max(requirements.get(jid) || 0, -delta)
+    const nextBalance = balance + delta
+    if (balance < required) {
+      return { ok: false, jid, balance, currency: { ...state.currency } }
+    }
+    if (!Number.isSafeInteger(nextBalance) || nextBalance < 0) throw new Error('El saldo Mudae resultante no es válido.')
+  }
+  for (const [jid, delta] of deltas) {
+    state.wallets[jid] = Number(state.wallets[jid] || 0) + delta
+  }
+  await saveState(state)
+  return {
+    ok: true,
+    currency: { ...state.currency },
+    balances: Object.fromEntries([...deltas.keys()].map((jid) => [jid, Number(state.wallets[jid] || 0)])),
+  }
+})
+
+export const getMudaeWalletInfo = async (groupId, userJid) => withGroupLock(groupId, async () => {
+  const state = await loadState(groupId)
+  const jid = normalizeJid(userJid)
+  return {
+    balance: Number(state.wallets?.[jid] || 0),
+    currency: { ...state.currency },
+  }
+})
+
 const formatMoney = (value) => `$${Number(value || 0).toLocaleString('es-AR')}`
 const getDiamondEnergy = (state, userJid, tier, now = Date.now()) => {
   const config = MUDAE_CONFIG.DIAMOND_ENERGY[tier]
@@ -1951,7 +1998,7 @@ ${status}
 
   if (action === 'menumudae') {
     const current = await loadState(m.chat)
-    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 monedas de economía: podés duplicarlas o perderlas.\n• %retom <cantidad> · crea un reto desde 10 monedas; otro entra con la misma cantidad y entrar.\n• %retom iniciar · el creador sortea; si nadie acierta, puede repetir en 3 min con los mismos números.\n• %retom numero <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
+    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %addalbum <nombre> · crea un álbum.\n• %addpj <álbum> + <nombre> · agrega un personaje.\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
     const ownerSection = isOwner || isROwner

@@ -1,3 +1,5 @@
+import { applyMudaeWalletChanges, getMudaeWalletInfo } from './mudae.js'
+
 const LOBBY_DURATION = 3 * 60 * 1000
 const timerStoreKey = Symbol.for('joa-king.retom.timers')
 const lockStoreKey = Symbol.for('joa-king.retom.locks')
@@ -7,6 +9,10 @@ const getLocks = () => global[lockStoreKey] instanceof Map ? global[lockStoreKey
 const getTimerId = (conn, chatId) => `${conn?.user?.jid || conn?.user?.id || ''}::${chatId}`
 const getUser = (jid) => global.db.data.users[jid] || (global.db.data.users[jid] = {})
 const formatAmount = (amount) => Number(amount).toLocaleString('es-AR')
+const normalizeSubcommand = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/\p{Diacritic}/gu, '')
+  .toLowerCase()
 
 const withLock = async (chatId, operation) => {
   const locks = getLocks()
@@ -33,7 +39,7 @@ const clearExpiry = (conn, chatId) => {
 const refundAndExpire = async (conn, chatId, chat, gameId) => withLock(chatId, async () => {
   const game = chat.retom
   if (!game || game.id !== gameId || !['lobby', 'reroll'].includes(game.status) || game.expiresAt > Date.now()) return
-  for (const player of Object.values(game.players || {})) getUser(player.jid).coin = (Number(getUser(player.jid).coin) || 0) + game.bet
+  await applyMudaeWalletChanges(chatId, Object.values(game.players || {}).map((player) => ({ jid: player.jid, delta: game.bet })))
   chat.retom = null
   clearExpiry(conn, chatId)
   await global.db.write()
@@ -57,7 +63,7 @@ const resolveRound = async (conn, chatId, chat, game) => {
     game.expiresAt = Date.now() + LOBBY_DURATION
     await global.db.write()
     scheduleExpiry(conn, chatId, chat, game)
-    return conn.sendMessage(chatId, { text: '🎲 Nadie acertó. El creador puede usar %retom iniciar en 3 minutos; se mantienen los números.' })
+    return conn.sendMessage(chatId, { text: `🎲 Salió el *${number}*. Nadie acertó; si el creador usa %retom iniciar en 3 minutos, se repite con los mismos números.` })
   }
 
   const players = Object.values(game.players)
@@ -68,19 +74,17 @@ const resolveRound = async (conn, chatId, chat, game) => {
     jid: winner.jid,
     amount: baseShare + (remainder-- > 0 ? 1 : 0),
   }))
-  for (const share of winnerShares) {
-    const user = getUser(share.jid)
-    user.coin = (Number(user.coin) || 0) + share.amount
-  }
+  const payout = await applyMudaeWalletChanges(chatId, winnerShares.map(({ jid, amount }) => ({ jid, delta: amount })))
+  const currency = game.currency || payout.currency
   chat.retom = null
   clearExpiry(conn, chatId)
   await global.db.write()
-  const winnerText = winnerShares.map(({ jid, amount }) => `@${jid.split('@')[0]} recibe ${formatAmount(amount)}`).join('\n')
+  const winnerText = winnerShares.map(({ jid, amount }) => `@${jid.split('@')[0]} recibe ${formatAmount(amount)} ${currency.emoji} ${currency.name}`).join('\n')
   await conn.sendMessage(chatId, {
     text: `🎲 Salió el *${number}*.
 🏆 Ganó${winnerShares.length === 1 ? '' : 'ron'}:
 ${winnerText}
-💰 Pozo: ${formatAmount(pot)} monedas${winnerShares.length > 1 ? ` · dividido entre ${winnerShares.length}` : ''}.`,
+💰 Pozo: ${formatAmount(pot)} ${currency.emoji} ${currency.name}${winnerShares.length > 1 ? ` · dividido entre ${winnerShares.length}` : ''}.`,
     mentions: winnerShares.map(({ jid }) => jid),
   })
 }
@@ -88,20 +92,21 @@ ${winnerText}
 const handler = async (m, { conn, text, chat, usedPrefix }) => {
   if (!m.isGroup) return conn.reply(m.chat, 'Usá %retom dentro de un grupo.', m)
   const currentChat = chat || (global.db.data.chats[m.chat] ||= {})
+  const wallet = await getMudaeWalletInfo(m.chat, m.sender)
   const input = String(text || '').trim()
   const commandParts = input.split(/\s+/)
 
   return withLock(m.chat, async () => {
     let game = currentChat.retom
     if (game && ['lobby', 'reroll'].includes(game.status) && Number(game.expiresAt) <= Date.now()) {
-        for (const player of Object.values(game.players || {})) getUser(player.jid).coin = (Number(getUser(player.jid).coin) || 0) + game.bet
+        await applyMudaeWalletChanges(m.chat, Object.values(game.players || {}).map((player) => ({ jid: player.jid, delta: game.bet })))
         clearExpiry(conn, m.chat)
         currentChat.retom = null
         await global.db.write()
         game = null
     }
 
-    if (commandParts[0]?.toLowerCase() === 'iniciar') {
+    if (normalizeSubcommand(commandParts[0]) === 'iniciar') {
       if (!game) return conn.reply(m.chat, `No hay un reto activo. Creá uno con ${usedPrefix}retom <apuesta>.`, m)
       if (game.creatorJid !== m.sender) return conn.reply(m.chat, 'Solo quien creó el reto puede iniciarlo.', m)
       if (!['lobby', 'reroll'].includes(game.status)) return conn.reply(m.chat, 'El reto ya está esperando los números.', m)
@@ -113,19 +118,19 @@ const handler = async (m, { conn, text, chat, usedPrefix }) => {
       for (const player of players) player.number = null
       await global.db.write()
       return conn.sendMessage(m.chat, {
-        text: `🎲 Reto iniciado. Cada participante elija un número del 1 al 10 con *${usedPrefix}retom numero <número>*.
-Apuesta por persona: ${formatAmount(game.bet)} · Participantes: ${players.length}.`,
+        text: `🎲 Reto iniciado. Cada participante elija un número del 1 al 10 con *${usedPrefix}retom número <número>*.
+Apuesta por persona: ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name} · Participantes: ${players.length}.`,
         mentions: players.map((player) => player.jid),
       })
     }
 
-    if (commandParts[0]?.toLowerCase() === 'numero') {
+    if (normalizeSubcommand(commandParts[0]) === 'numero') {
       if (!game || game.status !== 'choosing') return conn.reply(m.chat, 'No hay una ronda esperando números.', m)
       const player = game.players[m.sender]
       if (!player) return conn.reply(m.chat, 'No estás participando de este reto.', m)
       const number = Number(commandParts[1])
       if (!/^\d+$/.test(commandParts[1] || '') || !Number.isInteger(number) || number < 1 || number > 10) {
-        return conn.reply(m.chat, `Elegí un número del 1 al 10: ${usedPrefix}retom numero 7.`, m)
+        return conn.reply(m.chat, `Elegí un número del 1 al 10: ${usedPrefix}retom número 7.`, m)
       }
       player.number = number
       const players = Object.values(game.players)
@@ -139,37 +144,39 @@ Apuesta por persona: ${formatAmount(game.bet)} · Participantes: ${players.lengt
     const amount = Number(amountText)
     const joining = commandParts[1]?.toLowerCase() === 'entrar'
     if (!/^\d+$/.test(amountText) || !Number.isSafeInteger(amount) || amount < 10) {
-      return conn.reply(m.chat, `Uso: ${usedPrefix}retom <apuesta de 10 o más> · entrar con ${usedPrefix}retom <misma apuesta> entrar.`, m)
+      return conn.reply(m.chat, `Uso: ${usedPrefix}retom <apuesta de 10 o más ${wallet.currency.emoji} ${wallet.currency.name}> · entrar con ${usedPrefix}retom <misma apuesta> entrar.`, m)
     }
 
     if (!game) {
       if (joining) return conn.reply(m.chat, 'Todavía no hay un reto al que entrar. Creá uno con %retom <apuesta>.', m)
       const user = getUser(m.sender)
-      const balance = Math.max(0, Number(user.coin) || 0)
-      if (balance < amount) return conn.reply(m.chat, `No tenés las ${formatAmount(amount)} monedas para crear el reto.`, m)
-      user.coin = balance - amount
+      const stake = await applyMudaeWalletChanges(m.chat, [{ jid: m.sender, delta: -amount }])
+      if (!stake.ok) return conn.reply(m.chat, `Tenés ${formatAmount(stake.balance)} ${stake.currency.emoji} ${stake.currency.name}; no alcanza para apostar ${formatAmount(amount)}.`, m)
+      const currency = stake.currency
       game = currentChat.retom = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         status: 'lobby',
+        walletType: 'mudae',
         creatorJid: m.sender,
         bet: amount,
+        currency,
         startedAt: Date.now(),
         expiresAt: Date.now() + LOBBY_DURATION,
         players: { [m.sender]: { jid: m.sender, number: null } },
       }
       await global.db.write()
       scheduleExpiry(conn, m.chat, currentChat, game)
-      return conn.reply(m.chat, `🎲 Reto abierto por ${formatAmount(amount)} monedas. Ya estás dentro; otra persona puede sumarse con *${usedPrefix}retom ${amount} entrar*. Si nadie entra en 3 minutos, se devuelve tu apuesta.`, m)
+      return conn.reply(m.chat, `🎲 Reto abierto por ${formatAmount(amount)} ${currency.emoji} ${currency.name}. Ya estás dentro; otra persona puede sumarse con *${usedPrefix}retom ${amount} entrar*. Si nadie entra en 3 minutos, se devuelve tu apuesta.`, m)
     }
 
-    if (!joining) return conn.reply(m.chat, `Ya hay un reto activo por ${formatAmount(game.bet)} monedas. Para entrar usá *${usedPrefix}retom ${game.bet} entrar*.`, m)
+    if (!joining) return conn.reply(m.chat, `Ya hay un reto activo por ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name}. Para entrar usá *${usedPrefix}retom ${game.bet} entrar*.`, m)
     if (game.status !== 'lobby') return conn.reply(m.chat, 'El reto ya empezó y no acepta más participantes.', m)
-    if (amount !== Number(game.bet)) return conn.reply(m.chat, `La apuesta debe ser exactamente ${formatAmount(game.bet)} monedas.`, m)
+    if (amount !== Number(game.bet)) return conn.reply(m.chat, `La apuesta debe ser exactamente ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name}.`, m)
     if (game.players[m.sender]) return conn.reply(m.chat, 'Ya estás dentro del reto.', m)
     const user = getUser(m.sender)
-    const balance = Math.max(0, Number(user.coin) || 0)
-    if (balance < game.bet) return conn.reply(m.chat, `No tenés las ${formatAmount(game.bet)} monedas para entrar.`, m)
-    user.coin = balance - game.bet
+    const stake = await applyMudaeWalletChanges(m.chat, [{ jid: m.sender, delta: -game.bet }])
+    if (!stake.ok) return conn.reply(m.chat, `Tenés ${formatAmount(stake.balance)} ${stake.currency.emoji} ${stake.currency.name}; no alcanza para entrar por ${formatAmount(game.bet)}.`, m)
+    const currency = stake.currency
     game.players[m.sender] = { jid: m.sender, number: null }
     await global.db.write()
     const names = await Promise.all(Object.values(game.players).map(async (player) => {
@@ -177,7 +184,7 @@ Apuesta por persona: ${formatAmount(game.bet)} · Participantes: ${players.lengt
       if (!name) { try { name = String(await conn.getName?.(player.jid) || '').trim() } catch {} }
       return name && !/^\+?[\d\s().-]+$/.test(name) ? name : 'Integrante'
     }))
-    return conn.reply(m.chat, `✅ Entraste al reto por ${formatAmount(game.bet)} monedas (${Object.keys(game.players).length} participantes).
+    return conn.reply(m.chat, `✅ Entraste al reto por ${formatAmount(game.bet)} ${currency.emoji} ${currency.name} (${Object.keys(game.players).length} participantes).
 ${names.join(' · ')}
 La persona que lo creó puede usar *${usedPrefix}retom iniciar*.`, m)
   })
@@ -194,7 +201,7 @@ handler.init = (conn) => {
   }
 }
 
-handler.help = ['retom <apuesta> (10 o más)', 'retom <apuesta> entrar', 'retom iniciar', 'retom numero <1-10>']
+handler.help = ['retom <apuesta> (10 o más)', 'retom <apuesta> entrar', 'retom iniciar', 'retom número <1-10>']
 handler.tags = ['games', 'economy']
 handler.command = ['retom']
 handler.group = true

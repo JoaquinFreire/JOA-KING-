@@ -218,10 +218,10 @@ let txt = `
  ✿  *%parejavotada*
 > 𓃦 Votar por una pareja formada con integrantes que registraron su género; hasta 12 opciones por el límite de WhatsApp. Requiere que el bot sea administrador.
  ✿  *%casinom <cantidad>*
-> 𓃦 Apostar hasta 500 monedas: podés ganar el doble o perder la apuesta.
+> 𓃦 Apostar hasta 500 de la moneda configurada en Mudae: podés duplicarla o perder la apuesta.
  ✿  *%retom <apuesta> • %retom <apuesta> entrar*
-> 𓃦 Abrir o unirse a un reto por monedas; todos apuestan lo mismo y eligen un número del 1 al 10.
- ✿  *%retom iniciar • %retom numero <1-10>*
+> 𓃦 Abrir o unirse a un reto con la moneda de Mudae; todos apuestan lo mismo y eligen del 1 al 10.
+ ✿  *%retom iniciar • %retom número <1-10>*
 > 𓃦 Quien creó el reto inicia la ronda; se reparte el pozo entre quienes acierten.
  ✿  *%reinicio parejavotada*
 > 𓃦 Reiniciar los tiempos y cancelar la ronda actual para pruebas (solo owner principal).

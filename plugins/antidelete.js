@@ -30,6 +30,16 @@ const getBotChat = (conn, chatId, create = false) => {
   return chats[safeChatId] || {}
 }
 
+const getBotSettings = (conn) => {
+  const settings = global.db?.data?.settings || (global.db.data.settings = {})
+  const botJid = normalizeJid(conn?.user?.jid || conn?.user?.id)
+  const existingKey = Object.keys(settings).find((key) => normalizeJid(key) === botJid)
+  const key = existingKey || conn?.user?.jid || conn?.user?.id
+  if (!key) return {}
+  if (!settings[key] || typeof settings[key] !== 'object') settings[key] = {}
+  return settings[key]
+}
+
 const getChatFlag = (chat, keys) => {
   for (const key of keys) {
     const value = chat?.[key]
@@ -181,7 +191,7 @@ const getOriginalMessage = (message) => {
 const isUnsupportedAntideleteContent = (content) => {
   if (!content || typeof content !== 'object') return false
   for (const [type, value] of Object.entries(content)) {
-    if (/^viewOnceMessage/.test(type) || type === 'audioMessage' || value?.viewOnce) return true
+    if (/^viewOnceMessage/.test(type) || value?.viewOnce) return true
     if (['ephemeralMessage', 'documentWithCaptionMessage'].includes(type) && isUnsupportedAntideleteContent(value?.message)) return true
   }
   return false
@@ -190,6 +200,18 @@ const isUnsupportedAntideleteContent = (content) => {
 const getText = (content) => typeof content === 'string'
   ? content
   : content?.conversation || content?.text || content?.caption || content?.body || content?.extendedTextMessage?.text || content?.imageMessage?.caption || content?.videoMessage?.caption || ''
+
+const getGroupName = async (conn, groupJid) => {
+  const cached = conn?.chats?.[groupJid]?.metadata?.subject || conn?.chats?.[groupJid]?.subject || conn?.chats?.[groupJid]?.name
+  if (cached) return String(cached).trim()
+  if (typeof conn.groupMetadata === 'function') {
+    try {
+      const metadata = await conn.groupMetadata(groupJid)
+      if (metadata?.subject || metadata?.name) return String(metadata.subject || metadata.name).trim()
+    } catch {}
+  }
+  return groupJid
+}
 
 const findSafePrivateTarget = (conn, candidates = []) => {
   const botJids = new Set([
@@ -423,7 +445,9 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
   }
 
   if (!isPrivateChat && options.privateTarget) {
-    if (botPrivateTarget) targets.add(botPrivateTarget)
+    const selectedDestination = options.privateGroupTarget
+    if (isGroupJid(selectedDestination)) targets.add(selectedDestination)
+    else if (botPrivateTarget) targets.add(botPrivateTarget)
   }
 
   if (options.privateTarget && isPrivateChat && !options.sendToSameChat) {
@@ -434,7 +458,17 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
   if (!targets.size) return false
 
   const text = getText(message.content)
-  const privateHeader = options.privateTarget ? await resolveSenderIdentity(conn, payload, protocolKey).then(({ phone, name }) => `${phone || 'LID no disponible'} ~ ${name || 'Desconocido'} eliminó este mensaje`) : null
+  const sourceGroupName = options.privateTarget && isGroupJid(remoteTarget) ? await getGroupName(conn, remoteTarget) : ''
+  let privateHeader = null
+  if (options.privateTarget) {
+    const deleterJid = await resolveLidToPhone(conn, options.deleterJid)
+    let deleterName = ''
+    if (deleterJid && typeof conn?.getName === 'function') {
+      deleterName = String(await safeCall(() => conn.getName(deleterJid)) || '').trim()
+    }
+    const deleterPhone = normalizeForDisplay(deleterJid)
+    privateHeader = `🗑️ Mensaje eliminado en *${sourceGroupName || 'chat privado'}* por *${deleterName || 'Desconocido'}*${deleterPhone ? ` (${deleterPhone})` : ''}.`
+  }
   const groupHeader = options.groupTarget ? await formatGroupDeleteNotice(conn, payload, protocolKey) : null
   const sendToTargets = async (payloadMessage) => {
     for (const target of targets) {
@@ -442,7 +476,7 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
       const isPrivateDestination = [conn?.user?.jid, conn?.user?.id, conn?.user?.lid]
         .some((jid) => jid && (String(jid) === String(target) || (conn?.decodeJid?.(jid) || jid) === decodedTarget))
       const isGroupDestination = isGroupJid(target)
-      const finalText = isPrivateDestination && privateHeader
+      const finalText = options.privateTarget && privateHeader
         ? `${privateHeader}\n\n${payloadMessage.text || ''}`
         : isGroupDestination && groupHeader
           ? `${groupHeader}\n\n${payloadMessage.text || ''}`
@@ -451,13 +485,22 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
     }
   }
 
-  if (text && message.type !== 'imageMessage' && message.type !== 'videoMessage') {
+  const textOnlyTypes = new Set(['conversation', 'extendedTextMessage', 'reactionMessage'])
+  if (text && textOnlyTypes.has(message.type)) {
     await sendToTargets({ text: `${text}` })
     return true
   }
 
   const mediaTypes = new Set(['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage', 'stickerMessage'])
-  if (!mediaTypes.has(message.type) || (!message.content?.url && !message.content?.directPath)) return false
+  if (!mediaTypes.has(message.type) || (!message.content?.url && !message.content?.directPath)) {
+    if (typeof conn.copyNForward !== 'function') return false
+    for (const target of targets) {
+      const header = options.privateTarget ? privateHeader : options.groupTarget ? groupHeader : null
+      if (header) await conn.sendMessage(target, { text: header })
+      await conn.copyNForward(target, payload, true)
+    }
+    return true
+  }
 
   const buffer = await downloadMedia(message.content, message.type)
   if (!buffer.length) return false
@@ -466,7 +509,7 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
     const isPrivateDestination = [conn?.user?.jid, conn?.user?.id, conn?.user?.lid]
       .some((jid) => jid && (String(jid) === String(target) || (conn?.decodeJid?.(jid) || jid) === decodedTarget))
     const isGroupDestination = isGroupJid(target)
-    const captionPrefix = isPrivateDestination && privateHeader
+    const captionPrefix = options.privateTarget && privateHeader
       ? `${privateHeader}${text ? `\n\n${text}` : ''}`
       : isGroupDestination && groupHeader
         ? `${groupHeader}${text ? `\n\n${text}` : ''}`
@@ -475,16 +518,36 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
 
     if (message.type === 'imageMessage') await conn.sendMessage(target, { image: buffer, caption })
     else if (message.type === 'videoMessage') await conn.sendMessage(target, { video: buffer, caption })
-    else if (message.type === 'audioMessage') await conn.sendMessage(target, { audio: buffer, mimetype: message.content.mimetype || 'audio/ogg; codecs=opus', ptt: Boolean(message.content.ptt) })
-    else if (message.type === 'stickerMessage') await conn.sendMessage(target, { sticker: buffer })
+    else if (message.type === 'audioMessage') {
+      if (options.privateTarget || options.groupTarget) await conn.sendMessage(target, { text: caption })
+      await conn.sendMessage(target, { audio: buffer, mimetype: message.content.mimetype || 'audio/ogg; codecs=opus', ptt: Boolean(message.content.ptt) })
+    }
+    else if (message.type === 'stickerMessage') {
+      if (options.privateTarget || options.groupTarget) await conn.sendMessage(target, { text: caption })
+      await conn.sendMessage(target, { sticker: buffer })
+    }
     else await conn.sendMessage(target, { document: buffer, fileName: message.content.fileName || 'mensaje-borrado', mimetype: message.content.mimetype || 'application/octet-stream', caption })
   }
   return true
 }
 
-const handler = async (m, { conn, text, command, isOwner, isAdmin, chat }) => {
+const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, chat }) => {
   const value = (text || '').trim().toLowerCase().replace(/\s+/g, ' ')
   const action = (command || '').trim().toLowerCase()
+  if (['set', 'edit', 'info'].includes(action) && ['antideleteprivate', 'antidelete private'].includes(value)) {
+    if (!isROwner && !isOwner) return conn.reply(m.chat, 'Solo el owner creador puede configurar el destino privado de antidelete.', m)
+    const settings = getBotSettings(conn)
+    if (action === 'info') {
+      const destination = settings.antideletePrivateTarget
+      if (!destination) return conn.reply(m.chat, 'No hay un grupo de destino configurado. Usá %set antideleteprivate dentro del grupo elegido.', m)
+      return conn.reply(m.chat, `Destino de %on antidelete private: *${await getGroupName(conn, destination)}* (${destination}).`, m)
+    }
+    if (!isGroupJid(m.chat)) return conn.reply(m.chat, 'Usá %set antideleteprivate dentro del grupo donde querés recibir los mensajes recuperados.', m)
+    settings.antideletePrivateTarget = m.chat
+    await global.db.write().catch(() => {})
+    return conn.reply(m.chat, `✅ Destino privado de antidelete guardado en *${await getGroupName(conn, m.chat)}*.`, m)
+  }
+
   if (action === 'onoff') {
     const targetChat = getBotChat(conn, m.chat, true)
     const summary = [
@@ -631,6 +694,8 @@ handler.all = async function (m, { chat }) {
     if (isGroupDelete) {
       route.groupTarget = antideleteGroupPublicEnabled
       route.privateTarget = antideleteGroupPrivateEnabled
+      route.privateGroupTarget = route.privateTarget ? getBotSettings(conn).antideletePrivateTarget : ''
+      route.deleterJid = m.sender || m.key?.participant || m.key?.senderPn || ''
     }
 
     if (isPrivateDelete) {
@@ -645,8 +710,8 @@ handler.all = async function (m, { chat }) {
   }
 }
 
-handler.help = ['on antidelete public', 'off antidelete public', 'on antidelete private', 'off antidelete private', 'on antideletep public', 'off antideletep public', 'on antideletep private', 'off antideletep private', 'on autotranscribe', 'off autotranscribe', 'reset antidelete', 'reset antideletep', 'onoff']
+handler.help = ['on antidelete public', 'off antidelete public', 'on antidelete private', 'off antidelete private', 'set antideleteprivate (elige grupo destino)', 'info antideleteprivate', 'on antideletep public', 'off antideletep public', 'on antideletep private', 'off antideletep private', 'on autotranscribe', 'off autotranscribe', 'reset antidelete', 'reset antideletep', 'onoff']
 handler.tags = ['owner']
-handler.command = [/^on$/, /^off$/, /^reset$/, /^onoff$/]
+handler.command = [/^on$/, /^off$/, /^reset$/, /^onoff$/, /^set$/, /^edit$/, /^info$/]
 
 export default handler

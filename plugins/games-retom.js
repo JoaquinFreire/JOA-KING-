@@ -63,7 +63,7 @@ const resolveRound = async (conn, chatId, chat, game) => {
     game.expiresAt = Date.now() + LOBBY_DURATION
     await global.db.write()
     scheduleExpiry(conn, chatId, chat, game)
-    return conn.sendMessage(chatId, { text: `🎲 Salió el *${number}*. Nadie acertó; si el creador usa %retom iniciar en 3 minutos, se repite con los mismos números.` })
+    return conn.sendMessage(chatId, { text: `🎲 Salió el *${number}*. Nadie acertó.\nPara repetir: *%retom iniciar* (espera: 3 min).` })
   }
 
   const players = Object.values(game.players)
@@ -112,14 +112,15 @@ const handler = async (m, { conn, text, chat, usedPrefix }) => {
       if (!['lobby', 'reroll'].includes(game.status)) return conn.reply(m.chat, 'El reto ya está esperando los números.', m)
       if (game.status === 'reroll') return resolveRound(conn, m.chat, currentChat, game)
       const players = Object.values(game.players || {})
-      if (players.length < 2) return conn.reply(m.chat, 'Esperá a que entre al menos otra persona; el reto vence en 3 minutos.', m)
+      if (players.length < 2) return conn.reply(m.chat, 'Esperá a que entre otra persona; vence en 3 min.', m)
       clearExpiry(conn, m.chat)
       game.status = 'choosing'
       for (const player of players) player.number = null
       await global.db.write()
+      const pot = game.bet * players.length
       return conn.sendMessage(m.chat, {
-        text: `🎲 Reto iniciado. Cada participante elija un número del 1 al 10 con *${usedPrefix}retom número <número>*.
-Apuesta por persona: ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name} · Participantes: ${players.length}.`,
+        text: `🎲 Reto iniciado. Elegí un número del 1 al 10 con *${usedPrefix}retom número <número>*.
+💰 Pozo: ${formatAmount(pot)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name}.`,
         mentions: players.map((player) => player.jid),
       })
     }
@@ -166,7 +167,7 @@ Apuesta por persona: ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.
       }
       await global.db.write()
       scheduleExpiry(conn, m.chat, currentChat, game)
-      return conn.reply(m.chat, `🎲 Reto abierto por ${formatAmount(amount)} ${currency.emoji} ${currency.name}. Ya estás dentro; otra persona puede sumarse con *${usedPrefix}retom ${amount} entrar*. Si nadie entra en 3 minutos, se devuelve tu apuesta.`, m)
+      return conn.reply(m.chat, `🎲 Reto abierto por ${formatAmount(amount)} ${currency.emoji} ${currency.name}.\nParticipá con *${usedPrefix}retom ${amount} entrar*.\n⏳ Espera: 3 min.`, m)
     }
 
     if (!joining) return conn.reply(m.chat, `Ya hay un reto activo por ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name}. Para entrar usá *${usedPrefix}retom ${game.bet} entrar*.`, m)
@@ -179,14 +180,9 @@ Apuesta por persona: ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.
     const currency = stake.currency
     game.players[m.sender] = { jid: m.sender, number: null }
     await global.db.write()
-    const names = await Promise.all(Object.values(game.players).map(async (player) => {
-      let name = String(getUser(player.jid).name || '').trim()
-      if (!name) { try { name = String(await conn.getName?.(player.jid) || '').trim() } catch {} }
-      return name && !/^\+?[\d\s().-]+$/.test(name) ? name : 'Integrante'
-    }))
-    return conn.reply(m.chat, `✅ Entraste al reto por ${formatAmount(game.bet)} ${currency.emoji} ${currency.name} (${Object.keys(game.players).length} participantes).
-${names.join(' · ')}
-La persona que lo creó puede usar *${usedPrefix}retom iniciar*.`, m)
+    const participantCount = Object.keys(game.players).length
+    const pot = game.bet * participantCount
+    return conn.reply(m.chat, `✅ Entraste. Pozo: ${formatAmount(pot)} ${currency.emoji} ${currency.name} (${participantCount} participantes).\nQuien lo creó inicia con *${usedPrefix}retom iniciar*.`, m)
   })
 }
 

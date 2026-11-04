@@ -125,8 +125,12 @@ let txt = `
 > 𓃦 Registrar una mini-app HTML desde un codigo citado o un documento de texto.
  ✿  *%on noveruna • %off noveruna*
 > 𓃦 Activar o desactivar la captura de mensajes de una sola vez en este chat (owner).
- ✿  *%edit noveruna • %info noveruna*
-> 𓃦 Configurar el destino y consultar dónde está activado noveruna (owner creador).
+ ✿  *%set noveruna • %info noveruna*
+> 𓃦 Usá %set noveruna dentro del chat o grupo elegido para configurar el destino; %info consulta el estado (owner creador).
+ ✿  *%on antidelete private • %off antidelete private*
+> 𓃦 Recuperar en el grupo destino los mensajes borrados en este grupo, con el nombre del grupo y de quien lo borró (admin).
+ ✿  *%set antideleteprivate • %info antideleteprivate*
+> 𓃦 Usá %set dentro del grupo donde querés recibirlos; %info muestra el destino. Luego activá antidelete private en cada grupo vigilado (owner).
  ✿  *#editmeta* + [autor] | [pack] • *#edit meta* + [autor] | [pack]
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}

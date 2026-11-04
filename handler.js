@@ -355,6 +355,7 @@ return
 const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), "./plugins")
 const isIpUserDiagnostic = typeof m.text === 'string' && /^IPUSER-DIAG\s*$/m.test(m.text.split(/\r?\n/, 1)[0].replace(/^\u200e+/, '').trim())
 const isAutotranscribeToggle = typeof m.text === 'string' && /^[@%&#]*\s*(?:on|off)\s+autotranscribe(?:\s|$)/i.test(m.text.trim())
+const isAntideleteSettingsCommand = typeof m.text === 'string' && /^[@%&#]*\s*(?:(?:on|off)\s+antidelete\s+private|(?:set|edit|info)\s+antideleteprivate)\s*$/i.test(m.text.trim())
 const commandPrefix = typeof m.text === 'string' ? global.prefix.exec(m.text)?.[0] : null
 const isBotResumeCommand = commandPrefix && /^(?:on(?:\s+.*)?|bot\s+(?:on|enable)(?:\s+.*)?)$/i.test(m.text.slice(commandPrefix.length).trim())
 const canResumeBot = isROwner || (m.isGroup && isAdmin)
@@ -380,7 +381,7 @@ const plugin = global.plugins[name]
 if (!plugin) continue
 if (plugin.disabled) continue
 if (chat.isBanned && name !== 'group-banchat.js') continue
-if (isSelfMessage && name !== 'owner-banned.js' && name !== 'tools-secrett.js' && !(name === 'tools-ipuser.js' && isIpUserDiagnostic) && !(name === 'antidelete.js' && isAutotranscribeToggle)) continue
+if (isSelfMessage && name !== 'owner-banned.js' && name !== 'tools-secrett.js' && !(name === 'tools-ipuser.js' && isIpUserDiagnostic) && !(name === 'antidelete.js' && (isAutotranscribeToggle || isAntideleteSettingsCommand))) continue
 const __filename = join(___dirname, name)
 if (typeof plugin.all === "function") {
 try {

@@ -188,16 +188,28 @@ while (seleccionados.length < cantidad) {
 let candidato = ps[Math.floor(Math.random() * ps.length)]
 if (!seleccionados.includes(candidato)) seleccionados.push(candidato)
 }
-const ganadores = await Promise.all(seleccionados.map(async (jid, index) => {
+const ganadorNames = await Promise.all(seleccionados.map(async (jid, index) => {
 const storedName = global.db?.data?.users?.[jid]?.name
 let name = typeof storedName === 'string' && storedName.trim() ? storedName.trim() : ''
 if (!name) {
 try { name = String(await conn.getName?.(jid) || '').trim() } catch {}
 }
 if (!name || /^\+?[\d\s().-]+$/.test(name)) name = `Integrante ${index + 1}`
-return `@${name.replace(/\s+/g, ' ')}`
+return name.replace(/\s+/g, ' ')
 }))
-let mensaje = cantidad === 1 ? `✦ ＦＥＬＩＣＩＤＡＤＥＳ ✦\n\n❀ ${ganadores[0]}\n○ Haz ganado  *${premio}*` : `✦ ＦＥＬＩＣＩＤＡＤＥＳ ✦\n\n` + ganadores.map((winner, i) => `${i + 1}. ${winner}`).join('\n') + `\n\n○ Han ganado un *${premio}*`
+const mentionedWinners = seleccionados.map((jid) => `@${String(jid).split('@')[0].split(':')[0]}`)
+const prizeMentions = Array.isArray(await m.mentionedJid) ? await m.mentionedJid : []
+let prizeDisplay = premio
+for (const jid of prizeMentions) {
+const digits = String(jid).split('@')[0].split(':')[0]
+let name = String(global.db?.data?.users?.[jid]?.name || '').trim()
+if (!name) { try { name = String(await conn.getName?.(jid) || '').trim() } catch {} }
+if (!name || /^\+?[\d\s().-]+$/.test(name)) name = `Integrante ${digits}`
+if (digits) prizeDisplay = prizeDisplay.replace(new RegExp(`@${digits.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), name.replace(/\s+/g, ' '))
+}
+let mensaje = cantidad === 1
+? `✦ ＦＥＬＩＣＩＤＡＤＥＳ ✦\n\n❀ ${mentionedWinners[0]} se ganó *${prizeDisplay}*`
+: `✦ ＦＥＬＩＣＩＤＡＤＥＳ ✦\n\n` + mentionedWinners.map((winner, i) => `${i + 1}. ${winner}`).join('\n') + `\n\n○ Se ganaron *${prizeDisplay}*`
 return await conn.sendMessage(m.chat, { text: mensaje.trim(), mentions: seleccionados }, { quoted: m, ephemeralExpiration: 24 * 60 * 100, disappearingMessagesInChat: 24 * 60 * 100 })
 }
 if (command == 'ship' || command == 'shippear') {

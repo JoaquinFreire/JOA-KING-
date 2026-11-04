@@ -2068,11 +2068,14 @@ ${status}
     const activeCharacterIds = new Set(activeRolls.map((roll) => roll.characterId))
     const hasAvailableCharacter = current.characters.some((character) => !activeCharacterIds.has(character.id))
     const hasActiveVote = voteCooldown > 0
+    const voteWait = voteCooldown >= 60 * 60 * 1000
+      ? `${Math.ceil(voteCooldown / (60 * 60 * 1000))}h`
+      : `${Math.max(1, Math.ceil(voteCooldown / (60 * 1000)))}min`
     const remainingRolls = Math.max(0, MUDAE_CONFIG.ROLL_LIMIT - rollCount)
     const waits = [
       `🎲 Tiradas RW: ${remainingRolls}/${MUDAE_CONFIG.ROLL_LIMIT}${!hasAvailableCharacter ? ' · no hay personajes para tirar' : !hasActiveVote ? ' · necesitás votar' : rollCooldown > 0 ? ` · disponibles en ${formatWait(rollCooldown)}` : ''}`,
       `❤️ Reclamos: ${Math.max(0, MUDAE_CONFIG.CLAIM_LIMIT - claimCount)}/${MUDAE_CONFIG.CLAIM_LIMIT}${bonusClaimCredits ? ` +${bonusClaimCredits} extra · se gastan primero` : ''}${claimCooldown > 0 ? ` · ${bonusClaimCredits ? 'los normales vuelven' : 'disponibles'} en ${formatWait(claimCooldown)}` : ''}`,
-      `🗳️ Voto: ${voteCooldown > 0 ? `nuevo voto disponible en ${formatWait(voteCooldown)} · tiradas habilitadas` : 'disponible'}`,
+      `🗳️ Voto: ${voteCooldown > 0 ? `disponible en ${voteWait}` : 'disponible'}`,
     ]
     return conn.reply(m.chat, `⏳ *TUS ESPERAS*\n${waits.join('\n')}`, m)
   }

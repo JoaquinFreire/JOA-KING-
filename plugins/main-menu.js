@@ -105,8 +105,8 @@ let txt = `
 > 𓃦 Probar el texto citado y la respuesta visible del bot.
  ✿  *%fakemsg2* [texto] {respondiendo a un mensaje}
 > 𓃦 Editar un mensaje citado (admins del grupo o owner).
- ✿  *%rev* {respondiendo al mensaje posterior}
-> 𓃦 Recuperar el mensaje anterior guardado, incluso si fue borrado; admite texto, imágenes y videos.
+ ✿  *%rev @persona|número* {o respondiendo a un mensaje suyo}
+> 𓃦 Recuperar el último mensaje borrado de esa persona en este chat; admite texto, imágenes y videos.
  ✿  *%owner*
 > 𓃦 Recibir el contacto del owner con su Instagram.
  ✿  *%owners*
@@ -203,7 +203,7 @@ let txt = `
 > 𓃦 Top 5 de gays del grupo.
  ✿  *#top*
 > 𓃦 Ver el top de usuarios.
- ✿  *#sorteo*
+ ✿  *%sorteo*
 > 𓃦 Elegir usuarios al azar.
  ✿  *#ship • #shippear • #formarpareja*
 > 𓃦 Probar compatibilidad entre usuarios.
@@ -217,6 +217,12 @@ let txt = `
 > 𓃦 Adivinar el país resaltado en el mapa y ganar 2000 de aura.
  ✿  *%parejavotada*
 > 𓃦 Votar por una pareja formada con integrantes que registraron su género; hasta 12 opciones por el límite de WhatsApp. Requiere que el bot sea administrador.
+ ✿  *%casinom <cantidad>*
+> 𓃦 Apostar hasta 500 monedas: podés ganar el doble o perder la apuesta.
+ ✿  *%retom <apuesta> • %retom <apuesta> entrar*
+> 𓃦 Abrir o unirse a un reto por monedas; todos apuestan lo mismo y eligen un número del 1 al 10.
+ ✿  *%retom iniciar • %retom numero <1-10>*
+> 𓃦 Quien creó el reto inicia la ronda; se reparte el pozo entre quienes acierten.
  ✿  *%reinicio parejavotada*
 > 𓃦 Reiniciar los tiempos y cancelar la ronda actual para pruebas (solo owner principal).
  ✿  *%formarpnormal [cantidad]*
@@ -397,6 +403,8 @@ let txt = `
 > 𓃦 Ver comandos e instrucciones de Mudae.
  ✿  *%rw • %quitarpj • %regalarpj • %suertepj*
 > 𓃦 Votá y tirá; reclamá, liberá, regalá o cambiá uno propio por suerte cada 12 horas.
+ ✿  *%muterw • %unmuterw • %topk*
+> 𓃦 Ocultar o reactivar menciones de tus reclamos y ver el ranking de monedas.
  ✿  *%cd • %votarpj <personaje>*
 > 𓃦 Ver cooldowns y votos para habilitar tiradas.
  ✿  *%adivinarpj*
@@ -416,7 +424,7 @@ let txt = `
  ✿  *%albumespj*
 > 𓃦 Ver todos los álbumes y cuántos personajes tiene cada uno.
  ✿  *%wish • %wishremove • %wishlist*
-> 𓃦 Guardar hasta 3 deseados y recibir aviso cuando salgan.
+> 𓃦 Guardar hasta 3 deseados y ganar monedas extra si lo reclamás cuando aparece.
  ✿  *%votarpj <personaje>*
 > 𓃦 Votar una vez cada 24 horas para sumar 125 (50 si ya está reclamado) y habilitar una tirada.
  ✿  *%addpj / %sugpj / %aceptarpj / %denegarpj / %addalbum / %editpj / %delpj / %delalbum*

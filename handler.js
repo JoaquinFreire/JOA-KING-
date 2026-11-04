@@ -96,12 +96,22 @@ const validMessages = messages.filter(message => message?.message)
 if (!validMessages.length) return
 const antideleteMap = global.__antideleteMessages || (global.__antideleteMessages = loadAntideleteCache())
 for (const message of validMessages) {
+const deletedKey = message?.message?.protocolMessage?.key
+if (deletedKey?.id) {
+const deletedChat = String(deletedKey.remoteJid || message.key?.remoteJid || '')
+const original = antideleteMap.get(`${deletedChat}:${deletedKey.id}`) || antideleteMap.get(deletedKey.id)
+if (original?.message) {
+const deletedSnapshot = { ...original, key: { ...(original.key || {}) }, deletedAt: Date.now() }
+antideleteMap.set(`revdeleted:${deletedChat}:${deletedKey.id}`, deletedSnapshot)
+}
+continue
+}
 if (!message?.key?.id || message?.mtype === "protocolMessage") continue
 const snapshot = {
 ...message,
 key: { ...(message.key || {}) },
 chat: message.chat || message.key?.remoteJid || "",
-sender: message.sender || message.key?.participant || "",
+sender: message.sender || message.key?.participant || message.key?.participantAlt || message.key?.senderPn || (message.key?.remoteJid?.endsWith('@g.us') ? '' : message.key?.remoteJid || ''),
 timestamp: Date.now(),
 message: message.message || {}
 }

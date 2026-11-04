@@ -177,20 +177,20 @@ const createWinnerImage = async (conn, pair, groupName) => {
   const avatar = (buffer) => buffer
     ? `data:image/png;base64,${buffer.toString('base64')}`
     : ''
-  const avatarMarkup = (buffer, x, fallback) => buffer
+  const avatarMarkup = (buffer, x) => buffer
     ? `<image href="${avatar(buffer)}" x="${x}" y="236" width="220" height="220" clip-path="url(#avatar)"/>`
-    : `<circle cx="${x + 110}" cy="346" r="110" fill="#ffb6c8"/><text x="${x + 110}" y="374" text-anchor="middle" fill="#8e2444" font-size="82" font-family="Arial,sans-serif">${escapeXml(Array.from(fallback.name)[0] || '♡')}</text>`
+    : `<g clip-path="url(#avatar)"><circle cx="${x + 110}" cy="346" r="110" fill="#f5bd63"/><circle cx="${x + 110}" cy="342" r="92" fill="#754526"/><ellipse cx="${x + 110}" cy="363" rx="72" ry="75" fill="#f0c38d"/><ellipse cx="${x + 78}" cy="350" rx="9" ry="12" fill="#352218"/><ellipse cx="${x + 142}" cy="350" rx="9" ry="12" fill="#352218"/><ellipse cx="${x + 110}" cy="379" rx="29" ry="21" fill="#fff0d8"/><ellipse cx="${x + 110}" cy="374" rx="8" ry="6" fill="#352218"/><path d="M${x + 98} 389 Q${x + 110} 400 ${x + 122} 389" fill="none" stroke="#754526" stroke-width="5" stroke-linecap="round"/></g>`
   const group = escapeXml(String(groupName || 'Nuestro grupo').slice(0, 32))
   const firstName = escapeXml(first.name.slice(0, 24))
   const secondName = escapeXml(second.name.slice(0, 24))
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-    <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#54204d"/><stop offset="1" stop-color="#e45b82"/></linearGradient><clipPath id="avatar"><circle cx="110" cy="110" r="110"/></clipPath></defs>
+    <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#54204d"/><stop offset="1" stop-color="#e45b82"/></linearGradient><clipPath id="avatar" clipPathUnits="userSpaceOnUse"><circle cx="110" cy="346" r="110"/></clipPath></defs>
     <rect width="1024" height="1024" rx="72" fill="url(#bg)"/>
     <circle cx="512" cy="510" r="360" fill="#ffffff" opacity=".08"/>
     <text x="512" y="115" text-anchor="middle" fill="#fff5f7" font-size="34" font-family="Arial,sans-serif" font-weight="700">${group}</text>
     <text x="512" y="190" text-anchor="middle" fill="#ffffff" font-size="58" font-family="Arial,sans-serif" font-weight="700">PAREJA VOTADA</text>
-    <g transform="translate(170 0)">${avatarMarkup(firstAvatar, 0, first)}</g>
-    <g transform="translate(634 0)">${avatarMarkup(secondAvatar, 0, second)}</g>
+    <g transform="translate(170 0)">${avatarMarkup(firstAvatar, 0)}</g>
+    <g transform="translate(634 0)">${avatarMarkup(secondAvatar, 0)}</g>
     <text x="512" y="514" text-anchor="middle" fill="#fff" font-size="88" font-family="Arial,sans-serif">♥</text>
     <rect x="110" y="590" width="804" height="236" rx="44" fill="#fff" opacity=".96"/>
     <text x="512" y="685" text-anchor="middle" fill="#672b4f" font-size="42" font-family="Arial,sans-serif" font-weight="700">${firstName}</text>

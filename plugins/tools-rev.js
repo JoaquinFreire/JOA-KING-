@@ -1,28 +1,68 @@
-import { findPreviousCachedMessage } from '../lib/cached-message-history.js'
 import { normalizeMessageContent } from '@whiskeysockets/baileys'
 
-const handler = async (m, { conn }) => {
-  const quotedMessageId = m.quoted?.id || m.quoted?.key?.id
-  if (!quotedMessageId) {
-    return conn.reply(m.chat, 'Responde con %rev al mensaje que aparece después del mensaje que querés recuperar.', m)
-  }
+const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
+const digitsFrom = (value) => String(value || '').replace(/\D/g, '')
 
-  const previousMessage = findPreviousCachedMessage(
-    global.__antideleteMessages,
-    m.chat,
-    quotedMessageId
-  )
+const getTarget = async (m, text) => {
+  const mentioned = await m.mentionedJid
+  if (Array.isArray(mentioned) && mentioned[0]) {
+    const jid = normalizeJid(mentioned[0])
+    return { jid, digits: digitsFrom(jid) }
+  }
+  const identifier = String(text || '').trim()
+  if (/^@?\+?[\d\s().-]{5,25}$/.test(identifier)) {
+    const digits = digitsFrom(identifier)
+    return digits ? { jid: `${digits}@s.whatsapp.net`, digits } : null
+  }
+  const quotedSender = await m.quoted?.sender
+  if (quotedSender) return { jid: normalizeJid(quotedSender), digits: digitsFrom(quotedSender) }
+  return null
+}
+
+const getTargetAliases = (target, groupMetadata) => {
+  const aliases = new Set([target.jid].filter(Boolean))
+  const participants = Array.isArray(groupMetadata?.participants) ? groupMetadata.participants : []
+  const targetDigits = target.digits
+  for (const participant of participants) {
+    const identities = [participant.id, participant.jid, participant.lid, participant.phoneNumber]
+      .filter(Boolean).map(normalizeJid)
+    const matches = identities.some((jid) => jid === target.jid || (targetDigits && digitsFrom(jid) === targetDigits))
+    if (matches) for (const jid of identities) aliases.add(jid)
+  }
+  return aliases
+}
+
+const getAuthor = (cached) => normalizeJid(cached?.sender || cached?.key?.participant ||
+  (!String(cached?.key?.remoteJid || '').endsWith('@g.us') ? cached?.key?.remoteJid : ''))
+
+const handler = async (m, { conn, text, groupMetadata }) => {
+  const target = await getTarget(m, text)
+  if (!target) return conn.reply(m.chat, 'Responde a un mensaje de la persona o usa %rev @persona / %rev número.', m)
+
+  const aliases = getTargetAliases(target, groupMetadata)
+  const history = global.__antideleteMessages
+  const seen = new Set()
+  const deletedMessages = []
+  if (history instanceof Map) {
+    for (const [key, cached] of history) {
+      const id = cached?.key?.id || cached?.id
+      const chat = normalizeJid(cached?.key?.remoteJid || cached?.chat || cached?.remoteJid)
+      if (!cached?.deletedAt || chat !== normalizeJid(m.chat) || !id || seen.has(id)) continue
+      if (!aliases.has(getAuthor(cached))) continue
+      seen.add(id)
+      deletedMessages.push(cached)
+    }
+  }
+  const previousMessage = deletedMessages.sort((a, b) => Number(b.deletedAt) - Number(a.deletedAt))[0]
   if (!previousMessage?.message) {
-    return conn.reply(m.chat, 'No encontré el mensaje anterior en el historial guardado de este chat.', m)
+    return conn.reply(m.chat, 'No encontré mensajes borrados recientes de esa persona en este chat.', m)
   }
   const content = normalizeMessageContent(previousMessage.message)
   const image = content?.imageMessage
   const video = content?.videoMessage
   const media = image || video
   if (media) {
-    if (typeof conn.downloadM !== 'function') {
-      throw new Error('La conexión no permite descargar los medios guardados.')
-    }
+    if (typeof conn.downloadM !== 'function') throw new Error('La conexión no permite descargar los medios guardados.')
     const buffer = await conn.downloadM(media, image ? 'image' : 'video')
     if (!Buffer.isBuffer(buffer) || !buffer.length) {
       return conn.reply(m.chat, 'No pude descargar el medio guardado para recuperarlo.', m)
@@ -32,14 +72,11 @@ const handler = async (m, { conn }) => {
       : { video: buffer, mimetype: video.mimetype, caption: video.caption, gifPlayback: Boolean(video.gifPlayback) }
     return conn.sendMessage(m.chat, payload, { quoted: m })
   }
-  if (typeof conn.copyNForward !== 'function') {
-    throw new Error('La conexión no permite reenviar mensajes guardados.')
-  }
-
+  if (typeof conn.copyNForward !== 'function') throw new Error('La conexión no permite reenviar mensajes guardados.')
   return conn.copyNForward(m.chat, previousMessage, true)
 }
 
-handler.help = ['rev (responde al mensaje posterior; recupera texto, imágenes y videos)']
+handler.help = ['rev @persona|número (recupera su último mensaje borrado)']
 handler.tags = ['tools']
 handler.command = ['rev']
 handler.group = true

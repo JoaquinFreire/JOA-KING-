@@ -500,6 +500,7 @@ global.reloadHandler = async function (restatConn) {
 	global.plugins?.['botamigo.js']?.init?.(global.conn)
 	global.plugins?.['geocapi.js']?.init?.(global.conn)
 	global.plugins?.['parejavotada.js']?.init?.(global.conn)
+	global.plugins?.['games-retom.js']?.init?.(global.conn)
 	isInit = false
 	return true
 };
@@ -555,6 +556,7 @@ async function filesInit() {
 	global.plugins['botamigo.js']?.init?.(global.conn)
 	global.plugins['geocapi.js']?.init?.(global.conn)
 	global.plugins['parejavotada.js']?.init?.(global.conn)
+	global.plugins['games-retom.js']?.init?.(global.conn)
 }
 filesInit()
 	.then(() => conn.logger.info(`[ ✿ ] Plugins cargados: ${Object.keys(global.plugins).length}`))
@@ -597,6 +599,10 @@ global.reload = async (_ev, filename) => {
 					for (const socket of activeSockets) global.plugins[filename]?.init?.(socket)
 				}
 				if (filename === 'parejavotada.js') {
+					const activeSockets = new Set([global.conn, ...(global.conns || [])].filter(Boolean))
+					for (const socket of activeSockets) global.plugins[filename]?.init?.(socket)
+				}
+				if (filename === 'games-retom.js') {
 					const activeSockets = new Set([global.conn, ...(global.conns || [])].filter(Boolean))
 					for (const socket of activeSockets) global.plugins[filename]?.init?.(socket)
 				}

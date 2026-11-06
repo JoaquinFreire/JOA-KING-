@@ -1,6 +1,6 @@
 import { areJidsSameUser } from '@whiskeysockets/baileys'
 
-var handler = async (m, { conn, text, participants, args, command }) => {
+var handler = async (m, { conn, text, participants, args, command, chat: chatConfig }) => {
 try {
 let member = participants.map(u => u.id)
 if (!text) {
@@ -32,8 +32,11 @@ case 'kickinactivos': case 'kickfantasmas': {
 if (total == 0) return conn.reply(m.chat, `ꕥ Este grupo es activo no tiene fantasmas.`, m)
 await m.reply(`❀ *Eliminación de inactivos*\n\n✦ *Lista de fantasmas*\n${sider.map(v => '@' + v.replace(/@.+/, '')).join('\n')}\n\n> ✰ Nota: El bot eliminara a los usuarios de la lista mencionada cada 10 segundos.`, null, { mentions: sider })
 await delay(1 * 10000)
-let chat = global.db.data.chats[m.chat]
+let chat = chatConfig || global.db.data.chats[m.chat]
+const wasWelcomeEnabled = chat.welcome
+const wasByeEnabled = chat.bye
 chat.welcome = false
+chat.bye = false
 try {
 let users = m.mentionedJid.filter(u => !areJidsSameUser(u, conn.user.id))
 let kickedGhost = sider.map(v => v.id).filter(v => v !== conn.user.jid)
@@ -43,7 +46,8 @@ let res = await conn.groupParticipantsUpdate(m.chat, [user], 'remove')
 kickedGhost.concat(res)
 await delay(1 * 10000)
 }} finally {
-chat.welcome = true
+chat.welcome = wasWelcomeEnabled
+chat.bye = wasByeEnabled
 }
 break
 }}} catch (e) {

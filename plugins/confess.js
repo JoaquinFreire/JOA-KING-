@@ -6,13 +6,13 @@ const confessionTimeFormatter = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
-const confessionTimers = global.__confessTimers ||= new Map()
+const confessionTimers = global.__confessTimers = global.__confessTimers || new Map()
 
 const normalizeJid = (value) => String(value || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
 
 const getUser = (jid) => {
-  global.db.data.users ||= {}
-  return global.db.data.users[jid] ||= {}
+  global.db.data.users = global.db.data.users || {}
+  return global.db.data.users[jid] = global.db.data.users[jid] || {}
 }
 
 const getMessageText = (m) => String(m?.text || m?.body || '').trim()
@@ -164,7 +164,7 @@ const initializeConfessionTimers = (conn) => {
     const pending = user?.confessionPending
     if (!pending?.group || !Number.isFinite(Number(pending.sendAt))) continue
     if (pending.botJid && normalizeJid(pending.botJid) !== botJid) continue
-    pending.botJid ||= botJid
+    pending.botJid = pending.botJid || botJid
     pending.sending = false
     scheduleConfession(conn, userJid, pending)
   }

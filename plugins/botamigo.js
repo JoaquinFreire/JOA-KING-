@@ -170,6 +170,7 @@ const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin }) =>
   }
 
   if (command === 'on' || command === 'off') {
+    if (String(text || '').trim().toLowerCase() !== 'botamigo') return
     state.enabled = command === 'on'
     await global.db.write()
     return m.reply(state.enabled

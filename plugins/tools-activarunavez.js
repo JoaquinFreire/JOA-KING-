@@ -202,7 +202,7 @@ const resolveMentionJid = async (conn, sourceMessage, protocolKey, groupMetadata
   for (const candidate of candidates) {
     let jid = conn.decodeJid?.(String(candidate)) || String(candidate)
     if (jid.endsWith('@lid')) {
-      lidFallback ||= jid
+      lidFallback = lidFallback || jid
       try {
         const phoneJid = await conn.signalRepository?.lidMapping?.getPNForLID?.(jid)
         if (typeof phoneJid === 'string' && phoneJid) jid = phoneJid
@@ -267,7 +267,7 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
       const groupJid = scopedSeparator >= 0 ? storedJid.slice(scopedSeparator + 2) : storedJid
       if (!groupJid.endsWith('@g.us')) continue
       const group = groupNames.get(groupJid) || { enabled: false, state: state || {} }
-      group.enabled ||= state?.captureViewOnce !== false
+      group.enabled = group.enabled || state?.captureViewOnce !== false
       if (!group.state?.subject && (state?.subject || state?.groupName || state?.name)) group.state = state
       groupNames.set(groupJid, group)
     }

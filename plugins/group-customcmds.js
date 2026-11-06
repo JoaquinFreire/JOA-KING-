@@ -37,7 +37,7 @@ const handler = async (m, { conn, command, text, chat, isROwner, isOwner, isAdmi
   const subcommand = /^cmd(?:\s+|$)/i.exec(args)
   if (!subcommand) return
   if (!m.isGroup) return conn.reply(m.chat, 'Estos comandos personalizados solo funcionan dentro de grupos.', m)
-  const commands = getChatCommands(chat || (global.db.data.chats[m.chat] ||= {}))
+  const commands = getChatCommands(chat || (global.db.data.chats[m.chat] = global.db.data.chats[m.chat] || {}))
   const rest = args.slice(subcommand[0].length).trim()
 
   if (command === 'list') {

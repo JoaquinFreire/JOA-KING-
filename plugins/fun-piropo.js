@@ -72,7 +72,7 @@ const handler = async (m, { conn, command, text, usedPrefix, participants, isOwn
       return conn.reply(m.chat, 'El creador puede tener hasta 80 caracteres y el piropo hasta 500.', m)
     }
 
-    settings.piropos ||= []
+    settings.piropos = settings.piropos || []
     settings.piropos.push({ author, text: compliment })
     await global.db.write()
     return conn.reply(m.chat, `Piropo agregado. Ya hay ${settings.piropos.length} en la lista.`, m)

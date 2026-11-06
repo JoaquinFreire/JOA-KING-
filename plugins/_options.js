@@ -2,20 +2,35 @@ const handler = async (m, { conn, usedPrefix, command, args, isOwner, isAdmin, c
 const primaryBot = chatConfig.primaryBot
 if (primaryBot && conn.user.jid !== primaryBot) throw !1
 const chat = chatConfig
-const { antiLink, detect, welcome, modoadmin, nsfw, economy, gacha } = chat
-let type = command.toLowerCase()
-let isEnable = chat[type] !== undefined ? chat[type] : false
-if (args[0] === 'on' || args[0] === 'enable') {
+const aliases = {
+  welcome: 'welcome',
+  bienvenida: 'welcome',
+  bye: 'bye',
+  despedida: 'bye',
+  onlyadmin: 'modoadmin',
+  alertas: 'detect',
+  antienlace: 'antiLink',
+  modohorny: 'nsfw',
+  economia: 'economy',
+  rpg: 'gacha',
+}
+const toggleCommand = ['on', 'off'].includes(command.toLowerCase())
+const requestedType = toggleCommand ? String(args[0] || '').toLowerCase() : command.toLowerCase()
+const type = aliases[requestedType] || requestedType
+if (toggleCommand && !['welcome', 'bye'].includes(type)) return
+let isEnable = Boolean(chat[type])
+const requestedAction = toggleCommand ? command.toLowerCase() : String(args[0] || '').toLowerCase()
+if (['on', 'enable'].includes(requestedAction)) {
 if (isEnable) return conn.reply(m.chat, `ꕥ *${type}* ya estaba *activado*.`, m)
 isEnable = true
-} else if (args[0] === 'off' || args[0] === 'disable') {
+} else if (['off', 'disable'].includes(requestedAction)) {
 if (!isEnable) return conn.reply(m.chat, `ꕥ *${type}* ya estaba *desactivado*.`, m)
 isEnable = false
 } else {
-return conn.reply(m.chat, `「✦」Un administrador puede activar o desactivar el *${command}* utilizando:\n\n● _Activar_ » *${usedPrefix}${command} enable*\n● _Desactivar_ » *${usedPrefix}${command} disable*\n\nꕥ Estado actual » *${isEnable ? '✓ Activado' : '✗ Desactivado'}*`, m)
+return conn.reply(m.chat, `「✦」Un administrador puede activar o desactivar el *${type}* utilizando:\n\n● _Activar_ » *${usedPrefix}on ${type}*\n● _Desactivar_ » *${usedPrefix}off ${type}*\n\nꕥ Estado actual » *${isEnable ? '✓ Activado' : '✗ Desactivado'}*`, m)
 }
 switch (type) {
-case 'welcome': case 'bienvenida': {
+case 'welcome': case 'bye': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -24,10 +39,10 @@ throw false
 global.dfail('admin', m, conn)
 throw false
 }
-chat.welcome = isEnable
+chat[type] = isEnable
 break
 }
-case 'modoadmin': case 'onlyadmin': {
+case 'modoadmin': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -39,7 +54,7 @@ throw false
 chat.modoadmin = isEnable
 break
 }
-case 'detect': case 'alertas': {
+case 'detect': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -51,7 +66,7 @@ throw false
 chat.detect = isEnable
 break
 }
-case 'antilink': case 'antienlace': {
+case 'antiLink': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -63,7 +78,7 @@ throw false
 chat.antiLink = isEnable
 break
 }
-case 'nsfw': case 'modohorny': {
+case 'nsfw': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -75,7 +90,7 @@ throw false
 chat.nsfw = isEnable
 break
 }
-case 'economy': case 'economia': {
+case 'economy': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -87,7 +102,7 @@ throw false
 chat.economy = isEnable
 break
 }
-case 'rpg': case 'gacha': {
+case 'gacha': {
 if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
@@ -100,12 +115,13 @@ chat.gacha = isEnable
 break
 }}
 chat[type] = isEnable
-conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el *${type}* para este grupo.`, m)
+await global.db.write()
+return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el *${command}* para este grupo.`, m)
 }
 
-handler.help = ['welcome', 'bienvenida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', 'antilinks', 'antienlaces']
+handler.help = ['on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace']
 handler.tags = ['nable']
-handler.command = ['welcome', 'bienvenida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace']
+handler.command = ['welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
 handler.group = true
 
 export default handler

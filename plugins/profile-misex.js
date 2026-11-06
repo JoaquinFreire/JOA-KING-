@@ -94,7 +94,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, participan
     return conn.reply(m.chat, 'Solo el owner puede cambiar el sexo registrado de otra persona.', m)
   }
 
-  const user = global.db.data.users[target] ||= {}
+  const user = global.db.data.users[target] = global.db.data.users[target] || {}
   if (user.genre && user.genre !== gender && !(isOwner && targetMention)) {
     const subject = target === m.sender ? 'Ya tienes' : 'Esa persona ya tiene'
     return conn.reply(m.chat, `${subject} registrado *${user.genre}* y no se puede cambiar sin que lo haga el owner con una mención.`, m)

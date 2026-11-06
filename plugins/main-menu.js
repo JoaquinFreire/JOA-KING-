@@ -320,13 +320,15 @@ let txt = `
  ✿  *#demote* + <@usuario> | {mencion}
 > 𓃦 Descender a un usuario de administrador.
  ✿  *#welcome • #bienvenida* + [enable/disable]
-> 𓃦 Activar/desactivar la bienvenida y despedida.
+> 𓃦 Activar/desactivar los mensajes cuando se une alguien.
+ ✿  *#bye • #despedida* + [enable/disable]
+> 𓃦 Activar/desactivar los mensajes cuando alguien se va o es removido.
  ✿  *#editbye • #edit bye* + [texto]
-> 𓃦 Establecer un mensaje de despedida personalizado.
+> 𓃦 Personalizar la despedida; admite {user}, {group}, {members}, {date}, {time}, {desc} y sus alias en español.
  ✿  *#editprimary • #edit primary* + [@bot]
 > 𓃦 Establece un bot como primario del grupo.
  ✿  *#editwelcome • #edit welcome* + [texto]
-> 𓃦 Establecer un mensaje de bienvenida personalizado.
+> 𓃦 Personalizar la bienvenida; admite {user}, {group}, {members}, {date}, {time}, {desc} y sus alias en español.
  ✿  *%on botamigo • %off botamigo*
 > 𓃦 Activar/desactivar cuatro saludos fijos y hasta seis mensajes programados por administradores.
  ✿  *%add botamigo HH:MM + mensaje*

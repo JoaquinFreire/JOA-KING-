@@ -19,7 +19,7 @@ const getMentionedUsers = async (m, conn, text) => {
 const handler = async (m, { conn, command, text, usedPrefix }) => {
   const users = global.db.data.users
   const sender = m.sender
-  const senderUser = users[sender] ||= {}
+  const senderUser = users[sender] = users[sender] || {}
 
   if (command === 'divorce') {
     const spouse = senderUser.marry
@@ -56,7 +56,7 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
   }
   if (sender === target) return conn.reply(m.chat, 'ꕥ No puedes proponerte matrimonio a ti mismo.', m)
 
-  const targetUser = users[target] ||= {}
+  const targetUser = users[target] = users[target] || {}
   if (senderUser.marry) {
     const spouse = users[senderUser.marry]
     return conn.reply(m.chat, `ꕥ Ya estás casado/a con *${spouse?.name || senderUser.marry.split('@')[0]}*.`, m)

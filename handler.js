@@ -6,6 +6,7 @@ import fs, { unwatchFile, watchFile } from "fs"
 import chalk from "chalk"
 import fetch from "node-fetch"
 import ws from "ws"
+import { WAMessageStubType } from "@whiskeysockets/baileys"
 import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-management.js"
 
 const { proto } = (await import("@whiskeysockets/baileys")).default
@@ -60,6 +61,41 @@ antideleteSaveTimer = setTimeout(() => {
 }, 300)
 }
 global.__antideleteMessages = global.__antideleteMessages || loadAntideleteCache()
+const groupStubReactions = new Map([
+[WAMessageStubType.GROUP_PARTICIPANT_ADD, '👋'],
+[WAMessageStubType.GROUP_PARTICIPANT_INVITE, '👋'],
+[WAMessageStubType.GROUP_PARTICIPANT_ADD_REQUEST_JOIN, '👋'],
+[WAMessageStubType.GROUP_PARTICIPANT_REMOVE, '👋'],
+[WAMessageStubType.GROUP_PARTICIPANT_LEAVE, '👋'],
+[WAMessageStubType.GROUP_PARTICIPANT_PROMOTE, '🎉'],
+[WAMessageStubType.GROUP_PARTICIPANT_DEMOTE, '⬇️'],
+])
+const reactToGroupParticipantStubs = async (conn, messages) => {
+if (!conn.__groupStubReactionCache) conn.__groupStubReactionCache = new Set()
+const seen = conn.__groupStubReactionCache
+for (const message of messages) {
+const chat = String(message?.key?.remoteJid || '')
+const reaction = groupStubReactions.get(message?.messageStubType)
+if (!reaction || !chat.endsWith('@g.us')) continue
+const id = String(message?.key?.id || '')
+const cacheKey = `${chat}:${id}:${message.messageStubType}`
+if (!id || seen.has(cacheKey)) continue
+seen.add(cacheKey)
+if (seen.size > 500) seen.delete(seen.values().next().value)
+const targets = Array.isArray(message.messageStubParameters)
+? message.messageStubParameters.map((target) => {
+if (typeof target === 'string') return target
+return target?.phoneNumber || target?.id || target?.jid || target?.lid || ''
+}).filter(Boolean).join(',')
+: ''
+console.info(`[GROUP-MEMBER] aviso=${WAMessageStubType[message.messageStubType] || message.messageStubType} group=${chat} affected=${targets || 'unknown'}`)
+try {
+await conn.sendMessage(chat, { react: { text: reaction, key: message.key } })
+} catch (error) {
+console.error(`[GROUP-MEMBER] No se pudo reaccionar al aviso ${id} en ${chat}:`, error?.stack || error)
+}
+}
+}
 
 export async function handler(chatUpdate) {
 this.msgqueque = this.msgqueque || []
@@ -91,6 +127,13 @@ for (const message of messages) {
 await handler.call(this, { ...chatUpdate, messages: [message] })
 }
 return
+}
+await reactToGroupParticipantStubs(this, messages)
+const unparsedGroupStubs = messages.filter(message =>
+!message?.message && message?.key?.remoteJid?.endsWith('@g.us') && groupStubReactions.has(message?.messageStubType)
+)
+if (unparsedGroupStubs.length && typeof this.pushMessage === 'function') {
+this.pushMessage(unparsedGroupStubs).catch(error => console.error("Error procesando avisos de miembros:", error))
 }
 const validMessages = messages.filter(message => message?.message)
 if (!validMessages.length) return
@@ -227,6 +270,7 @@ if (chat) {
 if (!("isBanned" in chat)) chat.isBanned = false
 if (!("isMute" in chat)) chat.isMute = false;
 if (!("welcome" in chat)) chat.welcome = false
+if (!("bye" in chat)) chat.bye = chat.welcome
 if (!("sWelcome" in chat)) chat.sWelcome = ""
 if (!("sBye" in chat)) chat.sBye = ""
 if (!("detect" in chat)) chat.detect = true
@@ -241,6 +285,7 @@ if (!("captureViewOnce" in chat)) chat.captureViewOnce = true
 isBanned: false,
 isMute: false,
 welcome: false,
+bye: false,
 sWelcome: "",
 sBye: "",
 detect: true,

@@ -1,5 +1,8 @@
-import catalog from '../data/impostor-palabras.json' with { type: 'json' }
+import { createRequire } from 'module'
 import Jimp from 'jimp'
+
+const require = createRequire(import.meta.url)
+const catalog = require('../data/impostor-palabras.json')
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)]
 const shuffle = (items) => {
@@ -89,7 +92,7 @@ const jidAliases = (jid, message, userGroup, conn) => [...new Set([
   userGroup?.id, userGroup?.jid, userGroup?.lid, userGroup?.phoneNumber
 ].filter(Boolean).map((value) => normalizeIdentity(value, conn)).filter(Boolean))]
 const rememberPlayer = (game, player, aliases = []) => {
-  game.playerAliases ||= {}
+  game.playerAliases = game.playerAliases || {}
   game.playerAliases[player] = [...new Set([...(game.playerAliases[player] || []), player, ...aliases].filter(Boolean))]
 }
 const resolveGamePlayer = (game, candidates = [], participants = []) => {
@@ -282,7 +285,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
       if (getCategoryWords(category).some((entry) => normalizeWord(entry) === normalizeWord(word))) return m.reply(`*${word}* ya existe en el catálogo de *${category}*.`)
       getBlockedWords().splice(0, getBlockedWords().length, ...getBlockedWords().filter((entry) => entry !== normalizeWord(word)))
       const custom = getCustomCatalog()
-      custom[category] ||= []
+      custom[category] = custom[category] || []
       custom[category].push(word)
       await save()
       return m.reply(`✅ Se agregó *${word}* a la categoría *${category}*.`)
@@ -334,7 +337,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
     if (resolveGamePlayer(game, senderAliases, participants)) return m.reply('Ya estás en la sala.')
     game.players.push(sender)
     rememberPlayer(game, sender, senderAliases)
-    game.roomPlayers ||= [...game.players.filter((player) => player !== sender)]
+    game.roomPlayers = game.roomPlayers || [...game.players.filter((player) => player !== sender)]
     if (!game.roomPlayers.includes(sender)) game.roomPlayers.push(sender)
     await save()
     return announce(conn, m.chat, '🕯️ ' + mentionLine(getWaMentionJid(game, sender, participants)) + ' entra en la sala *#' + game.code + '*. Jugadores: *' + game.players.length + '*.' + (game.players.length >= 3 ? ' El creador ya puede iniciar.' : ' Faltan jugadores.'), [getWaMentionJid(game, sender, participants)])
@@ -357,7 +360,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
     const targets = await getMentionTargets(m, conn, text)
     const target = resolveGamePlayer(game, targets, participants) || targets[0]
     if (!target) return m.reply('Menciona a la persona o responde a uno de sus mensajes.')
-    game.roomPlayers ||= [...game.players]
+    game.roomPlayers = game.roomPlayers || [...game.players]
     if (action === 'agregar') {
       if (game.roomPlayers.includes(target)) return m.reply('Esa persona ya está en la sala.')
       game.roomPlayers.push(target)
@@ -424,7 +427,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
     if (!game || game.phase !== 'lobby') return m.reply('No hay una sala lista para iniciar en este grupo.')
     if (!canManage(game)) return m.reply('Solo quien creó la sala, un admin o el owner puede iniciar la partida.')
     if (game.players.length < 3) return m.reply('Hacen falta al menos 3 jugadores y hay ' + game.players.length + '.')
-    game.roomPlayers ||= [...game.players]
+    game.roomPlayers = game.roomPlayers || [...game.players]
     game.players = [...game.roomPlayers]
     game.impostor = pick(game.players)
     startRound(game)

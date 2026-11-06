@@ -4,7 +4,7 @@ import fs from 'fs'
 import ws from 'ws'
 
 const linkRegex = /https:\/\/chat\.whatsapp\.com\/([0-9A-Za-z]{20,24})/i
-const handler = async (m, { conn, command, usedPrefix, text }) => {
+const handler = async (m, { conn, command, usedPrefix, text, chat: chatConfig }) => {
 try {
 const isSubBots = [conn.user.jid, ...global.owner.map(number => `${number}@s.whatsapp.net`)].includes(m.sender)
 if (!isSubBots) return m.reply(`❀ El comando *${command}* solo puede ser ejecutado por el Socket.`)
@@ -39,11 +39,23 @@ break
 case 'salir': case 'leave': {
 await m.react('🕒')
 const id = text || m.chat
-const chat = global.db.data.chats[m.chat]
+const chat = (id === m.chat ? chatConfig : null) ||
+global.db.data.chats[`${conn.user?.jid}::${id}`] ||
+global.db.data.chats[id]
+const previousWelcome = chat?.welcome
+const previousBye = chat?.bye
+if (chat) {
 chat.welcome = false
+chat.bye = false
+}
+try {
 await conn.reply(id, `❀ Adiós a todos, ${botname} se despide! (≧ω≦)ゞ`)
 await conn.groupLeave(id)
-chat.welcome = true
+} finally {
+if (chat) {
+chat.welcome = previousWelcome
+chat.bye = previousBye
+}}
 await m.react('✔️')
 break
 }

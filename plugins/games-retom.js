@@ -91,7 +91,7 @@ ${winnerText}
 
 const handler = async (m, { conn, text, chat, usedPrefix }) => {
   if (!m.isGroup) return conn.reply(m.chat, 'Usá %retom dentro de un grupo.', m)
-  const currentChat = chat || (global.db.data.chats[m.chat] ||= {})
+  const currentChat = chat || (global.db.data.chats[m.chat] = global.db.data.chats[m.chat] || {})
   const wallet = await getMudaeWalletInfo(m.chat, m.sender)
   const input = String(text || '').trim()
   const commandParts = input.split(/\s+/)

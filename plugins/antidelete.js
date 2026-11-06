@@ -550,19 +550,38 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, cha
 
   if (action === 'onoff') {
     const targetChat = getBotChat(conn, m.chat, true)
+    const antideleteState = getProfileState(targetChat, 'antidelete')
+    const antideletepState = getProfileState(targetChat, 'antideletep')
+    const mudaePlugin = global.plugins?.['mudae.js']
+    const mudaeEnabled = m.isGroup && typeof mudaePlugin?.getEnabledState === 'function'
+      ? await mudaePlugin.getEnabledState(m.chat)
+      : null
     const summary = [
-      ['antidelete public', getProfileState(targetChat, 'antidelete').publicEnabled],
-      ['antidelete private', getProfileState(targetChat, 'antidelete').privateEnabled],
-      ['antideletep public', getProfileState(targetChat, 'antideletep').publicEnabled],
-      ['antideletep private', getProfileState(targetChat, 'antideletep').privateEnabled],
-      ['welcome', Boolean(targetChat.welcome)],
-      ['detect', Boolean(targetChat.detect)],
-      ['antilink', Boolean(targetChat.antiLink)],
-      ['nsfw', Boolean(targetChat.nsfw)],
-      ['modoadmin', Boolean(targetChat.modoadmin)]
+      ['Bot (comandos)', !targetChat.isBanned],
+      ['Bot silenciado', Boolean(targetChat.isMute)],
+      ['Bienvenida', Boolean(targetChat.welcome)],
+      ['Despedida', Boolean(targetChat.bye ?? targetChat.welcome)],
+      ['Alertas de grupo', Boolean(targetChat.detect)],
+      ['Anti-enlace', Boolean(targetChat.antiLink)],
+      ['Solo administradores', Boolean(targetChat.modoadmin)],
+      ['NSFW', Boolean(targetChat.nsfw)],
+      ['Economía', Boolean(targetChat.economy)],
+      ['Gacha', Boolean(targetChat.gacha)],
+      ['Botamigo', Boolean(targetChat.botamigo?.enabled)],
+      ['Mudae', mudaeEnabled],
+      ['Antidelete público', antideleteState.publicEnabled],
+      ['Antidelete privado', antideleteState.privateEnabled],
+      ['Antideletep público', antideletepState.publicEnabled],
+      ['Antideletep privado', antideletepState.privateEnabled],
+      ['Transcripción automática', Boolean(targetChat.autoTranscribe)],
+      ['Captura de vista única', targetChat.captureViewOnce !== false],
     ]
-    const lines = summary.map(([label, enabled]) => `${label}: ${enabled ? 'activado' : 'apagado'}`)
-    return conn.reply(m.chat, `Estado del chat:\n${lines.join('\n')}`, m)
+    const lines = summary.map(([label, enabled]) =>
+      enabled === null
+        ? `⚪ ${label}: solo disponible en grupos`
+        : `${enabled ? '✅' : '❌'} ${label}: ${enabled ? 'activado' : 'apagado'}`
+    )
+    return conn.reply(m.chat, `⚙️ *ESTADO DEL CHAT*\n\n${lines.join('\n')}`, m)
   }
 
   if (!['on', 'off', 'reset'].includes(action)) return

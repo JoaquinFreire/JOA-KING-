@@ -92,8 +92,8 @@ const extractCodeFromRichMessage = (message) => {
     }
     for (const [key, nested] of Object.entries(value)) {
       if (typeof nested === 'string') {
-        if (key === 'payload' && /<(?:!doctype\s+html|html\b|head\b|body\b|script\b|canvas\b)/i.test(nested)) htmlPayload ||= nested
-        if (['code', 'source', 'codeText'].includes(key) && nested.trim()) codePayload ||= nested
+        if (key === 'payload' && /<(?:!doctype\s+html|html\b|head\b|body\b|script\b|canvas\b)/i.test(nested)) htmlPayload = htmlPayload || nested
+        if (['code', 'source', 'codeText'].includes(key) && nested.trim()) codePayload = codePayload || nested
         continue
       }
       if (nested && typeof nested === 'object') pending.push({ value: nested, depth: depth + 1 })

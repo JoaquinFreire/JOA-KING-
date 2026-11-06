@@ -2,7 +2,10 @@ import { geoEquirectangular, geoPath } from 'd3-geo'
 import countries from 'world-countries'
 import { feature } from 'topojson-client'
 import sharp from 'sharp'
-import topology from 'world-atlas/countries-110m.json' with { type: 'json' }
+import { createRequire } from 'module'
+
+const require = createRequire(import.meta.url)
+const topology = require('world-atlas/countries-110m.json')
 
 const ROUND_DURATION = 5 * 60 * 1000
 const expiryTimersKey = Symbol.for('joa-king.geocapi.expiry-timers')

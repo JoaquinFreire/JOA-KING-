@@ -424,7 +424,7 @@ let txt = `
  ✿  *%info mudae • %infomudae • %infopj <personaje>*
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
  ✿  *%addpj / %sugpj / %aceptarpj*
-> 𓃦 Cada 7 personajes aceptados que aportes, recibís un reclamo extra acumulable.
+> 𓃦 Cada 8 personajes aceptados que aportes, recibís un reclamo extra; no se acumula más de uno sin usar.
  ✿  *%ainfo <álbum>*
 > 𓃦 Ver los personajes del álbum y sus valores.
  ✿  *%albumespj*

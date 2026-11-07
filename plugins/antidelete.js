@@ -460,14 +460,19 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
   const text = getText(message.content)
   const sourceGroupName = options.privateTarget && isGroupJid(remoteTarget) ? await getGroupName(conn, remoteTarget) : ''
   let privateHeader = null
+  let privateMentions = []
   if (options.privateTarget) {
-    const deleterJid = await resolveLidToPhone(conn, options.deleterJid)
+    const sourceDeleterJid = options.deleterJid || payload?.key?.participant || payload?.sender || payload?.key?.senderPn || ''
+    const deleterJid = await resolveLidToPhone(conn, sourceDeleterJid)
     let deleterName = ''
     if (deleterJid && typeof conn?.getName === 'function') {
       deleterName = String(await safeCall(() => conn.getName(deleterJid)) || '').trim()
     }
     const deleterPhone = normalizeForDisplay(deleterJid)
-    privateHeader = `🗑️ Mensaje eliminado en *${sourceGroupName || 'chat privado'}* por *${deleterName || 'Desconocido'}*${deleterPhone ? ` (${deleterPhone})` : ''}.`
+    const handle = normalizeJid(deleterJid)
+    const mentionJid = handle ? `${handle}@s.whatsapp.net` : ''
+    if (mentionJid) privateMentions = [mentionJid]
+    privateHeader = `🗑️ *MENSAJE ELIMINADO*\n📍 Chat: *${sourceGroupName || 'chat privado'}*\n👤 ${handle ? `@${handle}` : `*${deleterName || 'Desconocido'}*`}${deleterName && handle ? ` · ${deleterName}` : ''}${deleterPhone ? ` · +${deleterPhone.replace(/^\+/, '')}` : ''}`
   }
   const groupHeader = options.groupTarget ? await formatGroupDeleteNotice(conn, payload, protocolKey) : null
   const sendToTargets = async (payloadMessage) => {
@@ -481,7 +486,7 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
         : isGroupDestination && groupHeader
           ? `${groupHeader}\n\n${payloadMessage.text || ''}`
           : payloadMessage.text || ''
-      await conn.sendMessage(target, { ...payloadMessage, text: finalText })
+      await conn.sendMessage(target, { ...payloadMessage, text: finalText, ...(privateMentions.length ? { mentions: privateMentions } : {}) })
     }
   }
 
@@ -496,7 +501,7 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
     if (typeof conn.copyNForward !== 'function') return false
     for (const target of targets) {
       const header = options.privateTarget ? privateHeader : options.groupTarget ? groupHeader : null
-      if (header) await conn.sendMessage(target, { text: header })
+      if (header) await conn.sendMessage(target, { text: header, ...(options.privateTarget && privateMentions.length ? { mentions: privateMentions } : {}) })
       await conn.copyNForward(target, payload, true)
     }
     return true
@@ -516,17 +521,18 @@ const resendDeleted = async (conn, protocolKey, options = {}) => {
         : `${deleteNotice}${text ? `\n\n${text}` : ''}`
     const caption = captionPrefix
 
-    if (message.type === 'imageMessage') await conn.sendMessage(target, { image: buffer, caption })
-    else if (message.type === 'videoMessage') await conn.sendMessage(target, { video: buffer, caption })
+    const mediaMentions = options.privateTarget && privateMentions.length ? { mentions: privateMentions } : {}
+    if (message.type === 'imageMessage') await conn.sendMessage(target, { image: buffer, caption, ...mediaMentions })
+    else if (message.type === 'videoMessage') await conn.sendMessage(target, { video: buffer, caption, ...mediaMentions })
     else if (message.type === 'audioMessage') {
-      if (options.privateTarget || options.groupTarget) await conn.sendMessage(target, { text: caption })
+      if (options.privateTarget || options.groupTarget) await conn.sendMessage(target, { text: caption, ...mediaMentions })
       await conn.sendMessage(target, { audio: buffer, mimetype: message.content.mimetype || 'audio/ogg; codecs=opus', ptt: Boolean(message.content.ptt) })
     }
     else if (message.type === 'stickerMessage') {
-      if (options.privateTarget || options.groupTarget) await conn.sendMessage(target, { text: caption })
+      if (options.privateTarget || options.groupTarget) await conn.sendMessage(target, { text: caption, ...mediaMentions })
       await conn.sendMessage(target, { sticker: buffer })
     }
-    else await conn.sendMessage(target, { document: buffer, fileName: message.content.fileName || 'mensaje-borrado', mimetype: message.content.mimetype || 'application/octet-stream', caption })
+    else await conn.sendMessage(target, { document: buffer, fileName: message.content.fileName || 'mensaje-borrado', mimetype: message.content.mimetype || 'application/octet-stream', caption, ...mediaMentions })
   }
   return true
 }

@@ -192,6 +192,9 @@ const normalizeCatalogCharacter = (character) => {
     ...(normalizeJid(character?.addedBy || character?.suggestedBy)
       ? { addedBy: normalizeJid(character.addedBy || character.suggestedBy) }
       : {}),
+    ...(normalizeJid(character?.imageAddedBy)
+      ? { imageAddedBy: normalizeJid(character.imageAddedBy) }
+      : {}),
   }
 }
 
@@ -2590,7 +2593,6 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'addimg') {
-    if (!isAdminOrOwner(isOwner, isAdmin)) return conn.reply(m.chat, 'Solo los administradores del grupo pueden agregar imágenes.', m)
     const query = normalizeMudaeLabel(text)
     if (!query) return conn.reply(m.chat, `Uso: responde a una imagen con ${usedPrefix}addimg <nombre>.`, m)
     const imageMessage = getMudaeImage(m)
@@ -2635,7 +2637,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
               localMediaPath: uploaded.localMediaPath,
               mediaType: 'image',
               isGift: false,
-              addedBy: actor,
+              imageAddedBy: actor,
             }))
             lockedCatalog.pendingImageCharacters = lockedCatalog.pendingImageCharacters.filter((character) => character.id !== pending.id)
             await saveCatalog(lockedCatalog)
@@ -3660,8 +3662,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 
     const addedBy = normalizeJid(character.addedBy) || DEFAULT_CHARACTER_CREATOR
     const addedAt = Number(character.addedAt || character.createdAt || 0)
+    const imageAddedBy = normalizeJid(character.imageAddedBy)
     const claimedBy = normalizeJid(character.owner)
     const addedByPhone = await formatPhoneLabel(conn, m.chat, addedBy)
+    const imageAddedByPhone = imageAddedBy ? await formatPhoneLabel(conn, m.chat, imageAddedBy) : ''
     const claimedByPhone = claimedBy ? await formatPhoneLabel(conn, m.chat, claimedBy) : ''
     const mediaType = character.mediaType === 'video' || character.isGift ? 'GIF especial' : 'imagen'
     const lines = [
@@ -3673,6 +3677,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       `✍️ Agregado por: ${addedByPhone}`,
       `📅 Fecha de alta: ${addedAt ? new Date(addedAt).toLocaleString('es-AR') : 'No registrada'}`,
     ]
+    if (imageAddedBy) lines.splice(6, 0, 'Imagen agregada por: ' + imageAddedByPhone)
     return conn.sendMessage(m.chat, {
       text: `ℹ️ *FICHA DEL PERSONAJE*\n\n${lines.join('\n')}`,
     }, { quoted: m })

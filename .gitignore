@@ -23,9 +23,11 @@ pruebas/voices/*.onnx
 pruebas/voz-piper.wav
 /data/mudae/catalog.json
 /data/mudae/images/
+/data/mudae/import-preview/
 dataestesi/mudae/catalog.json
 
 /data/additional-owners.json
 /data/html-app-sources.json
 lib/custom-html-apps.json
 data/impostor-palabras.json
+mudae/**

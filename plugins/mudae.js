@@ -789,14 +789,16 @@ const makeMudaeCloudinaryPublicId = (source = '') => {
 
 const localMediaFilename = (id, mediaType = 'image') => `${String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_')}.${mediaType === 'video' ? 'mp4' : 'webp'}`
 
-const storeLocalMudaeMedia = async (id, buffer, mediaType = 'image') => {
+const storeLocalMudaeMedia = async (id, buffer, mediaType = 'image', alreadyWebp = false) => {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('No hay contenido para guardar la imagen local de Mudae.')
   await fs.mkdir(localImageDirectory, { recursive: true })
   const filename = localMediaFilename(id, mediaType)
   const destination = path.join(localImageDirectory, filename)
   const output = mediaType === 'video'
     ? buffer
-    : await sharp(buffer, { animated: false }).rotate().resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer()
+    : alreadyWebp
+      ? buffer
+      : await sharp(buffer, { animated: false }).rotate().resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer()
   await fs.writeFile(destination, output)
   return `images/${filename}`
 }
@@ -981,13 +983,18 @@ export const saveMudaeAdminCharacter = async ({ id = '', name: rawName, album: r
   return { id: character.id, name: character.name, album: character.album, value: character.value }
 })
 
-export const uploadRemoteMudaeImage = async (imageUrl, source = imageUrl) => {
-  const response = await fetch(imageUrl, { signal: AbortSignal.timeout(30000) })
-  if (!response.ok) throw new Error(`No se pudo descargar la imagen original (HTTP ${response.status}).`)
-  const buffer = await response.buffer()
-  const uploaded = await uploadCloudinaryMedia({ file: buffer, mimeType: response.headers.get('content-type') || 'image/jpeg', publicId: makeMudaeCloudinaryPublicId(source) })
+export const uploadRemoteMudaeImage = async (imageUrl, source = imageUrl, preparedWebp = null) => {
+  let buffer = preparedWebp
+  let mimeType = 'image/webp'
+  if (!buffer) {
+    const response = await fetch(imageUrl, { signal: AbortSignal.timeout(30000) })
+    if (!response.ok) throw new Error(`No se pudo descargar la imagen original (HTTP ${response.status}).`)
+    buffer = await response.buffer()
+    mimeType = response.headers.get('content-type') || 'image/jpeg'
+  }
+  const uploaded = await uploadCloudinaryMedia({ file: buffer, mimeType, publicId: makeMudaeCloudinaryPublicId(source) })
   const id = crypto.randomUUID()
-  return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer) }
+  return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer, 'image', Boolean(preparedWebp)) }
 }
 
 const deleteCloudinaryMedia = async (publicId, mediaType = 'image') => {

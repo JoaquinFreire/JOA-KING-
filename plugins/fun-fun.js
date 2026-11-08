@@ -118,6 +118,31 @@ const answers = [
 ['Todo indica que sí, pero no cantes victoria.', '🍀 Va para *sí*, con cautela.'],
 ['Mmm… yo no me confiaría.', '🎲 Está complicado; mejor no apostar todo a que sí.'],
 ]
+answers.push(
+['Sí, pero dale tiempo.', '⏳ La respuesta es *sí*; las cosas buenas no siempre salen de una.'],
+['No parece que sí, al menos por ahora.', '🌫️ Por ahora el oráculo se inclina por el *no*.'],
+['Sí, y más de lo que imaginás.', '✨ Las señales vienen fuertes: *sí*.'],
+['No, mejor no te metas en esa.', '🚧 El oráculo marca un *no* y recomienda tomar distancia.'],
+['Puede que sí, si te animás a dar el primer paso.', '👣 Hay un *sí* posible, pero depende de vos.'],
+['Ni sí ni no: falta un dato clave.', '🧩 El oráculo todavía no puede cerrar la respuesta.'],
+['Sí, aunque va a llevar más paciencia de la que pensás.', '🪴 Pinta para *sí*, pero dejá que madure.'],
+['No es el momento; más adelante puede cambiar.', '🕰️ Hoy la respuesta es *no*. El futuro queda abierto.'],
+['Me late que sí.', '💓 La intuición del oráculo dice *sí*.'],
+['Me late que no.', '🧊 La intuición del oráculo dice *no*.'],
+['Sí, pero no te duermas: hacé tu parte.', '🛠️ Hay buenas chances, siempre que pongas manos a la obra.'],
+['No cuentes con eso todavía.', '🎲 El resultado viene flojo: mejor no darlo por hecho.'],
+['Todo se está acomodando para que sí.', '🌟 El panorama mejora y apunta a un *sí*.'],
+['Por ahora, las chances de que no son más altas.', '📉 El oráculo se inclina por un *no*, aunque no es definitivo.'],
+['Sí, pero capaz no de la forma que esperás.', '🌀 Se viene un *sí* con algún giro inesperado.'],
+['No te conviene, aunque tengas ganas.', '🧭 El oráculo dice *no*: buscá una opción que te haga mejor.'],
+['Diría que sí, pero preguntá de nuevo con un mate de por medio.', '🧉 Hay un *sí* tímido escondido por acá.'],
+['No por poquito.', '🤏 Casi, pero la respuesta de hoy es *no*.'],
+['Sí, con buenas chances.', '🍀 La suerte acompaña: pinta para *sí*.'],
+['No está perdido, pero hoy no sale.', '🌧️ El *no* de hoy no tiene por qué ser para siempre.'],
+['El oráculo se la juega: sí.', '🔮 Sin vueltas ni misterio: *sí*.'],
+['El oráculo se la juega: no.', '🔮 Sin vueltas ni misterio: *no*.'],
+['Quizás: hay señales para los dos lados.', '⚖️ Todavía está muy parejo; no hay veredicto claro.'],
+)
 const [answer, style] = pickRandom(answers)
 return conn.reply(m.chat, `🔮 *CONSULTA AL ORÁCULO* 🔮\n\n❔ ${questionDisplay}\n\n${style}\n💬 _${answer}_`, m)
 }

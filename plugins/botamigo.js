@@ -26,12 +26,25 @@ const getTimeKey = (date) => `${String(date.getHours()).padStart(2, '0')}:${Stri
 const getFixedMessage = (id, groupName, date) => {
   const weekday = new Intl.DateTimeFormat('es', { weekday: 'long' }).format(date)
   const greetings = {
-    morning: `☀️🌷 ¡Muy buenos días, ${groupName}! 🌷☀️\n\nHoy es ${weekday}, una nueva oportunidad para empezar con una sonrisa, agradecer lo lindo que tenemos cerca y llenar el día de buenos momentos. Que cada cosa que hagan hoy salga mejor de lo esperado, que no les falten motivos para reír, personas que les hagan bien y energía para cumplir todo lo que se propongan. Tómense un ratito para disfrutar algo rico, respirar profundo y recordar que incluso los días comunes pueden traer sorpresas hermosas. ¡Que tengan un día precioso, lleno de luz, cariño y buenas noticias! 💛✨🌈`,
-    afternoon: `🌤️💛 ¡Muy buenas tardes, ${groupName}! 💛🌤️\n\nOjalá la tarde les esté regalando un momento de calma, una charla linda o una razón inesperada para sonreír. Si el día viene intenso, hagan una pausa, tomen algo rico y sigan de a poquito: también cuenta todo lo que ya hicieron. Que lo que queda del día venga con buena energía, buenas noticias y mucho cariño para todos. 🌻☕✨`,
-    night: `🌙✨ Buenas noches, ${groupName} ✨🌙\n\nQue esta noche les dé el descanso que se merecen y les permita soltar las preocupaciones del día. Ojalá se vayan a dormir con el corazón tranquilo, agradeciendo algún momento bonito y sabiendo que mañana habrá una nueva oportunidad para intentarlo, disfrutar y compartir. Descansen mucho, cuídense y que tengan sueños preciosos. 💤💫🤍`,
+    morning: [
+      `☀️🌷 ¡Muy buenos días, ${groupName}! 🌷☀️\n\nHoy es ${weekday}, una nueva oportunidad para empezar con una sonrisa, agradecer lo lindo que tenemos cerca y llenar el día de buenos momentos. Que cada cosa que hagan hoy salga mejor de lo esperado, que no les falten motivos para reír, personas que les hagan bien y energía para cumplir todo lo que se propongan. Tómense un ratito para disfrutar algo rico, respirar profundo y recordar que incluso los días comunes pueden traer sorpresas hermosas. ¡Que tengan un día precioso, lleno de luz, cariño y buenas noticias! 💛✨🌈`,
+      `🌞🌼 ¡Buen día, ${groupName}! 🌼🌞\n\nArranca este ${weekday} con una página nueva: ojalá les encuentre de buen humor, con algo rico para desayunar y ganas de que pasen cosas lindas. Que el trabajo, el estudio y cada pendiente se hagan más llevaderos, que aparezca una buena noticia cuando menos la esperen y que siempre haya alguien cerca para compartir una risa. Vayan a su ritmo, celebren lo que salga bien y no se olviden de hacer una pausa. ¡Que tengan un día hermoso! ☕💛✨`,
+      `🌻☀️ ¡Muy buenos días, gente de ${groupName}! ☀️🌻\n\nYa llegó el ${weekday}, así que arriba de a poquito, estiren los brazos y prepárense algo rico. No hace falta tener todo resuelto para que hoy sea un buen día: alcanza con avanzar un paso, cruzarse con buena gente y encontrar algún motivo para sonreír. Ojalá les sobren energía, paciencia y buenos momentos, y que al final del día puedan decir: “che, no estuvo nada mal”. ¡A disfrutarlo! 🌈🧉💛`,
+    ],
+    afternoon: [
+      `🌤️💛 ¡Muy buenas tardes, ${groupName}! 💛🌤️\n\nOjalá la tarde les esté regalando un momento de calma, una charla linda o una razón inesperada para sonreír. Si el día viene intenso, hagan una pausa, tomen algo rico y sigan de a poquito: también cuenta todo lo que ya hicieron. Que lo que queda del día venga con buena energía, buenas noticias y mucho cariño para todos. 🌻☕✨`,
+      `🌷☕ ¡Buenas tardes, gente de ${groupName}! ☕🌷\n\nA esta altura del día ya se ganaron una pausa, aunque sea cortita: aflojen los hombros, tomen agua o un mate y respiren un segundo. Ojalá lo que queda venga más tranquilo, aparezca una charla que les alegre la tarde y cada pendiente se acomode sin tanto drama. Lo que ya hicieron también vale, así que no se exijan de más. ¡Les mando un abrazo grande y mucha buena onda! 💛🌤️`,
+      `🌞🌼 ¡Muy buenas tardes, ${groupName}! 🌼🌞\n\nQue esta tarde les traiga un poquito de sol aunque el día esté nublado, algo rico para compartir y noticias que den ganas de festejar. Si todavía queda mucho por hacer, vayan de a una cosa por vez; si ya terminaron, disfruten ese merecido descanso. Ojalá encuentren un ratito para ustedes y cierren el día con una sonrisa. ¡Que siga la buena energía por acá! 🧉✨`,
+    ],
+    night: [
+      `🌙✨ Buenas noches, ${groupName} ✨🌙\n\nQue esta noche les dé el descanso que se merecen y les permita soltar las preocupaciones del día. Ojalá se vayan a dormir con el corazón tranquilo, agradeciendo algún momento bonito y sabiendo que mañana habrá una nueva oportunidad para intentarlo, disfrutar y compartir. Descansen mucho, cuídense y que tengan sueños preciosos. 💤💫🤍`,
+      `🌜🕯️ Buenas noches, gente de ${groupName} 🕯️🌜\n\nSe va terminando el día: dejen para mañana lo que pueda esperar, pónganse cómodos y regálense un rato de calma. Ojalá hoy haya habido aunque sea una pequeña cosa que les hizo bien, y que mañana llegue con nuevas oportunidades y menos apuro. Gracias por compartir un pedacito del día por acá. Descansen, cuídense mucho y sueñen lindo. 🌟💤🤍`,
+      `🌙💫 ¡Que descansen, ${groupName}! 💫🌙\n\nPor hoy ya hicieron bastante. Suelten un poco las preocupaciones, tomen aire y quédense con lo bueno, aunque haya sido algo chiquito: una risa, una charla o un momento de tranquilidad. Mañana habrá otra oportunidad para probar, aprender y disfrutar. Que tengan una noche serena, un descanso reparador y sueños de esos que te dejan de buen humor al despertar. 💤✨🌷`,
+    ],
     'wake-up': `🔥⏰ ¡Prendanlooo! ⏰🔥\n\n¡Arriba esa energía, que el grupo no se va a activar solo! 😴😂 Vayan despertando de a poquito, estiren los brazos, tomen agüita y pónganle onda a este horario misterioso. ¡Que nadie se quede dormido justo cuando empieza la diversión! 🚀☕🤣`,
   }
-  return greetings[id]
+  const message = greetings[id]
+  return Array.isArray(message) ? message[Math.floor(Math.random() * message.length)] : message
 }
 
 const getBotAmigoState = (chat) => {
@@ -73,9 +86,13 @@ const sendDueMessages = async (conn) => {
     if (!dueMessages.length) continue
 
     let groupName = 'este grupo'
+    let participantIds = []
     try {
       const metadata = await conn.groupMetadata(groupId)
       groupName = String(metadata?.subject || groupName)
+      participantIds = (metadata?.participants || [])
+        .map((participant) => String(participant?.id || participant?.jid || ''))
+        .filter((jid) => jid && jid !== botJid)
     } catch (error) {
       console.error(`[BOTAMIGO] No se pudo obtener el nombre del grupo ${groupId}:`, error?.message || error)
     }
@@ -86,9 +103,14 @@ const sendDueMessages = async (conn) => {
       if (state.lastSent[lastSentKey] === dateKey || inFlight.has(flightKey)) continue
       inFlight.add(flightKey)
       try {
-        const content = message.fixed
+        let content = message.fixed
           ? getFixedMessage(message.id, groupName, now)
           : String(message.text || '').replace(/\{grupo\}/gi, groupName)
+        if (['morning', 'afternoon', 'night'].includes(message.id) && participantIds.length && Math.random() < 0.3) {
+          const taggedJid = participantIds[Math.floor(Math.random() * participantIds.length)]
+          const taggedNumber = taggedJid.split('@')[0].split(':')[0]
+          content += `\n\nY hoy le toca a @${taggedNumber} poner la buena onda del grupo 😄`
+        }
         const mentions = typeof conn.parseMention === 'function' ? conn.parseMention(content) : []
         await conn.sendMessage(groupId, { text: content, mentions })
         state.lastSent[lastSentKey] = dateKey

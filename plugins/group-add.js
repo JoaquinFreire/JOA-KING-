@@ -28,7 +28,7 @@ handler.before = (m, { match }) => {
   const prefix = match?.[0]?.[0]
   if (!prefix || typeof m.text !== 'string') return false
   const input = m.text.slice(prefix.length).trim()
-  return /^add\s+(?:cmd|chiste|impostor|impostorc)(?:\s|$)/i.test(input)
+  return /^add\s+(?:cmd|chiste|impostor|impostorc|tv)(?:\s|$)/i.test(input)
 }
 
 export default handler

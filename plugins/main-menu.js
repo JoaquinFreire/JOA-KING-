@@ -423,18 +423,22 @@ let txt = `
 > 𓃦 Ver rankings y fichas; %gpjs muestra el top 20 por valor y oculta los GIF no reclamados; %overpj muestra GIF antes del reclamo (owner).
  ✿  *%info mudae • %infomudae • %infopj <personaje>*
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
- ✿  *%addpj / %sugpj / %aceptarpj*
-> 𓃦 Cada 8 personajes aceptados que aportes, recibís un reclamo extra; no se acumula más de uno sin usar.
- ✿  *%ainfo <álbum>*
-> 𓃦 Ver los personajes del álbum y sus valores.
+ ✿  *%addalbum <nombre> • %addpj <álbum> + <nombre>*
+> 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada 8 aceptados suma progreso para un reclamo extra.
+ ✿  *%ainfo <álbum> [página] • %pjsimg [página] • %pjsimg + <álbum>*
+> 𓃦 Consultar álbumes paginados y listar personajes pendientes de imagen, en general o por álbum.
+ ✿  *%addimg <nombre>*
+> 𓃦 Responde a una imagen para completar personajes pendientes; cada 15 imágenes aceptadas suma progreso para un reclamo extra.
  ✿  *%albumespj*
 > 𓃦 Ver todos los álbumes y cuántos personajes tiene cada uno.
  ✿  *%wish • %wishremove • %wishlist*
 > 𓃦 Guardar hasta 3 deseados y ganar monedas extra si lo reclamás cuando aparece.
  ✿  *%votarpj <personaje>*
 > 𓃦 Votar una vez cada 24 horas para sumar 125 (50 si ya está reclamado) y habilitar una tirada.
- ✿  *%addpj / %sugpj / %aceptarpj / %denegarpj / %addalbum / %editpj / %delpj / %delalbum*
-> 𓃦 Sugerí personajes con imagen; admins agregan normales y solo el owner puede agregar gifts con GIF/video.
+ ✿  *%sugpj / %aprobarpj / %denegarpj • %sugalb / %aprobaralb / %denegaralb*
+> 𓃦 Los owners revisan y resuelven las sugerencias de personajes y álbumes.
+ ✿  *%editpj / %delpj / %delalbum*
+> 𓃦 Administrar personajes y álbumes (owner); los gifts con GIF/video también son solo para el owner.
  ✿  *%onmudae • %offmudae*
 > 𓃦 Activar o desactivar Mudae en este grupo (owner).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───

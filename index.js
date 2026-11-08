@@ -142,6 +142,10 @@ const mudaeAdminRequest = async (request, response, requestUrl) => {
 			const body = await readJsonBody(request, 64 * 1024)
 			return sendJson(response, 200, { album: await mudae.saveMudaeAdminAlbum(body.name) })
 		}
+		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/albums/rename') {
+			const body = await readJsonBody(request, 64 * 1024)
+			return sendJson(response, 200, await mudae.renameMudaeAdminAlbum(body.currentName, body.newName))
+		}
 		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/characters/move-album') {
 			const body = await readJsonBody(request, 1024 * 1024)
 			return sendJson(response, 200, await mudae.moveMudaeAdminCharacters(body.ids, body.album))

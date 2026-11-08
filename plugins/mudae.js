@@ -20,6 +20,7 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIM_COOLDOWN: 60 * 60 * 1000,
   CLAIM_DURATION: 60 * 1000,
   EXTRA_CLAIM_CHARACTER_THRESHOLD: 8,
+  EXTRA_CLAIM_IMAGE_THRESHOLD: 15,
   KIOSK_PRICES: Object.freeze({
     extraRolls: 70,
     extraClaim: 240,
@@ -115,6 +116,7 @@ const defaultState = (groupId) => ({
   albums: [],
   characters: [],
   pendingCharacterSuggestions: [],
+  pendingAlbumSuggestions: [],
   resetMessage: '',
   users: {},
   rollCounts: {},
@@ -127,6 +129,7 @@ const defaultState = (groupId) => ({
   pendingVotes: {},
   guessVoteCredits: {},
   acceptedCharacterAdds: {},
+  acceptedImageAdds: {},
   bonusClaimCredits: {},
   wallets: {},
   claimPurchaseCooldowns: {},
@@ -147,6 +150,7 @@ const defaultCatalog = () => ({
   version: 1,
   albums: [],
   characters: [],
+  pendingImageCharacters: [],
   deletedCharacterIds: [],
   createdAt: Date.now(),
   updatedAt: Date.now(),
@@ -191,6 +195,8 @@ const normalizeCatalogCharacter = (character) => {
   }
 }
 
+const normalizeUnparenthesizedName = (value) => normalizeMudaeIdentity(String(value || '').replace(/\s*\([^)]*\)/g, ''))
+
 const findCatalogCharacterIndex = (catalog, character) => {
   const identity = makeCharacterIdentity(character?.album, character?.name || character?.nombre)
   return catalog.characters.findIndex((item) => makeCharacterIdentity(item.album, item.name) === identity)
@@ -224,6 +230,10 @@ const loadCatalog = async () => {
     let migrated = false
     if (!Array.isArray(catalog.deletedCharacterIds)) {
       catalog.deletedCharacterIds = []
+      migrated = true
+    }
+    if (!Array.isArray(catalog.pendingImageCharacters)) {
+      catalog.pendingImageCharacters = []
       migrated = true
     }
     const deletedCharacterIds = [...new Set(catalog.deletedCharacterIds.map((id) => String(id || '').trim()).filter(Boolean))]
@@ -271,6 +281,22 @@ const loadCatalog = async () => {
 
     catalog.albums = albums
     catalog.characters = characters
+    catalog.pendingImageCharacters = catalog.pendingImageCharacters
+      .map((character) => ({
+        id: String(character?.id || crypto.randomUUID()),
+        name: normalizeMudaeLabel(character?.name || character?.nombre),
+        album: normalizeMudaeLabel(character?.album || character?.serie),
+        value: Number(character?.value || MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE),
+      }))
+      .filter((character) => character.name && character.album && !characters.some((item) =>
+        normalizeUnparenthesizedName(item.name) === normalizeUnparenthesizedName(character.name)
+      ))
+    for (const character of catalog.pendingImageCharacters) {
+      if (!albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(character.album))) {
+        albums.push(character.album)
+        migrated = true
+      }
+    }
     if (migrated) await saveCatalog(catalog)
     else {
       catalogCache = catalog
@@ -430,6 +456,10 @@ const loadState = async (groupId) => {
       state.pendingCharacterSuggestions = []
       migrated = true
     }
+    if (!Array.isArray(state.pendingAlbumSuggestions)) {
+      state.pendingAlbumSuggestions = []
+      migrated = true
+    }
     if (!Array.isArray(state.albums) || !Array.isArray(state.characters) || !state.users || typeof state.users !== 'object') {
       throw new Error('El archivo de Mudae no tiene una estructura válida.')
     }
@@ -450,6 +480,7 @@ const loadState = async (groupId) => {
       'voteCooldowns',
       'pendingVotes',
       'acceptedCharacterAdds',
+      'acceptedImageAdds',
       'bonusClaimCredits',
       'claimantAliases',
       'wallets',
@@ -721,6 +752,14 @@ const findPendingCharacterSuggestions = (state, query) => {
   return suggestions.filter((item) => normalizeMudaeIdentity(item.name).includes(normalized))
 }
 
+const findPendingAlbumSuggestions = (state, query) => {
+  const normalized = normalizeMudaeIdentity(query)
+  if (!normalized) return []
+  const suggestions = Array.isArray(state.pendingAlbumSuggestions) ? state.pendingAlbumSuggestions : []
+  const exact = suggestions.filter((item) => normalizeMudaeIdentity(item.name) === normalized)
+  return exact.length ? exact : suggestions.filter((item) => normalizeMudaeIdentity(item.name).includes(normalized))
+}
+
 const updateCatalogCharacterValue = async (state, characterId, amount) => withCatalogLock(async () => {
   const catalog = await loadCatalog()
   const catalogCharacter = catalog.characters.find((character) => character.id === characterId)
@@ -925,6 +964,29 @@ export const saveMudaeAdminAlbum = async (rawName) => withCatalogLock(async () =
   return name
 })
 
+export const renameMudaeAdminAlbum = async (rawCurrentName, rawNewName) => withCatalogLock(async () => {
+  const currentName = normalizeMudaeLabel(rawCurrentName)
+  const newName = normalizeMudaeLabel(rawNewName)
+  if (!currentName || !newName) throw new Error('Elige el álbum y escribe el nuevo nombre.')
+  const catalog = await loadCatalog()
+  const index = catalog.albums.findIndex((album) => normalizeMudaeIdentity(album) === normalizeMudaeIdentity(currentName))
+  if (index < 0) throw new Error('Ese álbum ya no existe. Recarga el panel e intenta de nuevo.')
+  const previousName = catalog.albums[index]
+  const existing = catalog.albums.find((album) => normalizeMudaeIdentity(album) === normalizeMudaeIdentity(newName))
+  if (existing && normalizeMudaeIdentity(existing) !== normalizeMudaeIdentity(previousName)) {
+    throw new Error(`Ya existe el álbum "${existing}".`)
+  }
+  catalog.albums[index] = newName
+  for (const character of catalog.characters) {
+    if (normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(previousName)) character.album = newName
+  }
+  for (const character of catalog.pendingImageCharacters) {
+    if (normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(previousName)) character.album = newName
+  }
+  await saveCatalog(catalog)
+  return { previousName, album: newName, count: catalog.characters.filter((character) => normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(newName)).length }
+})
+
 export const moveMudaeAdminCharacters = async (rawIds, rawAlbum) => withCatalogLock(async () => {
   const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map((id) => String(id || '').trim()).filter(Boolean))]
   const name = normalizeMudaeLabel(rawAlbum)
@@ -934,7 +996,8 @@ export const moveMudaeAdminCharacters = async (rawIds, rawAlbum) => withCatalogL
   const selectedIds = new Set(ids)
   const characters = catalog.characters.filter((character) => selectedIds.has(character.id))
   if (characters.length !== ids.length) throw new Error('Algunos personajes seleccionados ya no están en el catálogo. Recarga la página e intenta de nuevo.')
-  const album = addCatalogAlbum(catalog, name)
+  const album = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(name))
+  if (!album) throw new Error('El álbum no existe. Créalo primero desde Administrar álbumes.')
   for (const character of characters) character.album = album
   await saveCatalog(catalog)
   return { album, count: characters.length }
@@ -955,7 +1018,8 @@ export const saveMudaeAdminCharacter = async ({ id = '', name: rawName, album: r
   )
   if (duplicate) throw new Error(`Ya existe el personaje "${duplicate.name}"; los nombres deben ser únicos.`)
 
-  const album = addCatalogAlbum(catalog, requestedAlbum)
+  const album = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(requestedAlbum))
+  if (!album) throw new Error('Elige un álbum existente. Para crear uno, usa Administrar álbumes.')
   const uploaded = imageBuffer?.length ? await uploadCharacterImage(imageBuffer, imageMimeType) : null
   const character = {
     ...(existing || {}),
@@ -1654,12 +1718,36 @@ const recordAcceptedCharacterContribution = (state, contributor) => {
   }
 }
 
+const recordAcceptedImageContribution = (state, contributor) => {
+  const jid = normalizeJid(contributor)
+  if (!jid) return { progress: 0, creditsAdded: 0, bonusCredits: 0 }
+  state.acceptedImageAdds = state.acceptedImageAdds || {}
+  state.bonusClaimCredits = state.bonusClaimCredits || {}
+  const threshold = MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD
+  const total = (Number(state.acceptedImageAdds[jid]) || 0) + 1
+  const creditsEarned = Math.floor(total / threshold)
+  const progress = total % threshold
+  state.acceptedImageAdds[jid] = progress
+  const currentCredits = Number(state.bonusClaimCredits[jid]) || 0
+  const creditsAdded = creditsEarned > 0 && currentCredits < 1 ? 1 : 0
+  if (creditsAdded) state.bonusClaimCredits[jid] = 1
+  return { progress, creditsAdded, bonusCredits: Number(state.bonusClaimCredits[jid]) || 0 }
+}
+
 const formatContributionReward = (contribution, contributor) => {
   const tag = contributor ? `@${contributor.split('@')[0]}` : 'Tu aporte'
   const remaining = MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD - contribution.progress
   return contribution.creditsAdded
     ? `\n🎉 ¡${tag} sumó ${contribution.creditsAdded} reclamo${contribution.creditsAdded === 1 ? '' : 's'} extra${contribution.creditsAdded === 1 ? '' : 's'}! Tiene ${contribution.bonusCredits} disponible${contribution.bonusCredits === 1 ? '' : 's'} y necesita ${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} personajes aceptados para el próximo.`
     : `\n🎴 Aporte aceptado de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} para su próximo reclamo extra; faltan ${remaining}.`
+}
+
+const formatImageContributionReward = (contribution, contributor) => {
+  const tag = contributor ? `@${contributor.split('@')[0]}` : 'Tu aporte'
+  const remaining = MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD - contribution.progress
+  return contribution.creditsAdded
+    ? `\n🎉 ¡${tag} sumó un reclamo extra por sus imágenes! Tiene ${contribution.bonusCredits} disponible y necesita ${MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD} imágenes agregadas para el próximo.`
+    : `\n🖼️ Aporte de imágenes de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD}; faltan ${remaining} para su reclamo extra.`
 }
 
 const replyAmbiguous = async (conn, m, matches) => {
@@ -1843,7 +1931,12 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   registerReactionListener(conn)
 
   const commandName = String(command || '').toLowerCase()
-  const action = commandName === 'wishl' ? 'wishlist' : commandName === 'wishr' ? 'wishremove' : commandName
+  const action = commandName === 'wishl' ? 'wishlist'
+    : commandName === 'wishr' ? 'wishremove'
+      : commandName === 'aprobarpj' ? 'aceptarpj'
+        : commandName === 'denegarpj' ? 'denegarpj'
+          : commandName === 'denegarb' ? 'denegaralb'
+            : commandName
   const actor = getActorJid(m)
 
   if (action === 'edit') {
@@ -1990,13 +2083,17 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if ((action === 'info' && normalizeMudaeIdentity(text) === 'mudae') || action === 'infomudae') {
     const current = await loadState(m.chat)
+    const catalog = await loadCatalog()
     let claimed = 0
     for (const character of current.characters) {
       if (character.owner) claimed += 1
     }
-    const total = current.characters.length
-    const remaining = total - claimed
-    const remainingPercent = total ? ((remaining / total) * 100).toFixed(1) : '0.0'
+    const total = catalog.characters.length + catalog.pendingImageCharacters.length
+    const withImage = catalog.characters.length
+    const withoutImage = catalog.pendingImageCharacters.length
+    const imagePercent = total ? ((withImage / total) * 100).toFixed(1) : '0.0'
+    const remaining = current.characters.length - claimed
+    const remainingPercent = current.characters.length ? ((remaining / current.characters.length) * 100).toFixed(1) : '0.0'
     const enabledAt = Number(current.enabledAt || current.createdAt) || 0
     const enabledDate = enabledAt
       ? `${new Date(enabledAt).toLocaleString('es-AR')}${current.enabledAt ? '' : ' (fecha aproximada)'}`
@@ -2013,6 +2110,9 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       `╭━━━〔 🎴 *ESTADO DE MUDAE* 〕━━━╮
 ${status}
 
+Personajes con imagen: *${withImage.toLocaleString('es-AR')}* (${imagePercent}%)
+Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((withoutImage / total) * 100).toFixed(1) : '0.0'}%)
+
 📚 Álbumes: *${current.albums.length.toLocaleString('es-AR')}*
 🎴 Personajes totales: *${total.toLocaleString('es-AR')}*
 👑 Reclamados: *${claimed.toLocaleString('es-AR')}*
@@ -2027,12 +2127,13 @@ ${status}
   if (action === 'menumudae') {
     const current = await loadState(m.chat)
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
-      ? `\n\n*ADMIN*\n• %addalbum <nombre> · crea un álbum.\n• %addpj <álbum> + <nombre> · agrega un personaje.\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
+      ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album; cualquier integrante puede sugerirlo.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %addimg <nombre> · responde a una imagen para agregarla; cada 15 imágenes aceptadas suma progreso para un reclamo extra.\n• %ainfo <álbum> [página] · muestra primero los personajes con imagen y al final los pendientes.`
     const ownerSection = isOwner || isROwner
-      ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aceptarpj / %denegarpj · acepta o rechaza propuestas.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
+      ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje; ❤️ reclama uno libre.\n• %votarpj <nombre> · vota, suma valor y habilita tiradas por 24 h.\n• %cd · consulta cuándo vuelven tus tiradas y reclamos.\n• %adivinarpj · adivina el personaje de una imagen en 10 minutos.\n• %muterw / %unmuterw · oculta o reactiva menciones cuando sale un personaje tuyo.\n\n*PERSONAJES*\n• %pjs [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum; %pjs + <álbum> muestra la tuya.\n• %verlibres [página] · explora personajes disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> (alias: %quitarpj) · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n    • %toppj · ranking de jugadores por valor total de sus personajes.\n• %gpjs · top 20 por valor; los regalos aún no reclamados aparecen ocultos.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %info mudae / %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · propone un intercambio.\n• Para ofrecer moneda: %cambiarpj <cantidad> + <tu pj> + <pj ajeno>.\n• Para pedir moneda: %cambiarpj <tu pj> + <pj ajeno> + <cantidad>.\n• Solo se acepta la oferta si quien paga tiene ese saldo. %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno propio a la venta.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado; empezás con 3 lugares.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado (alias: %wishremove).\n• %wishl · muestra tu wishlist (alias: %wishlist).\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por 150 (hasta 10 extra guardadas).\n• %comprarclaim · compra 1 reclamo por 600 (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en 300 y el precio sube con cada compra (máximo 16).${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje; ❤️ reclama uno libre.\n• %votarpj <nombre> · vota, suma valor y habilita tiradas por 24 h.\n• %cd · consulta cuándo vuelven tus tiradas y reclamos.\n• %adivinarpj · adivina el personaje de una imagen en 10 minutos.\n• %muterw / %unmuterw · oculta o reactiva menciones cuando sale un personaje tuyo.\n\n*PERSONAJES*\n• %pjs [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum; %pjs + <álbum> muestra la tuya.\n• %verlibres [página] · explora personajes disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> (alias: %quitarpj) · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n    • %toppj · ranking de jugadores por valor total de sus personajes.\n• %gpjs · top 20 por valor; los regalos aún no reclamados aparecen ocultos.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %info mudae / %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · propone un intercambio.\n• Para ofrecer moneda: %cambiarpj <cantidad> + <tu pj> + <pj ajeno>.\n• Para pedir moneda: %cambiarpj <tu pj> + <pj ajeno> + <cantidad>.\n• Solo se acepta la oferta si quien paga tiene ese saldo. %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno propio a la venta.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado; empezás con 3 lugares.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado (alias: %wishremove).\n• %wishl · muestra tu wishlist (alias: %wishlist).\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por 150 (hasta 10 extra guardadas).\n• %comprarclaim · compra 1 reclamo por 600 (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en 300 y el precio sube con cada compra (máximo 16).${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -2194,7 +2295,7 @@ ${status}
       }
       for (const key of [
         'rollCounts', 'rollCooldowns', 'claimCounts', 'claimCooldowns', 'tradeCooldowns',
-        'voteCooldowns', 'pendingVotes', 'guessVoteCredits', 'acceptedCharacterAdds', 'bonusClaimCredits',
+        'voteCooldowns', 'pendingVotes', 'guessVoteCredits', 'acceptedCharacterAdds', 'acceptedImageAdds', 'bonusClaimCredits',
       ]) {
         for (const identity of Object.keys(current[key] || {})) {
           if (aliases.has(normalizeJid(identity))) delete current[key][identity]
@@ -2235,10 +2336,78 @@ ${status}
     return sendLongText(
       conn,
       m.chat,
-      `SUGERENCIAS PENDIENTES (${suggestions.length})\n\n${entries.map(({ line }) => line).join('\n\n')}\n\nAcepta con *${usedPrefix}aceptarpj <nombre>* o deniega con *${usedPrefix}denegarpj <nombre>*.`,
+      `SUGERENCIAS PENDIENTES (${suggestions.length})\n\n${entries.map(({ line }) => line).join('\n\n')}\n\nAprueba con *${usedPrefix}aprobarpj <nombre>* o deniega con *${usedPrefix}denegarpj <nombre>*.`,
       m,
       [...new Set(entries.map(({ mentionJid }) => mentionJid).filter(Boolean))]
     )
+  }
+
+  if (action === 'sugalb') {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden revisar sugerencias de álbumes.', m)
+    const suggestions = [...(state.pendingAlbumSuggestions || [])]
+      .sort((left, right) => Number(left.suggestedAt || 0) - Number(right.suggestedAt || 0))
+    if (!suggestions.length) return conn.reply(m.chat, 'No hay sugerencias de álbumes pendientes en este grupo.', m)
+    const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
+    const entries = await Promise.all(suggestions.map(async (item, index) => {
+      const suggester = normalizeJid(item.suggestedBy)
+      const { label, mentionJid } = await getUserDisplay(suggester)
+      const who = mentionJid ? `@${mentionJid.split('@')[0]} (${label})` : label
+      const date = new Date(Number(item.suggestedAt || Date.now())).toLocaleString('es-AR')
+      return { line: `${index + 1}. *${item.name}*\n   Sugirió: ${who}\n   Fecha: ${date}`, mentionJid }
+    }))
+    return sendLongText(conn, m.chat,
+      `SUGERENCIAS DE ÁLBUMES (${suggestions.length})\n\n${entries.map(({ line }) => line).join('\n\n')}\n\nAprueba con *${usedPrefix}aprobaralb <nombre>* o deniega con *${usedPrefix}denegaralb <nombre>*; también puedes usar *${usedPrefix}addalbum <nombre>* para sugerir uno.`,
+      m,
+      [...new Set(entries.map(({ mentionJid }) => mentionJid).filter(Boolean))]
+    )
+  }
+
+  if (action === 'aprobaralb') {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden aprobar sugerencias de álbumes.', m)
+    const query = String(text || '').trim()
+    if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}aprobaralb <nombre>`, m)
+    const matches = findPendingAlbumSuggestions(state, query)
+    if (matches.length > 1) return conn.reply(m.chat, `Coincide con varias sugerencias:\n${matches.map((item) => `• ${item.name}`).join('\n')}\nEscribe el nombre completo.`, m)
+    if (!matches.length) return conn.reply(m.chat, 'No encontré una sugerencia pendiente con ese nombre.', m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const freshMatches = findPendingAlbumSuggestions(current, query)
+      if (freshMatches.length > 1) return conn.reply(m.chat, `Coincide con varias sugerencias:\n${freshMatches.map((item) => `• ${item.name}`).join('\n')}\nEscribe el nombre completo.`, m)
+      const suggestion = freshMatches[0]
+      if (!suggestion) return conn.reply(m.chat, 'Esa sugerencia ya no está pendiente.', m)
+      let created = false
+      await withCatalogLock(async () => {
+        const catalog = await loadCatalog()
+        created = !catalog.albums.some((album) => normalizeMudaeIdentity(album) === normalizeMudaeIdentity(suggestion.name))
+        if (created) addCatalogAlbum(catalog, suggestion.name)
+        if (created) await saveCatalog(catalog)
+        syncStateWithCatalog(current, catalog)
+      })
+      current.pendingAlbumSuggestions = current.pendingAlbumSuggestions.filter((item) => item.id !== suggestion.id)
+      await saveState(current)
+      return conn.reply(m.chat, created
+        ? `✅ Álbum *${suggestion.name}* aprobado y agregado al catálogo global.`
+        : `✅ *${suggestion.name}* ya existía en el catálogo; quité la sugerencia pendiente.`, m)
+    })
+  }
+
+  if (action === 'denegaralb') {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden denegar sugerencias de álbumes.', m)
+    const query = String(text || '').trim()
+    if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}denegaralb <nombre>`, m)
+    const matches = findPendingAlbumSuggestions(state, query)
+    if (matches.length > 1) return conn.reply(m.chat, `Coincide con varias sugerencias:\n${matches.map((item) => `• ${item.name}`).join('\n')}\nEscribe el nombre completo.`, m)
+    if (!matches.length) return conn.reply(m.chat, 'No encontré una sugerencia pendiente con ese nombre.', m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const freshMatches = findPendingAlbumSuggestions(current, query)
+      if (freshMatches.length > 1) return conn.reply(m.chat, `Coincide con varias sugerencias:\n${freshMatches.map((item) => `• ${item.name}`).join('\n')}\nEscribe el nombre completo.`, m)
+      const suggestion = freshMatches[0]
+      if (!suggestion) return conn.reply(m.chat, 'Esa sugerencia ya no está pendiente.', m)
+      current.pendingAlbumSuggestions = current.pendingAlbumSuggestions.filter((item) => item.id !== suggestion.id)
+      await saveState(current)
+      return conn.reply(m.chat, `🗑️ Sugerencia de álbum *${suggestion.name}* denegada.`, m)
+    })
   }
 
   if (action === 'aceptarpj') {
@@ -2265,10 +2434,12 @@ ${status}
         addedAt: acceptedAt,
       }
       const identity = normalizeMudaeIdentity(accepted.name)
+      let alreadyAdded = false
       await withCatalogLock(async () => {
         const catalog = await loadCatalog()
         if (catalog.characters.some((item) => normalizeMudaeIdentity(item.name) === identity)) {
-          throw new Error('Ya existe un personaje con ese nombre en el catalogo global.')
+          alreadyAdded = true
+          return
         }
         catalog.characters.push(normalizeCatalogCharacter(accepted))
         addCatalogAlbum(catalog, accepted.album)
@@ -2276,6 +2447,14 @@ ${status}
         syncStateWithCatalog(current, catalog)
       })
       current.pendingCharacterSuggestions = current.pendingCharacterSuggestions.filter((item) => item.id !== suggestion.id)
+      if (alreadyAdded) {
+        await saveState(current)
+        await deleteCloudinaryMedia(suggestion.cloudinaryPublicId, suggestion.mediaType || 'image').catch((error) => {
+          console.error('[MUDAE] No se pudo borrar el medio de una sugerencia ya agregada:', error?.stack || error)
+        })
+        await removeLocalMudaeMedia(suggestion.localMediaPath)
+        return conn.reply(m.chat, `*${suggestion.name}* ya estaba en el catálogo; quité la sugerencia pendiente sin duplicarlo.`, m)
+      }
       const contribution = recordAcceptedCharacterContribution(current, suggester)
       const bonusCharacter = await adjustInventoryValue(current, suggester, 69, false)
       await saveState(current)
@@ -2356,23 +2535,132 @@ ${status}
   }
 
   if (action === 'addalbum') {
-    if (!isAdminOrOwner(isOwner, isAdmin)) return conn.reply(m.chat, 'Solo los administradores del grupo pueden crear álbumes.', m)
     const album = normalizeMudaeLabel(text)
     if (!album) return conn.reply(m.chat, `Uso: ${usedPrefix}addalbum <nombre>`, m)
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
-      const added = await withCatalogLock(async () => {
-        const catalog = await loadCatalog()
-        if (catalog.albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))) return false
-        addCatalogAlbum(catalog, album)
-        await saveCatalog(catalog)
-        syncStateWithCatalog(current, catalog)
-        return true
+      const catalog = await loadCatalog()
+      if (catalog.albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))) {
+        return conn.reply(m.chat, 'Ese álbum ya existe en el catálogo global.', m)
+      }
+      current.pendingAlbumSuggestions = Array.isArray(current.pendingAlbumSuggestions) ? current.pendingAlbumSuggestions : []
+      if (current.pendingAlbumSuggestions.some((item) => normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(album))) {
+        return conn.reply(m.chat, 'Ese álbum ya tiene una sugerencia pendiente en este grupo.', m)
+      }
+      current.pendingAlbumSuggestions.push({
+        id: crypto.randomUUID(),
+        name: album,
+        suggestedBy: actor,
+        suggestedAt: Date.now(),
       })
-      if (!added) return conn.reply(m.chat, 'Ese álbum ya existe en el catálogo global.', m)
       await saveState(current)
-      return conn.reply(m.chat, `📚 *ÁLBUM CREADO PARA TODOS LOS GRUPOS*\n${album}`, m)
+      return conn.reply(m.chat, `📚 *SUGERENCIA DE ÁLBUM ENVIADA*\n${album}\nUn owner puede revisarla con ${usedPrefix}sugalb.`, m)
     })
+  }
+
+  if (action === 'pjsimg') {
+    const catalog = await loadCatalog()
+    const inputText = String(text || '').trim()
+    let page = 1
+    let albumQuery = ''
+    if (inputText.startsWith('+')) {
+      const match = /^\+\s*(.+?)(?:\s+(\d+))?$/.exec(inputText)
+      if (!match) return conn.reply(m.chat, `Uso: ${usedPrefix}pjsimg + <álbum> [página]`, m)
+      albumQuery = normalizeMudaeIdentity(match[1])
+      page = Number(match[2] || 1)
+    } else if (inputText) {
+      if (!/^\d+$/.test(inputText)) return conn.reply(m.chat, `Uso: ${usedPrefix}pjsimg [página] o ${usedPrefix}pjsimg + <álbum> [página]`, m)
+      page = Number(inputText)
+    }
+    if (!Number.isInteger(page) || page < 1) return conn.reply(m.chat, `Uso: ${usedPrefix}pjsimg [página]`, m)
+    const album = albumQuery
+      ? catalog.albums.find((item) => normalizeMudaeIdentity(item) === albumQuery)
+      : null
+    if (albumQuery && !album) return conn.reply(m.chat, `No encontré el álbum "${String(inputText).replace(/^\+\s*/, '').replace(/\s+\d+$/, '')}".`, m)
+    const pending = catalog.pendingImageCharacters
+      .filter((character) => !album || normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(album))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+    if (!pending.length) return conn.reply(m.chat, album ? `📚 *${album}* no tiene personajes sin imagen.` : 'No hay personajes pendientes de imagen.', m)
+    const pageSize = 50
+    const totalPages = Math.ceil(pending.length / pageSize)
+    if (page > totalPages) return conn.reply(m.chat, `Esa página no existe. Hay ${totalPages}; usa ${usedPrefix}pjsimg${album ? ` + ${album}` : ''} 1.`, m)
+    const rows = pending.slice((page - 1) * pageSize, page * pageSize)
+      .map((character, index) => `${(page - 1) * pageSize + index + 1}. *${character.name}* · ${character.album}`)
+    return sendLongText(conn, m.chat, `🖼️ *PERSONAJES SIN IMAGEN*${album ? ` · ${album}` : ''}\nPágina ${page}/${totalPages} · ${pending.length} pendientes\n\n${rows.join('\n')}`, m)
+  }
+
+  if (action === 'addimg') {
+    if (!isAdminOrOwner(isOwner, isAdmin)) return conn.reply(m.chat, 'Solo los administradores del grupo pueden agregar imágenes.', m)
+    const query = normalizeMudaeLabel(text)
+    if (!query) return conn.reply(m.chat, `Uso: responde a una imagen con ${usedPrefix}addimg <nombre>.`, m)
+    const imageMessage = getMudaeImage(m)
+    if (!imageMessage) return conn.reply(m.chat, `No detecté una imagen. Responde a una imagen o envíala con ${usedPrefix}addimg <nombre>.`, m)
+    try {
+      return await withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        const catalog = await loadCatalog()
+        const identity = normalizeUnparenthesizedName(query)
+        const matches = catalog.pendingImageCharacters.filter((character) =>
+          normalizeUnparenthesizedName(character.name) === identity
+        )
+        if (matches.length > 1) {
+          return conn.reply(m.chat, `Ese nombre coincide con varios pendientes:\n${matches.map((character) => `• ${character.name} · ${character.album}`).join('\n')}\nEscribe un nombre único o resuelve el duplicado en la importación.`, m)
+        }
+        const pending = matches[0]
+        if (!pending) {
+          const alreadyAdded = catalog.characters.find((character) => normalizeUnparenthesizedName(character.name) === identity)
+          return conn.reply(m.chat, alreadyAdded
+            ? `*${alreadyAdded.name}* ya tiene una imagen en el catálogo.`
+            : 'No encontré ese nombre entre los personajes sin imagen. Usa %pjsimg para ver la lista.', m)
+        }
+        const media = typeof imageMessage.download === 'function'
+          ? await imageMessage.download()
+          : await conn.downloadM(imageMessage.media, 'image')
+        if (!Buffer.isBuffer(media) || !media.length) throw new Error('No se pudo descargar la imagen.')
+        getCloudinaryCredentials()
+        const mimeType = imageMessage.media?.mimetype || 'image/jpeg'
+        const uploaded = await uploadCharacterImage(media, mimeType)
+        try {
+          await withCatalogLock(async () => {
+            const lockedCatalog = await loadCatalog()
+            const lockedPending = lockedCatalog.pendingImageCharacters.find((character) => character.id === pending.id)
+            if (!lockedPending) throw new Error('Ese personaje ya recibió una imagen.')
+            if (lockedCatalog.characters.some((character) =>
+              normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(lockedPending.name)
+            )) throw new Error('Ya hay otro personaje con ese nombre en el catálogo.')
+            lockedCatalog.characters.push(normalizeCatalogCharacter({
+              ...lockedPending,
+              imageUrl: uploaded.imageUrl,
+              cloudinaryPublicId: uploaded.cloudinaryPublicId,
+              localMediaPath: uploaded.localMediaPath,
+              mediaType: 'image',
+              isGift: false,
+              addedBy: actor,
+            }))
+            lockedCatalog.pendingImageCharacters = lockedCatalog.pendingImageCharacters.filter((character) => character.id !== pending.id)
+            await saveCatalog(lockedCatalog)
+            syncStateWithCatalog(current, lockedCatalog)
+          })
+        } catch (saveError) {
+          await removeLocalMudaeMedia(uploaded.localMediaPath)
+          try {
+            await deleteCloudinaryMedia(uploaded.cloudinaryPublicId, 'image')
+          } catch (cleanupError) {
+            console.error('[MUDAE] No se pudo limpiar una imagen sin registrar:', cleanupError?.stack || cleanupError)
+          }
+          throw saveError
+        }
+        const contribution = recordAcceptedImageContribution(current, actor)
+        await saveState(current)
+        return conn.sendMessage(m.chat, {
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls.${formatImageContributionReward(contribution, actor)}`,
+          mentions: actor ? [actor] : [],
+        }, { quoted: m })
+      })
+    } catch (error) {
+      console.error('[MUDAE] No se pudo agregar la imagen:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo agregar la imagen.\n> ${error.message}`, m)
+    }
   }
 
   if (action === 'addpj' || action === 'addchar') {
@@ -2392,7 +2680,7 @@ ${status}
         const current = await loadState(m.chat)
         const catalog = await loadCatalog()
         const album = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(parts[0]))
-        if (!album) return conn.reply(m.chat, `No existe el album "${parts[0]}". Crealo primero con %addalbum.`, m)
+        if (!album) return conn.reply(m.chat, `No existe el álbum "${parts[0]}". Sugiérelo con %addalbum y espera a que un owner lo apruebe.`, m)
         const identity = normalizeMudaeIdentity(parts[1])
         if (catalog.characters.some((item) => normalizeMudaeIdentity(item.name) === identity)) {
           return conn.reply(m.chat, 'Ya existe un personaje con ese nombre en el catalogo global. Los nombres deben ser unicos.', m)
@@ -3213,23 +3501,40 @@ ${status}
   }
 
   if (action === 'ainfo') {
-    const albumQuery = normalizeMudaeIdentity(text)
-    if (!albumQuery) return conn.reply(m.chat, `Uso: ${usedPrefix}ainfo <álbum>`, m)
+    const catalog = await loadCatalog()
+    const inputParts = String(text || '').trim().split(/\s+/).filter(Boolean)
+    let page = 1
+    if (inputParts.length > 1 && /^\d+$/.test(inputParts.at(-1))) page = Number(inputParts.pop())
+    const albumQuery = normalizeMudaeIdentity(inputParts.join(' '))
+    if (!albumQuery) return conn.reply(m.chat, `Uso: ${usedPrefix}ainfo <álbum> [página]`, m)
     const album = state.albums.find((item) => normalizeMudaeIdentity(item) === albumQuery)
-    if (!album) return conn.reply(m.chat, `No encontré el álbum "${String(text).trim()}".`, m)
+    if (!album) return conn.reply(m.chat, `No encontré el álbum "${inputParts.join(' ')}".`, m)
+    if (!Number.isInteger(page) || page < 1) return conn.reply(m.chat, `Uso: ${usedPrefix}ainfo <álbum> [página]`, m)
     const characters = state.characters
       .filter((character) => normalizeMudaeIdentity(character.album) === albumQuery)
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-    if (!characters.length) return conn.reply(m.chat, `📚 *${album}* todavía no tiene personajes.`, m)
+    const missing = catalog.pendingImageCharacters
+      .filter((character) => normalizeMudaeIdentity(character.album) === albumQuery)
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+    const totalEntries = characters.length + missing.length
+    if (!totalEntries) return conn.reply(m.chat, `📚 *${album}* todavía no tiene personajes.`, m)
+    const pageSize = 50
+    const totalPages = Math.ceil(totalEntries / pageSize)
+    if (page > totalPages) return conn.reply(m.chat, `Esa página no existe. Hay ${totalPages}; usa ${usedPrefix}ainfo ${album} 1 para empezar.`, m)
+    const combined = [
+      ...characters.map((character) => ({ type: 'character', character })),
+      ...missing.map((character) => ({ type: 'missing', character })),
+    ]
+    const pageItems = combined.slice((page - 1) * pageSize, page * pageSize)
     const getUserDisplay = createGroupUserDisplayResolver(conn, m.chat, groupMetadata)
-    const lines = await Promise.all(characters.map(async (character, index) => {
-      if (!character.owner && (character.isGift || character.mediaType === 'video')) {
-        return `${index + 1}. 🔒 *Bloqueado* — GIF oculto`
-      }
+    const lines = await Promise.all(pageItems.map(async ({ type, character }, index) => {
+      const number = (page - 1) * pageSize + index + 1
+      if (type === 'missing') return `${number}. *${character.name}* — 🖼️ Sin imagen`
+      if (!character.owner && (character.isGift || character.mediaType === 'video')) return `${number}. 🔒 *Bloqueado* — GIF oculto`
       const owner = character.owner ? await getUserDisplay(character.owner) : null
-      return `${index + 1}. *${character.name}* — ${formatMoney(character.value)}${owner ? ` · 👑 ${owner.label}` : ''}`
+      return `${number}. *${character.name}* — ${formatMoney(character.value)}${owner ? ` · 👑 ${owner.label}` : ''}`
     }))
-    return sendLongText(conn, m.chat, `📚 *PERSONAJES DE ${album.toLocaleUpperCase('es')}* (👑 = reclamado)\n${lines.join('\n')}\n🎴 Total: ${characters.length}`, m)
+    return sendLongText(conn, m.chat, `📚 *PERSONAJES DE ${album.toLocaleUpperCase('es')}* (👑 = reclamado)\nPágina ${page}/${totalPages}\n${lines.join('\n')}\n🎴 Total: ${totalEntries} · Sin imagen: ${missing.length}`, m)
   }
 
   if (action === 'toppj') {
@@ -3475,25 +3780,26 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)',
-  'sugpj (owner)', 'aceptarpj <nombre> (owner)', 'denegarpj <nombre> (owner)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'addimg <nombre> (responde a una imagen)',
+  'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
+  'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
   'editimgpj <álbum> + <nombre> (alias: editimpj; responde a una imagen nueva; owner)',
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tuyo> + <del otro> [+ cantidad]', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
-  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum>', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
 ]
 handler.tags = ['mudae']
 handler.command = [
-  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aceptarpj', 'denegarpj', 'editpj', 'editimgpj', 'editimpj', 'delpj',
+  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
-  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
+  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
 ]
 handler.group = true

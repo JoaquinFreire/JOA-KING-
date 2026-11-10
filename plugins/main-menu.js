@@ -433,8 +433,8 @@ let txt = `
 > 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada 8 aceptados suma progreso para un reclamo extra.
  ✿  *%pjsimg [página] • %pjsimg + <álbum>*
 > 𓃦 Listar personajes pendientes de imagen, en general o por álbum.
- ✿  *%imgpj • %imgp <nombre>*
-> 𓃦 Buscar una imagen en Pinterest; reaccioná ❤️ para guardarla o 😂 para ver otra durante 1 minuto.
+ ✿  *%imgpj [nombre] • %imgp [nombre]*
+> 𓃦 Buscar una imagen aleatoria o para ese personaje; reaccioná ❤️ para guardar cualquiera de las imágenes mostradas o 😂 para ver otra durante 1 minuto.
  ✿  *%addimg <nombre>*
 > 𓃦 Responde a una imagen para completar personajes pendientes; cada 15 imágenes aceptadas suma progreso para un reclamo extra.
  ✿  *%albumespj*

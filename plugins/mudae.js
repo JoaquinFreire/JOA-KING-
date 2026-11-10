@@ -22,6 +22,7 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIM_DURATION: 60 * 1000,
   EXTRA_CLAIM_CHARACTER_THRESHOLD: 8,
   EXTRA_CLAIM_IMAGE_THRESHOLD: 15,
+  EXTRA_CLAIM_CREDIT_CAP: 5,
   KIOSK_PRICES: Object.freeze({
     extraRolls: 70,
     extraClaim: 240,
@@ -1751,11 +1752,9 @@ const recordAcceptedCharacterContribution = (state, contributor) => {
   const creditsEarned = Math.floor(total / threshold)
   const progress = total % threshold
   state.acceptedCharacterAdds[jid] = progress
-  const currentCredits = Number(state.bonusClaimCredits[jid]) || 0
-  const creditsAdded = creditsEarned > 0 && currentCredits < 1 ? 1 : 0
-  if (creditsAdded) {
-    state.bonusClaimCredits[jid] = 1
-  }
+  const currentCredits = Math.max(0, Number(state.bonusClaimCredits[jid]) || 0)
+  const creditsAdded = Math.min(creditsEarned, Math.max(0, MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP - currentCredits))
+  if (creditsAdded) state.bonusClaimCredits[jid] = currentCredits + creditsAdded
   return {
     progress,
     creditsAdded,
@@ -1773,9 +1772,9 @@ const recordAcceptedImageContribution = (state, contributor) => {
   const creditsEarned = Math.floor(total / threshold)
   const progress = total % threshold
   state.acceptedImageAdds[jid] = progress
-  const currentCredits = Number(state.bonusClaimCredits[jid]) || 0
-  const creditsAdded = creditsEarned > 0 && currentCredits < 1 ? 1 : 0
-  if (creditsAdded) state.bonusClaimCredits[jid] = 1
+  const currentCredits = Math.max(0, Number(state.bonusClaimCredits[jid]) || 0)
+  const creditsAdded = Math.min(creditsEarned, Math.max(0, MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP - currentCredits))
+  if (creditsAdded) state.bonusClaimCredits[jid] = currentCredits + creditsAdded
   return { progress, creditsAdded, bonusCredits: Number(state.bonusClaimCredits[jid]) || 0 }
 }
 
@@ -1797,27 +1796,33 @@ const formatImageContributionReward = (contribution, contributor) => {
 
 const clearImageSearchSession = (session) => {
   if (session?.timer) clearTimeout(session.timer)
-  if (session?.messageId) imageSearchSessions.delete(`${session.groupId}:${session.messageId}`)
+  for (const messageId of session?.messageIds || []) {
+    const key = `${session.groupId}:${messageId}`
+    if (imageSearchSessions.get(key)?.session === session) imageSearchSessions.delete(key)
+  }
+  session?.messageIds?.clear()
 }
 
 const sendImageSearchResult = async (conn, session, quoted = null) => {
   const result = session.images[session.index]
   const imageUrl = result?.image_large_url || result?.image_medium_url || result?.image_small_url
   if (!imageUrl) throw new Error('Pinterest no devolvió una URL de imagen válida.')
+  if (!session.expiresAt) session.expiresAt = Date.now() + 60 * 1000
   const message = await conn.sendMessage(session.groupId, {
     image: { url: imageUrl },
-    caption: `🔎 Búsqueda: ${session.query}\n❤️ Guardar · 😂 Otra imagen (1 min)`,
+    caption: `🔎 Búsqueda: ${session.query}\n❤️ Guardar · 😂 Otra imagen (1 min; también puedes guardar una imagen anterior)`,
   }, quoted ? { quoted } : {})
   const messageId = message?.key?.id
   if (!messageId) throw new Error('No se pudo identificar el mensaje para recibir reacciones.')
-  session.messageId = messageId
-  session.expiresAt = Date.now() + 60 * 1000
+  if (session.expiresAt <= Date.now()) return message
+  session.messageIds ||= new Set()
+  session.messageIds.add(messageId)
   const key = `${session.groupId}:${messageId}`
-  imageSearchSessions.set(key, session)
-  session.timer = setTimeout(() => {
-    if (imageSearchSessions.get(key) === session) imageSearchSessions.delete(key)
-  }, 60 * 1000)
-  session.timer.unref?.()
+  imageSearchSessions.set(key, { session, index: session.index })
+  if (!session.timer) {
+    session.timer = setTimeout(() => clearImageSearchSession(session), Math.max(0, session.expiresAt - Date.now()))
+    session.timer.unref?.()
+  }
   return message
 }
 
@@ -1863,25 +1868,28 @@ const processReaction = async (conn, update) => {
   if (!isGroupJid(groupId) || !messageId || !userJid) return
 
   await withGroupLock(groupId, async () => {
-    const imageSession = imageSearchSessions.get(`${groupId}:${messageId}`)
-    if (imageSession) {
+    const imageSessionEntry = imageSearchSessions.get(`${groupId}:${messageId}`)
+    if (imageSessionEntry) {
+      const { session: imageSession, index: imageIndex } = imageSessionEntry
       if (imageSession.expiresAt <= Date.now()) {
         clearImageSearchSession(imageSession)
         return
       }
       if (imageSession.requester !== userJid || imageSession.processing) return
       if (reactionText === '😂') {
-        clearImageSearchSession(imageSession)
         imageSession.index += 1
         if (imageSession.index >= imageSession.images.length) {
-          await conn.sendMessage(groupId, { text: 'No quedan más imágenes para esa búsqueda.' })
+          await conn.sendMessage(groupId, { text: 'No quedan más imágenes para esa búsqueda; todavía puedes guardar cualquiera de las imágenes mostradas durante el minuto.' })
           return
         }
+        imageSession.processing = true
         try {
           await sendImageSearchResult(conn, imageSession)
         } catch (error) {
           console.error('[MUDAE] No se pudo enviar la siguiente imagen sugerida:', error?.stack || error)
           await conn.sendMessage(groupId, { text: `No se pudo mostrar la siguiente imagen.\n> ${error.message}` })
+        } finally {
+          imageSession.processing = false
         }
         return
       }
@@ -1897,9 +1905,9 @@ const processReaction = async (conn, update) => {
           await conn.sendMessage(groupId, { text: `*${imageSession.name}* ya no está pendiente de imagen.` })
           return
         }
-        const imageUrl = imageSession.images[imageSession.index]?.image_large_url ||
-          imageSession.images[imageSession.index]?.image_medium_url ||
-          imageSession.images[imageSession.index]?.image_small_url
+        const imageUrl = imageSession.images[imageIndex]?.image_large_url ||
+          imageSession.images[imageIndex]?.image_medium_url ||
+          imageSession.images[imageIndex]?.image_small_url
         const uploaded = await uploadRemoteMudaeImage(imageUrl, `${imageSession.album}-${imageSession.name}`)
         await savePendingCharacterImage(state, pending.id, uploaded, userJid)
         const contribution = recordAcceptedImageContribution(state, userJid)
@@ -2257,7 +2265,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj · busca una imagen para un personaje sin foto al azar.\n• %imgp <nombre> · busca una imagen para ese personaje.\n• Reacciona ❤️ para guardarla o 😂 para ver otra (dura 1 minuto).\n• %addimg <nombre> · responde a una imagen para agregarla.`
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %addimg <nombre> · responde a una imagen para agregarla.`
     const ownerSection = isOwner || isROwner
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
@@ -2722,13 +2730,11 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const catalog = await loadCatalog()
     const input = String(text || '').trim()
     let pending
-    if (action === 'imgpj') {
-      if (input) return conn.reply(m.chat, `Uso: ${usedPrefix}imgpj o ${usedPrefix}imgp <nombre sin imagen>.`, m)
+    if (!input) {
       const candidates = catalog.pendingImageCharacters
       if (!candidates.length) return conn.reply(m.chat, 'No hay personajes pendientes de imagen.', m)
       pending = candidates[Math.floor(Math.random() * candidates.length)]
     } else {
-      if (!input) return conn.reply(m.chat, `Uso: ${usedPrefix}imgp <nombre sin imagen>.`, m)
       const parts = input.split('+').map((part) => part.trim()).filter(Boolean)
       const matches = parts.length === 2
         ? catalog.pendingImageCharacters.filter((character) =>
@@ -3989,7 +3995,7 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj', 'imgp <nombre sin imagen>', 'addimg <nombre> (responde a una imagen)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
@@ -3998,7 +4004,7 @@ handler.help = [
   'rw', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
-  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj', 'imgp <nombre sin imagen>', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
 ]

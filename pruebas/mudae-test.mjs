@@ -523,7 +523,7 @@ try {
     characters: [secondCharacter],
     pendingCharacterSuggestions: [acceptedSuggestion],
     acceptedCharacterAdds: { [userTwo]: MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD - 1 },
-    bonusClaimCredits: { [userTwo]: 1 },
+    bonusClaimCredits: { [userTwo]: MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP - 1 },
   })), 'utf8')
   const suggestionDisplayGroup = '120363000000000025@g.us'
   const suggestedByLid = '207511361687632@lid'
@@ -563,7 +563,7 @@ try {
   assert.equal(acceptedCharacter.addedBy, userTwo, 'la aceptación debe conservar quién propuso el personaje')
   assert.ok(acceptedCharacter.addedAt, 'la aceptación debe guardar la fecha de alta')
   assert.equal(acceptedCharacterState.acceptedCharacterAdds[userTwo], 0, 'al llegar a siete aportes el progreso se reinicia')
-  assert.equal(acceptedCharacterState.bonusClaimCredits[userTwo], 2, 'los reclamos extra deben acumularse')
+  assert.equal(acceptedCharacterState.bonusClaimCredits[userTwo], MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP, 'los reclamos extra por aportes deben acumularse hasta cinco')
   assert.match(sent.at(-1).content.text, /reclamo extra/, 'la aceptación debe anunciar el reclamo extra ganado')
   await runCommand(conn, groupMessage(groupOne), 'votarpj', 'oku')
   assert.match(replies.at(-1).text, /voto pendiente/, 'votarpj debe resolver una palabra única que no esté al comienzo del nombre')

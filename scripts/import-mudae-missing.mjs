@@ -1,11 +1,15 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import readline from 'node:readline/promises'
-import { stdin as input, stdout as output } from 'node:process'
 import { makeCharacterIdentity, normalizeMudaeIdentity, normalizeMudaeLabel } from '../plugins/mudae.js'
 
-const sourceFile = path.resolve(process.argv[2] || 'mudae/1importaciones.json')
+const args = process.argv.slice(2)
+const dryRun = args.includes('--dry-run')
+const positionalArgs = args.filter((argument) => argument !== '--dry-run')
+if (positionalArgs.length > 1 || args.some((argument) => argument.startsWith('--') && argument !== '--dry-run')) {
+  throw new Error('Uso: npm run mudae:import-missing -- <archivo-personajes.json> [--dry-run]')
+}
+const sourceFile = path.resolve(positionalArgs[0] || 'mudae/1importaciones.json')
 const dataDirectory = process.env.MUDAE_DATA_DIR || path.join(process.cwd(), 'data', 'mudae')
 const catalogFile = process.env.MUDAE_CATALOG_FILE || path.join(dataDirectory, 'catalog.json')
 const readJson = async (file, fallback) => {
@@ -24,14 +28,15 @@ const writeJsonAtomic = async (file, value) => {
   await fs.rename(temporary, file)
 }
 const unparenthesizedIdentity = (name) => normalizeMudaeIdentity(String(name || '').replace(/\s*\([^)]*\)/g, ''))
-const identityExists = (catalog, name) => {
-  const identity = unparenthesizedIdentity(name)
-  return catalog.characters.some((character) => unparenthesizedIdentity(character.name) === identity) ||
-    catalog.pendingImageCharacters.some((character) => unparenthesizedIdentity(character.name) === identity)
+const albumIdentity = (album) => normalizeMudaeIdentity(album)
+const getAlbumSuffix = (album) => {
+  const words = String(album || '').match(/\p{L}[\p{L}\p{N}]*/gu) || []
+  return words.length > 1
+    ? words.map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('es')
+    : album
 }
 const makePendingId = (album, name) => `pending-${crypto.createHash('sha256').update(makeCharacterIdentity(album, name)).digest('hex').slice(0, 32)}`
 
-if (!input.isTTY || !output.isTTY) throw new Error('Este importador necesita una consola interactiva para resolver nombres repetidos.')
 const source = await readJson(sourceFile)
 if (!Array.isArray(source)) throw new Error(`El archivo ${sourceFile} debe contener un array de personajes.`)
 
@@ -49,70 +54,76 @@ catalog.characters = Array.isArray(catalog.characters) ? catalog.characters : []
 catalog.pendingImageCharacters = Array.isArray(catalog.pendingImageCharacters) ? catalog.pendingImageCharacters : []
 catalog.deletedCharacterIds = Array.isArray(catalog.deletedCharacterIds) ? catalog.deletedCharacterIds : []
 
-const prompt = readline.createInterface({ input, output })
+const getNameMatches = (name) => [...catalog.characters, ...catalog.pendingImageCharacters]
+  .filter((character) => unparenthesizedIdentity(character.name) === unparenthesizedIdentity(name))
+const existsInAlbum = (name, album) => getNameMatches(name)
+  .some((character) => albumIdentity(character.album) === albumIdentity(album))
 let added = 0
 let skipped = 0
 let renamed = 0
-try {
-  console.log(`Importación de ${source.length} personajes desde ${sourceFile}.`)
-  console.log('Los nombres entre paréntesis se conservan, pero se ignoran para detectar duplicados.')
-  for (const [index, item] of source.entries()) {
-    const sourceName = normalizeMudaeLabel(item?.nombre || item?.name)
-    const album = normalizeMudaeLabel(item?.serie || item?.album)
-    if (!sourceName || !album) {
-      skipped += 1
-      console.warn(`[${index + 1}/${source.length}] Omitido: falta el nombre o el álbum.`)
-      continue
-    }
-    if (item?.imagen || item?.imageUrl) {
-      skipped += 1
-      console.warn(`[${index + 1}/${source.length}] ${sourceName}: tiene imagen; este importador solo carga personajes pendientes de imagen.`)
-      continue
-    }
-
-    let name = sourceName
-    while (identityExists(catalog, name)) {
-      const existing = [...catalog.characters, ...catalog.pendingImageCharacters]
-        .filter((character) => unparenthesizedIdentity(character.name) === unparenthesizedIdentity(name))
-        .map((character) => `${character.name} · ${character.album}`)
-      console.log(`\n[${index + 1}/${source.length}] “${sourceName}” (${album}) repite un nombre sin considerar paréntesis:`)
-      for (const entry of existing) console.log(`  - ${entry}`)
-      const replacement = normalizeMudaeLabel(await prompt.question('Escribe un nombre nuevo (Enter para no agregarlo): '))
-      if (!replacement) {
-        name = ''
-        skipped += 1
-        break
-      }
-      if (replacement !== sourceName) renamed += 1
-      name = replacement
-    }
-    if (!name) continue
-
-    const existingAlbum = catalog.albums.find((entry) => normalizeMudaeIdentity(entry) === normalizeMudaeIdentity(album))
-    const normalizedAlbum = existingAlbum || album
-    if (!existingAlbum) catalog.albums.push(normalizedAlbum)
-    const id = makePendingId(normalizedAlbum, name)
-    if (catalog.deletedCharacterIds.includes(id)) {
-      skipped += 1
-      console.warn(`[${index + 1}/${source.length}] ${name}: figura eliminada anteriormente; omitida.`)
-      continue
-    }
-    catalog.pendingImageCharacters.push({
-      id,
-      name,
-      album: normalizedAlbum,
-      value: 1000,
-    })
-    added += 1
-    if (added % 50 === 0) {
-      await writeJsonAtomic(catalogFile, catalog)
-      console.log(`Guardados ${added} personajes sin imagen...`)
-    }
+console.log(`${dryRun ? 'Simulación' : 'Importación'} de ${source.length} personajes desde ${sourceFile}.`)
+console.log('Los nombres entre paréntesis se conservan, pero se ignoran para detectar duplicados.')
+for (const [index, item] of source.entries()) {
+  const sourceName = normalizeMudaeLabel(item?.nombre || item?.name)
+  const album = normalizeMudaeLabel(item?.serie || item?.album)
+  if (!sourceName || !album) {
+    skipped += 1
+    console.warn(`[${index + 1}/${source.length}] Omitido: falta el nombre o el álbum.`)
+    continue
   }
-  await writeJsonAtomic(catalogFile, catalog)
-} finally {
-  prompt.close()
-}
+  if (item?.imagen || item?.imageUrl) {
+    skipped += 1
+    console.warn(`[${index + 1}/${source.length}] ${sourceName}: tiene imagen; este importador solo carga personajes pendientes de imagen.`)
+    continue
+  }
 
-console.log(`\nImportación lista. Pendientes agregados: ${added}; renombrados: ${renamed}; omitidos: ${skipped}; álbumes: ${catalog.albums.length}.`)
-console.log(`Catálogo: ${catalogFile}`)
+  if (existsInAlbum(sourceName, album)) {
+    skipped += 1
+    console.log(`[${index + 1}/${source.length}] Omitido: ${sourceName} ya existe en ${album}.`)
+    continue
+  }
+
+  let name = sourceName
+  if (getNameMatches(sourceName).length) {
+    const baseName = `${sourceName} ${getAlbumSuffix(album)}`
+    name = baseName
+    let disambiguator = 2
+    while (getNameMatches(name).length) {
+      if (existsInAlbum(name, album)) break
+      name = `${baseName} ${disambiguator++}`
+    }
+    if (existsInAlbum(name, album)) {
+      skipped += 1
+      console.log(`[${index + 1}/${source.length}] Omitido: ${sourceName} ya tiene una variante en ${album}.`)
+      continue
+    }
+    renamed += 1
+    console.log(`[${index + 1}/${source.length}] Nombre repetido: "${sourceName}" → "${name}" (${album}).`)
+  }
+
+  const existingAlbum = catalog.albums.find((entry) => albumIdentity(entry) === albumIdentity(album))
+  const normalizedAlbum = existingAlbum || album
+  if (!existingAlbum) catalog.albums.push(normalizedAlbum)
+  const id = makePendingId(normalizedAlbum, name)
+  if (catalog.deletedCharacterIds.includes(id)) {
+    skipped += 1
+    console.warn(`[${index + 1}/${source.length}] ${name}: figura eliminada anteriormente; omitida.`)
+    continue
+  }
+  catalog.pendingImageCharacters.push({
+    id,
+    name,
+    album: normalizedAlbum,
+    value: 1000,
+  })
+  added += 1
+  if (!dryRun && added % 50 === 0) {
+    await writeJsonAtomic(catalogFile, catalog)
+    console.log(`Guardados ${added} personajes sin imagen...`)
+  }
+}
+if (!dryRun) await writeJsonAtomic(catalogFile, catalog)
+
+console.log(`\n${dryRun ? 'Simulación lista' : 'Importación lista'}. Pendientes ${dryRun ? 'que se agregarían' : 'agregados'}: ${added}; renombrados: ${renamed}; omitidos: ${skipped}; álbumes: ${catalog.albums.length}.`)
+if (dryRun) console.log('No se modificó el catálogo.')
+else console.log(`Catálogo: ${catalogFile}`)

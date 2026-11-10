@@ -8,6 +8,7 @@ import { Blob, FormData } from 'formdata-node'
 import Jimp from 'jimp'
 import sharp from 'sharp'
 import { beginCommandExecution } from '../lib/command-execution.js'
+import { searchPinterestImages } from './downloads-pinterest.js'
 
 export const MUDAE_CONFIG = Object.freeze({
   ROLL_COOLDOWN: 5000,
@@ -91,6 +92,7 @@ let catalogLoad = null
 const DEFAULT_CHARACTER_CREATOR = '5493513117202@s.whatsapp.net'
 const reactionListenerSymbol = Symbol.for('joa-king.mudae.reaction-listener')
 const guessGameTimers = new Map()
+const imageSearchSessions = new Map()
 const localMediaCache = new Map()
 const LOCAL_MEDIA_CACHE_LIMIT = 16 * 1024 * 1024
 let localMediaCacheSize = 0
@@ -1064,6 +1066,46 @@ export const uploadRemoteMudaeImage = async (imageUrl, source = imageUrl, prepar
   return { ...uploaded, localMediaPath: await storeLocalMudaeMedia(id, buffer, 'image', Boolean(preparedWebp)) }
 }
 
+const savePendingCharacterImage = async (state, pendingId, uploaded, contributor) => {
+  let catalogSaved = false
+  let savedCharacter
+  try {
+    await withCatalogLock(async () => {
+      const catalog = await loadCatalog()
+      const pending = catalog.pendingImageCharacters.find((character) => character.id === pendingId)
+      if (!pending) throw new Error('Ese personaje ya recibió una imagen.')
+      if (catalog.characters.some((character) =>
+        normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(pending.name)
+      )) throw new Error('Ya hay otro personaje con ese nombre en el catálogo.')
+      savedCharacter = normalizeCatalogCharacter({
+        ...pending,
+        imageUrl: uploaded.imageUrl,
+        cloudinaryPublicId: uploaded.cloudinaryPublicId,
+        localMediaPath: uploaded.localMediaPath,
+        mediaType: 'image',
+        isGift: false,
+        imageAddedBy: contributor,
+      })
+      catalog.characters.push(savedCharacter)
+      catalog.pendingImageCharacters = catalog.pendingImageCharacters.filter((character) => character.id !== pendingId)
+      await saveCatalog(catalog)
+      catalogSaved = true
+      syncStateWithCatalog(state, catalog)
+    })
+  } catch (error) {
+    if (!catalogSaved) {
+      await removeLocalMudaeMedia(uploaded.localMediaPath)
+      try {
+        await deleteCloudinaryMedia(uploaded.cloudinaryPublicId, 'image')
+      } catch (cleanupError) {
+        console.error('[MUDAE] No se pudo limpiar una imagen sin registrar:', cleanupError?.stack || cleanupError)
+      }
+    }
+    throw error
+  }
+  return savedCharacter
+}
+
 const deleteCloudinaryMedia = async (publicId, mediaType = 'image') => {
   if (!publicId) return
   const { cloudName, apiKey, apiSecret } = getCloudinaryCredentials()
@@ -1753,6 +1795,32 @@ const formatImageContributionReward = (contribution, contributor) => {
     : `\n🖼️ Aporte de imágenes de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD}; faltan ${remaining} para su reclamo extra.`
 }
 
+const clearImageSearchSession = (session) => {
+  if (session?.timer) clearTimeout(session.timer)
+  if (session?.messageId) imageSearchSessions.delete(`${session.groupId}:${session.messageId}`)
+}
+
+const sendImageSearchResult = async (conn, session, quoted = null) => {
+  const result = session.images[session.index]
+  const imageUrl = result?.image_large_url || result?.image_medium_url || result?.image_small_url
+  if (!imageUrl) throw new Error('Pinterest no devolvió una URL de imagen válida.')
+  const message = await conn.sendMessage(session.groupId, {
+    image: { url: imageUrl },
+    caption: `🔎 Búsqueda: ${session.query}\n❤️ Guardar · 😂 Otra imagen (1 min)`,
+  }, quoted ? { quoted } : {})
+  const messageId = message?.key?.id
+  if (!messageId) throw new Error('No se pudo identificar el mensaje para recibir reacciones.')
+  session.messageId = messageId
+  session.expiresAt = Date.now() + 60 * 1000
+  const key = `${session.groupId}:${messageId}`
+  imageSearchSessions.set(key, session)
+  session.timer = setTimeout(() => {
+    if (imageSearchSessions.get(key) === session) imageSearchSessions.delete(key)
+  }, 60 * 1000)
+  session.timer.unref?.()
+  return message
+}
+
 const replyAmbiguous = async (conn, m, matches) => {
   const lines = matches.map((character) => `• *${character.name}* — ${character.album}`)
   return conn.reply(m.chat, `Coincide en más de un álbum. Indicá álbum y personaje:\n${lines.join('\n')}`, m)
@@ -1795,6 +1863,60 @@ const processReaction = async (conn, update) => {
   if (!isGroupJid(groupId) || !messageId || !userJid) return
 
   await withGroupLock(groupId, async () => {
+    const imageSession = imageSearchSessions.get(`${groupId}:${messageId}`)
+    if (imageSession) {
+      if (imageSession.expiresAt <= Date.now()) {
+        clearImageSearchSession(imageSession)
+        return
+      }
+      if (imageSession.requester !== userJid || imageSession.processing) return
+      if (reactionText === '😂') {
+        clearImageSearchSession(imageSession)
+        imageSession.index += 1
+        if (imageSession.index >= imageSession.images.length) {
+          await conn.sendMessage(groupId, { text: 'No quedan más imágenes para esa búsqueda.' })
+          return
+        }
+        try {
+          await sendImageSearchResult(conn, imageSession)
+        } catch (error) {
+          console.error('[MUDAE] No se pudo enviar la siguiente imagen sugerida:', error?.stack || error)
+          await conn.sendMessage(groupId, { text: `No se pudo mostrar la siguiente imagen.\n> ${error.message}` })
+        }
+        return
+      }
+      if (reactionText !== '❤') return
+
+      imageSession.processing = true
+      try {
+        const state = await loadState(groupId)
+        const catalog = await loadCatalog()
+        const pending = catalog.pendingImageCharacters.find((character) => character.id === imageSession.characterId)
+        if (!pending) {
+          clearImageSearchSession(imageSession)
+          await conn.sendMessage(groupId, { text: `*${imageSession.name}* ya no está pendiente de imagen.` })
+          return
+        }
+        const imageUrl = imageSession.images[imageSession.index]?.image_large_url ||
+          imageSession.images[imageSession.index]?.image_medium_url ||
+          imageSession.images[imageSession.index]?.image_small_url
+        const uploaded = await uploadRemoteMudaeImage(imageUrl, `${imageSession.album}-${imageSession.name}`)
+        await savePendingCharacterImage(state, pending.id, uploaded, userJid)
+        const contribution = recordAcceptedImageContribution(state, userJid)
+        await saveState(state)
+        clearImageSearchSession(imageSession)
+        await conn.sendMessage(groupId, {
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls.${formatImageContributionReward(contribution, userJid)}`,
+          mentions: [userJid],
+        })
+      } catch (error) {
+        imageSession.processing = false
+        console.error('[MUDAE] No se pudo guardar la imagen sugerida:', error?.stack || error)
+        await conn.sendMessage(groupId, { text: `No se pudo guardar la imagen.\n> ${error.message}` })
+      }
+      return
+    }
+
     const state = await loadState(groupId)
     const now = Date.now()
     const rollIndex = state.activeRolls.findIndex((item) => item.messageId === messageId)
@@ -2129,14 +2251,17 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 
   if (action === 'menumudae') {
     const current = await loadState(m.chat)
+    const rollPackPrice = MUDAE_CONFIG.KIOSK_PRICES.extraRolls
+    const claimPrice = MUDAE_CONFIG.KIOSK_PRICES.extraClaim
+    const firstWishlistPrice = getWishlistUpgradePrice(MUDAE_CONFIG.WISHLIST_LIMIT)
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album; cualquier integrante puede sugerirlo.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %addimg <nombre> · responde a una imagen para agregarla; cada 15 imágenes aceptadas suma progreso para un reclamo extra.\n• %ainfo <álbum> [página] · muestra primero los personajes con imagen y al final los pendientes.`
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj · busca una imagen para un personaje sin foto al azar.\n• %imgp <nombre> · busca una imagen para ese personaje.\n• Reacciona ❤️ para guardarla o 😂 para ver otra (dura 1 minuto).\n• %addimg <nombre> · responde a una imagen para agregarla.`
     const ownerSection = isOwner || isROwner
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje; ❤️ reclama uno libre.\n• %votarpj <nombre> · vota, suma valor y habilita tiradas por 24 h.\n• %cd · consulta cuándo vuelven tus tiradas y reclamos.\n• %adivinarpj · adivina el personaje de una imagen en 10 minutos.\n• %muterw / %unmuterw · oculta o reactiva menciones cuando sale un personaje tuyo.\n\n*PERSONAJES*\n• %pjs [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum; %pjs + <álbum> muestra la tuya.\n• %verlibres [página] · explora personajes disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> (alias: %quitarpj) · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n    • %toppj · ranking de jugadores por valor total de sus personajes.\n• %gpjs · top 20 por valor; los regalos aún no reclamados aparecen ocultos.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %info mudae / %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · propone un intercambio.\n• Para ofrecer moneda: %cambiarpj <cantidad> + <tu pj> + <pj ajeno>.\n• Para pedir moneda: %cambiarpj <tu pj> + <pj ajeno> + <cantidad>.\n• Solo se acepta la oferta si quien paga tiene ese saldo. %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno propio a la venta.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado; empezás con 3 lugares.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado (alias: %wishremove).\n• %wishl · muestra tu wishlist (alias: %wishlist).\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por 150 (hasta 10 extra guardadas).\n• %comprarclaim · compra 1 reclamo por 600 (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en 300 y el precio sube con cada compra (máximo 16).${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 20 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -2592,6 +2717,63 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     return sendLongText(conn, m.chat, `🖼️ *PERSONAJES SIN IMAGEN*${album ? ` · ${album}` : ''}\nPágina ${page}/${totalPages} · ${pending.length} pendientes\n\n${rows.join('\n')}`, m)
   }
 
+  if (action === 'imgpj' || action === 'imgp') {
+    if (!actor) return conn.reply(m.chat, 'No pude identificarte para registrar quién agrega la imagen.', m)
+    const catalog = await loadCatalog()
+    const input = String(text || '').trim()
+    let pending
+    if (action === 'imgpj') {
+      if (input) return conn.reply(m.chat, `Uso: ${usedPrefix}imgpj o ${usedPrefix}imgp <nombre sin imagen>.`, m)
+      const candidates = catalog.pendingImageCharacters
+      if (!candidates.length) return conn.reply(m.chat, 'No hay personajes pendientes de imagen.', m)
+      pending = candidates[Math.floor(Math.random() * candidates.length)]
+    } else {
+      if (!input) return conn.reply(m.chat, `Uso: ${usedPrefix}imgp <nombre sin imagen>.`, m)
+      const parts = input.split('+').map((part) => part.trim()).filter(Boolean)
+      const matches = parts.length === 2
+        ? catalog.pendingImageCharacters.filter((character) =>
+          makeCharacterIdentity(character.album, character.name) === makeCharacterIdentity(parts[0], parts[1])
+        )
+        : catalog.pendingImageCharacters.filter((character) =>
+          normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(input)
+        )
+      if (matches.length > 1) return replyAmbiguous(conn, m, matches)
+      pending = matches[0]
+      if (!pending) {
+        const alreadyAdded = catalog.characters.find((character) =>
+          normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(input)
+        )
+        return conn.reply(m.chat, alreadyAdded
+          ? `*${alreadyAdded.name}* ya tiene una imagen.`
+          : 'No encontré ese personaje entre los que no tienen imagen. Revisa %pjsimg.', m)
+      }
+    }
+
+    const query = `${pending.album} ${pending.name}`
+    try {
+      const results = await searchPinterestImages(query)
+      const images = results.filter((result) =>
+        result?.image_large_url || result?.image_medium_url || result?.image_small_url
+      )
+      if (!images.length) return conn.reply(m.chat, `No encontré imágenes para *${query}* en Pinterest.`, m)
+      const session = {
+        groupId: m.chat,
+        requester: actor,
+        characterId: pending.id,
+        name: pending.name,
+        album: pending.album,
+        query,
+        images,
+        index: 0,
+      }
+      await sendImageSearchResult(conn, session, m)
+    } catch (error) {
+      console.error('[MUDAE] No se pudo buscar una imagen en Pinterest:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo buscar una imagen.\n> ${error.message}`, m)
+    }
+    return
+  }
+
   if (action === 'addimg') {
     const query = normalizeMudaeLabel(text)
     if (!query) return conn.reply(m.chat, `Uso: responde a una imagen con ${usedPrefix}addimg <nombre>.`, m)
@@ -2622,36 +2804,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         getCloudinaryCredentials()
         const mimeType = imageMessage.media?.mimetype || 'image/jpeg'
         const uploaded = await uploadCharacterImage(media, mimeType)
-        try {
-          await withCatalogLock(async () => {
-            const lockedCatalog = await loadCatalog()
-            const lockedPending = lockedCatalog.pendingImageCharacters.find((character) => character.id === pending.id)
-            if (!lockedPending) throw new Error('Ese personaje ya recibió una imagen.')
-            if (lockedCatalog.characters.some((character) =>
-              normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(lockedPending.name)
-            )) throw new Error('Ya hay otro personaje con ese nombre en el catálogo.')
-            lockedCatalog.characters.push(normalizeCatalogCharacter({
-              ...lockedPending,
-              imageUrl: uploaded.imageUrl,
-              cloudinaryPublicId: uploaded.cloudinaryPublicId,
-              localMediaPath: uploaded.localMediaPath,
-              mediaType: 'image',
-              isGift: false,
-              imageAddedBy: actor,
-            }))
-            lockedCatalog.pendingImageCharacters = lockedCatalog.pendingImageCharacters.filter((character) => character.id !== pending.id)
-            await saveCatalog(lockedCatalog)
-            syncStateWithCatalog(current, lockedCatalog)
-          })
-        } catch (saveError) {
-          await removeLocalMudaeMedia(uploaded.localMediaPath)
-          try {
-            await deleteCloudinaryMedia(uploaded.cloudinaryPublicId, 'image')
-          } catch (cleanupError) {
-            console.error('[MUDAE] No se pudo limpiar una imagen sin registrar:', cleanupError?.stack || cleanupError)
-          }
-          throw saveError
-        }
+        await savePendingCharacterImage(current, pending.id, uploaded, actor)
         const contribution = recordAcceptedImageContribution(current, actor)
         await saveState(current)
         return conn.sendMessage(m.chat, {
@@ -2887,15 +3040,29 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
       const catalog = await loadCatalog()
-      const matchingIndexes = catalog.characters.flatMap((item, index) =>
-        makeCharacterIdentity(item.album, item.name) === makeCharacterIdentity(parts[0], parts[1]) ? [index] : []
+      const identity = makeCharacterIdentity(parts[0], parts[1])
+      const matchingCharacters = catalog.characters.filter((item) =>
+        makeCharacterIdentity(item.album, item.name) === identity
       )
-      if (matchingIndexes.length > 1) {
+      const matchingPending = catalog.pendingImageCharacters.filter((item) =>
+        makeCharacterIdentity(item.album, item.name) === identity
+      )
+      if (matchingCharacters.length + matchingPending.length > 1) {
         return conn.reply(m.chat, 'Hay personajes duplicados con ese álbum y nombre; no eliminé ninguno para preservar los datos.', m)
       }
-      const index = matchingIndexes[0] ?? -1
-      if (index < 0) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
-      const character = catalog.characters[index]
+      const pending = matchingPending[0]
+      if (pending) {
+        await withCatalogLock(async () => {
+          const lockedCatalog = await loadCatalog()
+          lockedCatalog.pendingImageCharacters = lockedCatalog.pendingImageCharacters.filter((item) => item.id !== pending.id)
+          await saveCatalog(lockedCatalog)
+          syncStateWithCatalog(current, lockedCatalog)
+        })
+        await saveState(current)
+        return conn.reply(m.chat, `🗑️ *PERSONAJE ELIMINADO DEL CATÁLOGO GLOBAL*\n🎴 *${pending.name}* — ${pending.album} (sin imagen)`, m)
+      }
+      const character = matchingCharacters[0]
+      if (!character) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
       await deleteCloudinaryMedia(character.cloudinaryPublicId, character.mediaType)
       await withCatalogLock(async () => {
         const lockedCatalog = await loadCatalog()
@@ -3020,26 +3187,32 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'cambiarpj') {
-    const tradeParts = String(text || '').split('+').map((part) => normalizeMudaeLabel(part))
-    let parts
-    let currencyTransfer = null
-    if (tradeParts.length === 2 && tradeParts.every(Boolean)) {
-      parts = tradeParts
-    } else if (tradeParts.length === 3 && tradeParts.every(Boolean) && /^\d+$/.test(tradeParts[0])) {
-      const amount = Number(tradeParts[0])
-      if (Number.isSafeInteger(amount) && amount > 0) {
-        parts = tradeParts.slice(1)
-        currencyTransfer = { amount, direction: 'offer' }
-      }
-    } else if (tradeParts.length === 3 && tradeParts.every(Boolean) && /^\d+$/.test(tradeParts[2])) {
-      const amount = Number(tradeParts[2])
-      if (Number.isSafeInteger(amount) && amount > 0) {
-        parts = tradeParts.slice(0, 2)
-        currencyTransfer = { amount, direction: 'request' }
-      }
+    const tradeParts = String(text || '').split('+').map((part) => part.trim())
+    let mode = ''
+    let amount = 0
+    let offeredName = ''
+    let requestedName = ''
+    let recipient = ''
+    if (tradeParts.length === 2 && tradeParts.every(Boolean) && /^\d+$/.test(tradeParts[0])) {
+      amount = Number(tradeParts[0])
+      requestedName = tradeParts[1]
+      mode = 'currency-for-character'
+    } else if (tradeParts.length === 3 && tradeParts.every(Boolean) && /^\d+$/.test(tradeParts[1])) {
+      amount = Number(tradeParts[1])
+      offeredName = tradeParts[0]
+      recipient = (await getMentionedJids(m, conn, text))[0] || ''
+      mode = 'character-for-currency'
+    } else if (tradeParts.length === 2 && tradeParts.every(Boolean)) {
+      offeredName = tradeParts[0]
+      requestedName = tradeParts[1]
+      mode = 'character-exchange'
     }
-    if (!parts) {
-      return conn.reply(m.chat, `Uso: ${usedPrefix}cambiarpj <tu personaje> + <personaje ajeno>\nPara ofrecer moneda: ${usedPrefix}cambiarpj <cantidad> + <tu personaje> + <personaje ajeno>\nPara pedir moneda: ${usedPrefix}cambiarpj <tu personaje> + <personaje ajeno> + <cantidad>`, m)
+    const validAmount = mode === 'character-exchange' || (Number.isSafeInteger(amount) && amount > 0)
+    if (!mode || !validAmount) {
+      return conn.reply(m.chat, `Uso:\n${usedPrefix}cambiarpj <tu personaje> + <personaje ajeno>\n${usedPrefix}cambiarpj <cantidad> + <personaje ajeno> (tu moneda por su personaje)\n${usedPrefix}cambiarpj <tu personaje> + <cantidad> + @usuario (tu personaje por su moneda)`, m)
+    }
+    if (mode === 'character-for-currency' && !recipient) {
+      return conn.reply(m.chat, `Mencioná a quién le ofrecés el personaje: ${usedPrefix}cambiarpj <tu personaje> + <cantidad> + @usuario.`, m)
     }
     if (!actor) return conn.reply(m.chat, 'No pude identificar tu usuario para proponer el cambio.', m)
     return withGroupLock(m.chat, async () => {
@@ -3051,18 +3224,41 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       if (pending) current.pendingTrade = null
 
-      const first = findCharacter(current, parts[0])
-      const second = findCharacter(current, parts[1])
-      if (first.matches.length > 1) return replyAmbiguous(conn, m, first.matches)
-      if (second.matches.length > 1) return replyAmbiguous(conn, m, second.matches)
-      if (!first.character || !second.character) return conn.reply(m.chat, 'No encontré uno de los personajes en este grupo.', m)
-      if (first.character.id === second.character.id) return conn.reply(m.chat, 'Elegí dos personajes distintos para el intercambio.', m)
-      if (normalizeJid(first.character.owner) !== actor) {
+      let offered = null
+      let requested = null
+      if (offeredName) {
+        const result = findCharacter(current, offeredName)
+        if (result.matches.length > 1) return replyAmbiguous(conn, m, result.matches)
+        offered = result.character
+      }
+      if (requestedName) {
+        const result = findCharacter(current, requestedName)
+        if (result.matches.length > 1) return replyAmbiguous(conn, m, result.matches)
+        requested = result.character
+      }
+      if ((offeredName && !offered) || (requestedName && !requested)) {
+        return conn.reply(m.chat, 'No encontré uno de los personajes en este grupo.', m)
+      }
+      if (offered && normalizeJid(offered.owner) !== actor) {
         return conn.reply(m.chat, 'El primer personaje tiene que pertenecerte.', m)
       }
-      const recipient = normalizeJid(second.character.owner)
-      if (!recipient) return conn.reply(m.chat, 'El segundo personaje no tiene dueño; ambos personajes deben pertenecer a alguien para intercambiarlos.', m)
-      if (recipient === actor) return conn.reply(m.chat, 'El segundo personaje debe pertenecer a otra persona.', m)
+      if (mode === 'character-exchange' && offered.id === requested.id) {
+        return conn.reply(m.chat, 'Elegí dos personajes distintos para el intercambio.', m)
+      }
+      if (requested) {
+        const requestedOwner = normalizeJid(requested.owner)
+        if (!requestedOwner) return conn.reply(m.chat, 'El personaje solicitado no tiene dueño.', m)
+        if (requestedOwner === actor) return conn.reply(m.chat, 'El personaje solicitado debe pertenecer a otra persona.', m)
+        if (recipient && recipient !== requestedOwner) return conn.reply(m.chat, 'La persona mencionada no es dueña de ese personaje.', m)
+        recipient = requestedOwner
+      }
+      if (recipient === actor) return conn.reply(m.chat, 'No podés hacer una propuesta a vos mismo.', m)
+
+      const currencyTransfer = mode === 'currency-for-character'
+        ? { amount, direction: 'offer' }
+        : mode === 'character-for-currency'
+          ? { amount, direction: 'request' }
+          : null
       if (currencyTransfer) {
         current.wallets = current.wallets || {}
         const payer = currencyTransfer.direction === 'offer' ? actor : recipient
@@ -3076,19 +3272,19 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       current.pendingTrade = {
         proposer: actor,
         recipient,
-        offeredCharacterId: first.character.id,
-        requestedCharacterId: second.character.id,
+        ...(offered ? { offeredCharacterId: offered.id } : {}),
+        ...(requested ? { requestedCharacterId: requested.id } : {}),
         ...(currencyTransfer ? { currencyTransfer } : {}),
         expiresAt: now + 30 * 1000,
       }
       await saveState(current)
-      const currencyLine = currencyTransfer
-        ? currencyTransfer.direction === 'offer'
-          ? `\n💰 Además ofrecés ${currencyTransfer.amount} ${current.currency.name}.`
-          : `\n💰 Además pedís ${currencyTransfer.amount} ${current.currency.name}.`
-        : ''
+      const proposal = mode === 'character-exchange'
+        ? `cambiar *${offered.name}* por *${requested.name}*`
+        : mode === 'currency-for-character'
+          ? `pagar ${amount} ${current.currency.name} por *${requested.name}*`
+          : `cambiar *${offered.name}* por ${amount} ${current.currency.name}`
       return conn.sendMessage(m.chat, {
-        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone cambiar *${first.character.name}* por *${second.character.name}*.${currencyLine}\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 30 segundos para aceptar.`,
+        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone ${proposal}.\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 30 segundos para aceptar.`,
         mentions: [actor, recipient],
       }, { quoted: m })
     }).catch((error) => {
@@ -3113,10 +3309,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const offered = current.characters.find((character) => character.id === pending.offeredCharacterId)
       const requested = current.characters.find((character) => character.id === pending.requestedCharacterId)
       if (
-        !offered ||
-        !requested ||
-        normalizeJid(offered.owner) !== normalizeJid(pending.proposer) ||
-        normalizeJid(requested.owner) !== normalizeJid(pending.recipient)
+        pending.offeredCharacterId && (!offered || normalizeJid(offered.owner) !== normalizeJid(pending.proposer)) ||
+        pending.requestedCharacterId && (!requested || normalizeJid(requested.owner) !== normalizeJid(pending.recipient))
       ) {
         current.pendingTrade = null
         await saveState(current)
@@ -3139,20 +3333,30 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
 
       const now = Date.now()
-      offered.owner = pending.recipient
-      offered.claimedAt = now
-      requested.owner = pending.proposer
-      requested.claimedAt = now
-      delete current.marketplace[offered.id]
-      delete current.marketplace[requested.id]
+      if (offered) {
+        offered.owner = pending.recipient
+        offered.claimedAt = now
+        delete current.marketplace[offered.id]
+      }
+      if (requested) {
+        requested.owner = pending.proposer
+        requested.claimedAt = now
+        delete current.marketplace[requested.id]
+      }
       current.pendingTrade = null
       current.activeRolls = current.activeRolls.filter((roll) =>
-        roll.characterId !== offered.id && roll.characterId !== requested.id
+        roll.characterId !== offered?.id && roll.characterId !== requested?.id
       )
       await saveState(current)
-      const currencyLine = currencyTransfer ? `\n💰 ${currencyTransfer.amount} ${current.currency.name} cambiaron de dueño.` : ''
+      const characterLines = [
+        offered ? `🎴 *${offered.name}* ahora pertenece a @${pending.recipient.split('@')[0]}.` : '',
+        requested ? `🎴 *${requested.name}* ahora pertenece a @${pending.proposer.split('@')[0]}.` : '',
+      ].filter(Boolean).join('\n')
+      const currencyLine = currencyTransfer
+        ? `\n💰 ${currencyTransfer.amount} ${current.currency.name} pasaron a @${(currencyTransfer.direction === 'offer' ? pending.recipient : pending.proposer).split('@')[0]}.`
+        : ''
       return conn.sendMessage(m.chat, {
-        text: `✅ *INTERCAMBIO ACEPTADO*\n🎴 *${offered.name}* ahora pertenece a @${pending.recipient.split('@')[0]}.\n🎴 *${requested.name}* ahora pertenece a @${pending.proposer.split('@')[0]}.${currencyLine}`,
+        text: `✅ *INTERCAMBIO ACEPTADO*\n${characterLines}${currencyLine}`,
         mentions: [normalizeJid(pending.proposer), normalizeJid(pending.recipient)],
       }, { quoted: m })
     }).catch((error) => {
@@ -3785,16 +3989,16 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'addimg <nombre> (responde a una imagen)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj', 'imgp <nombre sin imagen>', 'addimg <nombre> (responde a una imagen)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
   'editimgpj <álbum> + <nombre> (alias: editimpj; responde a una imagen nueva; owner)',
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
-  'cambiarpj <tuyo> + <del otro> [+ cantidad]', 'aceptarcambio', 'suertepj <nombre>',
+  'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
-  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj', 'imgp <nombre sin imagen>', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
 ]
@@ -3804,7 +4008,7 @@ handler.command = [
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
-  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
+  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
 ]
 handler.group = true

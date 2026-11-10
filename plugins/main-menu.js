@@ -411,22 +411,30 @@ let txt = `
 > 𓃦 Votá y tirá; reclamá, liberá, regalá o cambiá uno propio por suerte cada 12 horas.
  ✿  *%muterw • %unmuterw • %topk*
 > 𓃦 Ocultar o reactivar menciones de tus reclamos y ver el ranking de monedas.
+ ✿  *%clashr <tag de jugador>*
+> 𓃦 Consultar perfil, estadísticas y mazo actual de Clash Royale.
  ✿  *%cd • %votarpj <personaje>*
 > 𓃦 Ver cooldowns y votos para habilitar tiradas.
  ✿  *%adivinarpj*
 > 𓃦 Adiviná el personaje en 10 minutos; quien gane puede volver a votar.
- ✿  *%cambiarpj <tuyo> + <del otro> • %aceptarcambio*
-> 𓃦 Proponé un intercambio; solo la otra persona puede aceptarlo en 30 segundos.
+ ✿  *%cambiarpj <tu pj> + <pj ajeno> • %aceptarcambio*
+> 𓃦 Intercambiá personajes; solo la otra persona puede aceptar en 30 segundos.
+ ✿  *%cambiarpj <cantidad> + <pj ajeno> • %cambiarpj <tu pj> + <cantidad> + @usuario*
+> 𓃦 Ofrecé moneda por un personaje o tu personaje por moneda.
  ✿  *%personajes [página] [@usuario] • %pjs [página] [@usuario]*
 > 𓃦 Ver tu colección o consultar la de otra persona, en partes de hasta 100 (ej.: *%pjs 2 @usuario*).
  ✿  *%toppj • %gpjs • %verpj <personaje> • %overpj <personaje>*
 > 𓃦 Ver rankings y fichas; %gpjs muestra el top 20 por valor y oculta los GIF no reclamados; %overpj muestra GIF antes del reclamo (owner).
  ✿  *%info mudae • %infomudae • %infopj <personaje>*
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
+ ✿  *%ainfo <álbum> [página] • %albumespj*
+> 𓃦 Consultar personajes de un álbum y ver los álbumes con sus cantidades.
  ✿  *%addalbum <nombre> • %addpj <álbum> + <nombre>*
 > 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada 8 aceptados suma progreso para un reclamo extra.
- ✿  *%ainfo <álbum> [página] • %pjsimg [página] • %pjsimg + <álbum>*
-> 𓃦 Consultar álbumes paginados y listar personajes pendientes de imagen, en general o por álbum.
+ ✿  *%pjsimg [página] • %pjsimg + <álbum>*
+> 𓃦 Listar personajes pendientes de imagen, en general o por álbum.
+ ✿  *%imgpj • %imgp <nombre>*
+> 𓃦 Buscar una imagen en Pinterest; reaccioná ❤️ para guardarla o 😂 para ver otra durante 1 minuto.
  ✿  *%addimg <nombre>*
 > 𓃦 Responde a una imagen para completar personajes pendientes; cada 15 imágenes aceptadas suma progreso para un reclamo extra.
  ✿  *%albumespj*

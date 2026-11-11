@@ -7,7 +7,9 @@ import fetch from 'node-fetch'
 import { Blob, FormData } from 'formdata-node'
 import Jimp from 'jimp'
 import sharp from 'sharp'
+import puppeteer from 'puppeteer-core'
 import { beginCommandExecution } from '../lib/command-execution.js'
+import { getAllOwnerNumbers } from '../lib/owner-management.js'
 import { searchPinterestImages } from './downloads-pinterest.js'
 
 export const MUDAE_CONFIG = Object.freeze({
@@ -48,6 +50,134 @@ export const MUDAE_CONFIG = Object.freeze({
   GUESS_GAME_LIVES: 3,
   GUESS_GAME_DURATION: 10 * 60 * 1000,
 })
+
+const MUDAE_WEB_CHARACTER_LIMIT = 100
+
+const findMudaeChromeExecutable = async () => {
+  const candidates = [
+    process.env.GOOGLE_CHROME_PATH,
+    process.env.CHROME_PATH,
+    process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge',
+    '/opt/google/chrome/chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  ].filter(Boolean)
+
+  for (const candidate of candidates) {
+    try {
+      await fs.access(candidate)
+      return candidate
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error
+    }
+  }
+  throw new Error('No encontré Google Chrome ni Microsoft Edge. Configura CHROME_PATH con la ruta del navegador.')
+}
+
+const assertMudaePageAvailable = async (page, response) => {
+  const status = response?.status()
+  const pageState = await page.evaluate(() => ({
+    title: document.title,
+    text: (document.body?.innerText || '').slice(0, 1200),
+  }))
+  if (status === 403 || /attention required|cloudflare/i.test(pageState.title) ||
+      /you are unable to access mudae\.net|you have been blocked/i.test(pageState.text)) {
+    throw new Error('Mudae.net bloqueó la consulta desde la conexión de este bot (HTTP 403/Cloudflare).')
+  }
+}
+
+const searchMudaeSeriesCharacters = async (query) => {
+  const browser = await puppeteer.launch({
+    headless: true,
+    executablePath: await findMudaeChromeExecutable(),
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  })
+
+  try {
+    const page = await browser.newPage()
+    page.setDefaultNavigationTimeout(25000)
+    page.setDefaultTimeout(12000)
+    const searchResponse = await page.goto('https://mudae.net/search?type=series', { waitUntil: 'domcontentloaded' })
+    await assertMudaePageAvailable(page, searchResponse)
+    await page.waitForSelector('#main-search')
+    await page.locator('#main-search').fill(query)
+    await page.waitForFunction(
+      () => document.querySelectorAll('#search-results #main-results-group a.result[href^="/series/"]').length > 0,
+      { timeout: 12000 }
+    )
+    const series = await page.$$eval('#search-results #main-results-group a.result[href^="/series/"]', (links) =>
+      links.map((link) => ({
+        name: (link.innerText || '').trim().split(/\r?\n/)[0].trim(),
+        url: link.href,
+      })).filter((item) => item.name && item.url)
+    )
+    if (!series.length) throw new Error(`No encontré series para "${query}" en Mudae.net.`)
+
+    const normalize = (value) => String(value || '')
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLocaleLowerCase('es')
+    const selectedSeries = series.find((item) => normalize(item.name) === normalize(query)) || series[0]
+    const seriesResponse = await page.goto(selectedSeries.url, { waitUntil: 'domcontentloaded' })
+    await assertMudaePageAvailable(page, seriesResponse)
+    await page.waitForSelector('#characters .nbr-total')
+
+    const { name, total } = await page.$eval('main[data-type="series"]', (main) => ({
+      name: main.dataset.name || document.title.replace(/\s*-\s*Mudae\s*$/, ''),
+      total: Number(main.querySelector('#characters .nbr-total')?.textContent || 0),
+    }))
+    const desiredCount = Math.min(total, MUDAE_WEB_CHARACTER_LIMIT)
+    if (!desiredCount) throw new Error(`La serie "${name}" no tiene personajes visibles.`)
+
+    let visibleCount = await page.$$eval('#characters a[href^="/character/"]', (links) =>
+      links.filter((link) => link.offsetParent !== null).length
+    )
+    while (visibleCount < desiredCount) {
+      const moreButton = await page.$('#more-characters')
+      const canExpand = moreButton && await moreButton.evaluate((button) =>
+        button.offsetParent !== null && getComputedStyle(button).display !== 'none'
+      )
+      if (!canExpand) break
+      await moreButton.click()
+      await page.waitForFunction(
+        (previousCount) => [...document.querySelectorAll('#characters a[href^="/character/"]')]
+          .filter((link) => link.offsetParent !== null).length > previousCount,
+        { timeout: 10000 },
+        visibleCount
+      )
+      visibleCount = await page.$$eval('#characters a[href^="/character/"]', (links) =>
+        links.filter((link) => link.offsetParent !== null).length
+      )
+    }
+
+    const characters = await page.$$eval('#characters a[href^="/character/"]', (links) =>
+      links
+        .filter((link) => link.offsetParent !== null)
+        .map((link) => (link.innerText || '').trim().replace(/\s+/g, ' '))
+        .filter(Boolean)
+    )
+    if (characters.length < desiredCount) {
+      throw new Error(`Mudae.net solo mostró ${characters.length} de ${desiredCount} personajes para "${name}".`)
+    }
+    return {
+      name,
+      total,
+      url: selectedSeries.url,
+      characters: characters.slice(0, MUDAE_WEB_CHARACTER_LIMIT),
+    }
+  } finally {
+    await browser.close()
+  }
+}
 
 const loadLocalEnv = () => {
   let pendingKey = ''
@@ -715,6 +845,14 @@ const formatDiamondEnergy = (state, userJid, now = Date.now()) => Object.entries
   }).join(' · ')
 
 export const makeCharacterIdentity = (album, name) => [album, name].map(normalizeMudaeIdentity).join('\u0000')
+const makePendingImageCharacterId = (album, name) =>
+  `pending-${crypto.createHash('sha256').update(makeCharacterIdentity(album, name)).digest('hex').slice(0, 32)}`
+const getAlbumInitials = (album) => {
+  const words = String(album || '').match(/\p{L}[\p{L}\p{N}]*/gu) || []
+  return words.length > 1
+    ? words.map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('es')
+    : album
+}
 const getRollWeight = (rank) => rank === 0
   ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_1
   : rank < 10
@@ -1154,6 +1292,50 @@ export const parseMudaeParts = (text, count) => {
   return parts.length === count && parts.every(Boolean) ? parts : null
 }
 
+const getQuotedText = (m) => {
+  const quoted = m.quoted
+  for (const value of [quoted?.text, quoted?.caption, quoted?.msg?.text, quoted?.msg?.caption]) {
+    if (typeof value === 'string' && value.trim()) return value
+  }
+  let content = m.msg?.contextInfo?.quotedMessage ||
+    m.message?.extendedTextMessage?.contextInfo?.quotedMessage ||
+    m.message?.imageMessage?.contextInfo?.quotedMessage ||
+    m.message?.videoMessage?.contextInfo?.quotedMessage
+  while (content && typeof content === 'object') {
+    for (const key of ['conversation', 'extendedTextMessage', 'imageMessage', 'videoMessage', 'documentMessage']) {
+      const message = content[key]
+      const value = typeof message === 'string'
+        ? message
+        : message?.text || message?.caption
+      if (typeof value === 'string' && value.trim()) return value
+    }
+    const wrapper = content.ephemeralMessage || content.documentWithCaptionMessage
+    if (!wrapper?.message) break
+    content = wrapper.message
+  }
+  return ''
+}
+
+const parseMudaeSeriesSearchResult = (text) => {
+  const content = String(text || '')
+  const sourceUrl = content.match(/https?:\/\/mudae\.net\/series\/\d+\/[^\s]+/i)?.[0]?.replace(/[),.]+$/, '')
+  if (!sourceUrl) throw new Error('Responde directamente al mensaje de personajes enviado por %buscarpjs.')
+
+  const seriesUrl = new URL(sourceUrl)
+  const seriesName = decodeURIComponent(seriesUrl.pathname.split('/').filter(Boolean).at(-1) || '')
+  const names = content.split(/\r?\n/)
+    .map((line) => /^\s*\d{1,3}[.)]\s+(.+?)\s*$/.exec(line)?.[1]?.trim())
+    .filter(Boolean)
+  const uniqueNames = [...new Map(names.map((name) => [normalizeMudaeIdentity(name), name])).values()]
+  if (!seriesName || !uniqueNames.length) {
+    throw new Error('No encontré nombres numerados en el mensaje citado de %buscarpjs.')
+  }
+  if (uniqueNames.length > MUDAE_WEB_CHARACTER_LIMIT) {
+    throw new Error(`El mensaje citado tiene más de ${MUDAE_WEB_CHARACTER_LIMIT} personajes; responde a la lista de %buscarpjs.`)
+  }
+  return { seriesName, seriesUrl: sourceUrl, names: uniqueNames }
+}
+
 const getQuotedImage = (m) => {
   const quoted = m.quoted
   const quotedContent = quoted?.mediaMessage?.imageMessage
@@ -1470,7 +1652,6 @@ export const hasQuotedMudaeGif = (m) => Boolean(getQuotedGif(m))
 
 const requireGroup = (m) => isGroupJid(m.chat)
 const getActorJid = (m) => normalizeJid(m.sender || m.key?.participant || '')
-const isAdminOrOwner = (isOwner, isAdmin) => Boolean(isOwner || isAdmin)
 const getMentionedJids = async (m, conn, text) => {
   const directMentions = await m.mentionedJid
   const contextMentions = m.msg?.contextInfo?.mentionedJid ||
@@ -1606,6 +1787,12 @@ const resolvePhoneJid = async (conn, groupId, jid) => {
 const formatPhoneLabel = async (conn, groupId, jid) => {
   const phoneJid = await resolvePhoneJid(conn, groupId, jid)
   return phoneJid ? `+${getPhoneNumber(phoneJid)}` : 'Número no disponible'
+}
+
+const isRegisteredMudaeOwner = async (conn, groupId, jid) => {
+  const phoneJid = await resolvePhoneJid(conn, groupId, jid)
+  const phoneNumber = getPhoneNumber(phoneJid || jid)
+  return phoneNumber ? (await getAllOwnerNumbers()).includes(phoneNumber) : false
 }
 
 const createGroupUserDisplayResolver = (conn, groupId, groupMetadata) => {
@@ -2071,11 +2258,129 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
           : commandName === 'denegarb' ? 'denegaralb'
             : commandName
   const actor = getActorJid(m)
+  let ownerAccess
+  const hasOwnerAccess = async () => {
+    if (ownerAccess === undefined) {
+      ownerAccess = Boolean(isOwner || isROwner)
+      if (!ownerAccess) ownerAccess = await isRegisteredMudaeOwner(conn, m.chat, actor)
+    }
+    return ownerAccess
+  }
+
+  if (action === 'buscarpjs') {
+    const query = String(text || '').trim()
+    if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}buscarpjs <nombre de la serie>`, m)
+    if (query.length > 100) return conn.reply(m.chat, 'El nombre de la serie no puede superar los 100 caracteres.', m)
+    try {
+      await m.react?.('🕒')
+      const result = await searchMudaeSeriesCharacters(query)
+      const listed = result.characters.map((name, index) => `${index + 1}. ${name}`)
+      const limitText = result.total > result.characters.length
+        ? `Mostrando los primeros ${result.characters.length} de ${result.total}.`
+        : `${result.characters.length} personaje(s).`
+      await sendLongText(
+        conn,
+        m.chat,
+        `🎴 *PERSONAJES DE ${result.name.toLocaleUpperCase('es')}*\n${limitText}\n${result.url}\n\n${listed.join('\n')}`,
+        m
+      )
+      await m.react?.('✅')
+    } catch (error) {
+      console.error('[MUDAE] No se pudieron buscar personajes en Mudae.net:', error?.stack || error)
+      await m.react?.('❌')
+      return conn.reply(m.chat, `No se pudieron buscar los personajes en Mudae.net.\n> ${error.message}`, m)
+    }
+    return
+  }
+
+  if (action === 'nuevoalbum') {
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los owners del bot pueden crear álbumes desde una búsqueda.', m)
+    let searchResult
+    try {
+      searchResult = parseMudaeSeriesSearchResult(getQuotedText(m))
+    } catch (error) {
+      return conn.reply(m.chat, `${error.message}\nUso: responde a la lista con ${usedPrefix}nuevoalbum [nombre del álbum].`, m)
+    }
+
+    const album = normalizeMudaeLabel(text) || normalizeMudaeLabel(searchResult.seriesName)
+    if (!album) return conn.reply(m.chat, `Uso: responde a la lista con ${usedPrefix}nuevoalbum [nombre del álbum].`, m)
+    await m.react?.('🕒')
+    await conn.reply(m.chat, `⏳ Cargando ${searchResult.names.length} personajes sin imagen para *${album}*...`, m)
+    try {
+      const imported = await withCatalogLock(async () => {
+        const catalog = await loadCatalog()
+        if (catalog.albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))) {
+          throw new Error(`El álbum *${album}* ya existe en el catálogo.`)
+        }
+
+        const existingCharacters = [...catalog.characters, ...catalog.pendingImageCharacters]
+        const findNameMatches = (name) => existingCharacters.filter((character) =>
+          normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(name)
+        )
+        const pending = []
+        let skipped = 0
+        let renamed = 0
+        const albumSuffix = getAlbumInitials(album)
+        for (const sourceName of searchResult.names) {
+          let name = normalizeMudaeLabel(sourceName)
+          if (!name) {
+            skipped += 1
+            continue
+          }
+          const matches = findNameMatches(name)
+          if (matches.some((character) =>
+            normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(album)
+          )) {
+            skipped += 1
+            continue
+          }
+          if (matches.length) {
+            const baseName = `${name} ${albumSuffix}`
+            name = baseName
+            let disambiguator = 2
+            while (findNameMatches(name).length) name = `${baseName} ${disambiguator++}`
+            renamed += 1
+          }
+          const id = makePendingImageCharacterId(album, name)
+          if (catalog.deletedCharacterIds.includes(id)) {
+            skipped += 1
+            continue
+          }
+          const character = { id, name, album, value: MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE }
+          pending.push(character)
+          existingCharacters.push(character)
+        }
+
+        if (!pending.length) {
+          return { added: 0, skipped, renamed, albumCreated: false }
+        }
+        addCatalogAlbum(catalog, album)
+        catalog.pendingImageCharacters.push(...pending)
+        await saveCatalog(catalog)
+        return { added: pending.length, skipped, renamed, albumCreated: true }
+      })
+
+      if (!imported.added) {
+        await m.react?.('⚠️')
+        return conn.reply(m.chat, `No se agregó ningún personaje: todos ya existen o fueron eliminados anteriormente. El álbum *${album}* no se creó.`, m)
+      }
+      await m.react?.('✅')
+      return conn.reply(
+        m.chat,
+        `✅ *ÁLBUM CARGADO*\n📚 *${album}*\n🎴 ${imported.added}/${searchResult.names.length} personajes agregados sin imagen.\n${imported.renamed ? `✏️ ${imported.renamed} nombre(s) se diferenciaron por coincidir con personajes existentes.\n` : ''}${imported.skipped ? `⏭️ ${imported.skipped} omitido(s) por duplicados o eliminaciones anteriores.\n` : ''}🔎 Fuente: ${searchResult.seriesUrl}\nUsa %pjsimg + ${album} para verlos y %imgpj <nombre> para agregar imágenes.`,
+        m
+      )
+    } catch (error) {
+      console.error('[MUDAE] No se pudo crear el álbum desde la búsqueda:', error?.stack || error)
+      await m.react?.('❌')
+      return conn.reply(m.chat, `No se pudo crear el álbum *${album}*.\n> ${error.message}`, m)
+    }
+  }
 
   if (action === 'edit') {
     const currencyEdit = /^mudae\s+moneda\s+\+?\s*(.+?)\s*\+\s*(\S+)\s*$/i.exec(String(text || '').trim())
     if (!currencyEdit) return
-    if (!isAdmin && !isOwner && !isROwner) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar la moneda de Mudae.', m)
+    if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar la moneda de Mudae.', m)
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
       current.currency = { name: currencyEdit[1].trim().slice(0, 24), emoji: currencyEdit[2].trim().slice(0, 32) }
@@ -2199,7 +2504,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   if (action === 'info' && normalizeMudaeIdentity(text) !== 'mudae') return
 
   if (action === 'onmudae' || action === 'offmudae') {
-    if (!isROwner && !isOwner) return conn.reply(m.chat, 'Solo el owner del bot puede activar o desactivar Mudae.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede activar o desactivar Mudae.', m)
     return withGroupLock(m.chat, async () => {
       const state = await loadState(m.chat)
       const wasEnabled = state.enabled
@@ -2265,8 +2570,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %addimg <nombre> · responde a una imagen para agregarla.`
-    const ownerSection = isOwner || isROwner
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 nombres de personajes en Mudae.net.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla.`
+    const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
     return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 20 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).${imageSection}${adminSection}${ownerSection}`, m)
@@ -2348,7 +2653,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   const mudaeArgs = String(text || '').trim()
   const [mudaeSubcommand = '', ...mudaeRest] = mudaeArgs.split(/\s+/)
   if (action === 'mudae' && ['jugadores', 'fecha'].includes(normalizeMudaeIdentity(mudaeSubcommand))) {
-    if (!isAdmin && !isOwner && !isROwner) return conn.reply(m.chat, 'Solo admins y owners pueden usar la administración de Mudae.', m)
+    if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo admins y owners pueden usar la administración de Mudae.', m)
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
       const subcommand = normalizeMudaeIdentity(mudaeSubcommand)
@@ -2400,7 +2705,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'borrarjugador') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner del bot puede borrar jugadores de Mudae.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede borrar jugadores de Mudae.', m)
     const mentions = await getMentionedJids(m, conn, text)
     const identifier = mentions[0] || getUserIdentifier(text)
     if (!identifier || normalizeJid(identifier) === actor) {
@@ -2454,7 +2759,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   if (!state) return
 
   if (action === 'sugpj') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner del bot puede ver las sugerencias pendientes.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede ver las sugerencias pendientes.', m)
     const suggestions = [...(state.pendingCharacterSuggestions || [])]
       .sort((left, right) => Number(left.suggestedAt || 0) - Number(right.suggestedAt || 0))
     if (!suggestions.length) return conn.reply(m.chat, 'No hay sugerencias de personajes pendientes en este grupo.', m)
@@ -2479,7 +2784,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'sugalb') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden revisar sugerencias de álbumes.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los owners pueden revisar sugerencias de álbumes.', m)
     const suggestions = [...(state.pendingAlbumSuggestions || [])]
       .sort((left, right) => Number(left.suggestedAt || 0) - Number(right.suggestedAt || 0))
     if (!suggestions.length) return conn.reply(m.chat, 'No hay sugerencias de álbumes pendientes en este grupo.', m)
@@ -2499,7 +2804,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'aprobaralb') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden aprobar sugerencias de álbumes.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los owners pueden aprobar sugerencias de álbumes.', m)
     const query = String(text || '').trim()
     if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}aprobaralb <nombre>`, m)
     const matches = findPendingAlbumSuggestions(state, query)
@@ -2528,7 +2833,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'denegaralb') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden denegar sugerencias de álbumes.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los owners pueden denegar sugerencias de álbumes.', m)
     const query = String(text || '').trim()
     if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}denegaralb <nombre>`, m)
     const matches = findPendingAlbumSuggestions(state, query)
@@ -2547,7 +2852,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'aceptarpj') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner del bot puede aceptar sugerencias.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede aceptar sugerencias.', m)
     const query = String(text || '').trim()
     if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}aceptarpj <nombre>`, m)
     const pendingMatches = findPendingCharacterSuggestions(state, query)
@@ -2608,7 +2913,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'denegarpj') {
-    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner del bot puede denegar sugerencias.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede denegar sugerencias.', m)
     const query = String(text || '').trim()
     if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}denegarpj <nombre>`, m)
     const pendingMatches = findPendingCharacterSuggestions(state, query)
@@ -2832,7 +3137,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const isGift = Boolean(quotedVideo)
     const quotedMedia = isGift ? quotedVideo : quotedImage
     if (!quotedMedia) return conn.reply(m.chat, 'No detecte una imagen o video. Los gifts solo puede agregarlos el owner respondiendo a un GIF/video.', m)
-    if (isGift && !isOwner && !isROwner) {
+    const isMudaeOwner = await hasOwnerAccess()
+    if (isGift && !isMudaeOwner) {
       return conn.reply(m.chat, 'Solo el owner puede agregar personajes gift. Responde a un GIF/video con %addpj <album> + <nombre>.', m)
     }
     try {
@@ -2869,7 +3175,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const uploaded = isGift
           ? await uploadCharacterGif(media, mimeType)
           : await uploadCharacterImage(media, mimeType)
-        const recordedAddedBy = isAdminOrOwner(isOwner, isAdmin)
+        const recordedAddedBy = isAdmin || isMudaeOwner
           ? await resolvePhoneJid(conn, m.chat, actor) || actor
           : actor
         const character = {
@@ -2887,7 +3193,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           addedAt: Date.now(),
           addedBy: recordedAddedBy,
         }
-        if (!isAdminOrOwner(isOwner, isAdmin)) {
+        if (!isAdmin && !isMudaeOwner) {
           current.pendingCharacterSuggestions.push({
             ...normalizeCatalogCharacter(character),
             suggestedBy: actor,
@@ -2936,7 +3242,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'editpj' || action === 'editchar') {
-    if (!isAdminOrOwner(isOwner, isAdmin)) return conn.reply(m.chat, 'Solo los administradores del grupo pueden editar personajes.', m)
+    if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los administradores del grupo pueden editar personajes.', m)
     const parts = parseMudaeParts(text, 4)
     if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>`, m)
     return withGroupLock(m.chat, async () => {
@@ -2965,7 +3271,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'editimgpj' || action === 'editimpj') {
-    if (!isROwner && !isOwner) return conn.reply(m.chat, 'Solo el owner del bot puede cambiar imágenes de personajes.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede cambiar imágenes de personajes.', m)
     const parts = parseMudaeParts(text, 2)
     if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}editimgpj <álbum> + <nombre>\nResponde a una imagen o envíala junto con el comando.`, m)
     const imageMessage = getMudaeImage(m)
@@ -3040,7 +3346,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'delpj' || action === 'delchar') {
-    if (!isROwner && !isOwner) return conn.reply(m.chat, 'Solo el owner del bot puede eliminar personajes.', m)
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede eliminar personajes.', m)
     const parts = parseMudaeParts(text, 2)
     if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}delpj <álbum> + <nombre>`, m)
     return withGroupLock(m.chat, async () => {
@@ -3087,7 +3393,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   }
 
   if (action === 'delalbum') {
-    if (!isAdminOrOwner(isOwner, isAdmin)) return conn.reply(m.chat, 'Solo los administradores del grupo pueden eliminar álbumes.', m)
+    if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los administradores del grupo pueden eliminar álbumes.', m)
     const album = normalizeMudaeLabel(text)
     if (!album) return conn.reply(m.chat, `Uso: ${usedPrefix}delalbum <nombre>`, m)
     return withGroupLock(m.chat, async () => {
@@ -3805,7 +4111,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 
   if (action === 'verpj' || action === 'overpj') {
     const ownerView = action === 'overpj'
-    if (ownerView && !isOwner && !isROwner) {
+    if (ownerView && !(await hasOwnerAccess())) {
       return conn.reply(m.chat, 'Solo el owner del bot puede usar %overpj para ver personajes especiales antes de reclamarlos.', m)
     }
     const query = String(text || '').trim()
@@ -3995,7 +4301,7 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'buscarpjs <serie> (hasta 100 nombres de Mudae.net)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
@@ -4010,7 +4316,7 @@ handler.help = [
 ]
 handler.tags = ['mudae']
 handler.command = [
-  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
+  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',

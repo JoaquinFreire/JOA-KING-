@@ -429,6 +429,10 @@ let txt = `
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
  ✿  *%ainfo <álbum> [página] • %albumespj*
 > 𓃦 Consultar personajes de un álbum y ver los álbumes con sus cantidades.
+ ✿  *%buscarpjs <serie>*
+> 𓃦 Buscar una serie en Mudae.net y mostrar hasta 100 nombres de personajes.
+ ✿  *%nuevoalbum [nombre]*
+> 𓃦 Owner: responde al resultado de %buscarpjs para crear un álbum con esos personajes sin imagen.
  ✿  *%addalbum <nombre> • %addpj <álbum> + <nombre>*
 > 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada 8 aceptados suma progreso para un reclamo extra.
  ✿  *%pjsimg [página] • %pjsimg + <álbum>*

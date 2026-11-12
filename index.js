@@ -449,9 +449,14 @@ async function connectionUpdate(update) {
 			}
 			return
 		}
+		const disconnectMessage = lastDisconnect?.error?.message || lastDisconnect?.error?.output?.payload?.message || 'sin detalle adicional'
 		if (global.reconnecting) return
+		if (global.connectionOpenedAt && Date.now() - global.connectionOpenedAt >= 60_000) global.reconnectAttempts = 0
+		global.connectionOpenedAt = 0
+		global.reconnectAttempts = (global.reconnectAttempts || 0) + 1
+		const retryDelay = Math.min(5_000 * (2 ** Math.min(global.reconnectAttempts - 1, 4)), 60_000)
 		global.reconnecting = true
-		console.log(chalk.yellow(`→ (${code || reason || 'desconocido'}) › Reconectando el Bot Principal en 5 segundos...`));
+		console.log(chalk.yellow('[WhatsApp] Desconexion: ' + disconnectMessage + '. Intento ' + global.reconnectAttempts + ', proximo reintento en ' + Math.round(retryDelay / 1000) + ' s.'))
 		setTimeout(async () => {
 			try {
 				await global.reloadHandler(true)
@@ -461,7 +466,7 @@ async function connectionUpdate(update) {
 			} finally {
 				global.reconnecting = false
 			}
-		}, 5000)
+		}, retryDelay)
 	}
 };
 process.on('uncaughtException', (error) => {
@@ -660,11 +665,9 @@ setInterval(async () => {
 	const tmpDir = join(__dirname, 'tmp')
 	try {
 		const filenames = readdirSync(tmpDir, { withFileTypes: true })
-		filenames.filter(file => file.isFile()).forEach(file => {
-			const filePath = join(tmpDir, file.name)
-			unlinkSync(filePath)
-		})
-		console.log(chalk.gray(`→ Archivos de la carpeta TMP eliminados`))
+		const filesToDelete = filenames.filter(file => file.isFile())
+		filesToDelete.forEach(file => unlinkSync(join(tmpDir, file.name)))
+		if (filesToDelete.length) console.log(chalk.gray('\u2192 Limpieza TMP: ' + filesToDelete.length + ' archivo(s) eliminado(s)'))
 	} catch (error) {
 		console.warn(chalk.gray(`→ Los archivos de la carpeta TMP no se pudieron eliminar: ${error.message}`))
 	}

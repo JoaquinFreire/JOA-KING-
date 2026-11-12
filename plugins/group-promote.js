@@ -12,7 +12,7 @@ import {
 
 const rolePowerLabels = {
   fake_messages: '%fakemsg, %fakemsg2',
-  warnings: '%warn, %good, %goods, %delwarn, %listadv',
+  warnings: '%warn, %delwarn, %listadv',
   delete_messages: '%del',
   kick_members: '%kick',
   mass_moderation: '%kicknum, %inactivos, %kickinactivos',
@@ -37,8 +37,8 @@ const splitLines = (text, limit = 3200) => {
 }
 
 const getRoleMembers = (chat, role, participants = []) => {
-  const entries = Object.entries(chat?.groupRoles || {}).filter(([, assignedRole]) => normalizeGroupRole(assignedRole) === role)
-  return entries.map(([jid]) => {
+  const jids = new Set([...Object.keys(chat?.groupRoles || {}), ...Object.keys(chat?.groupGoodRoles || {})])
+  return [...jids].filter((jid) => getAssignedGroupRole(chat, jid, { id: jid }) === role).map((jid) => {
     const normalized = jid.replace(/:\d+(?=@)/, '').toLowerCase()
     const participant = participants.find((entry) => [entry.id, entry.jid, entry.lid, entry.phoneNumber]
       .some((identity) => String(identity || '').replace(/:\d+(?=@)/, '').toLowerCase() === normalized))
@@ -82,19 +82,19 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
   const isOwnerAccess = Boolean(isOwner || isROwner)
 
   if (command === 'list') {
-    const match = /^rol(?:\s+([\w-]+))?$/i.exec(raw)
+    const match = /^roles?(?:\s+([\w-]+))?$/i.exec(raw)
     if (!match) return
     if (!isAdmin && !isOwnerAccess) return conn.reply(m.chat, 'Solo los admins reales del grupo y los owners pueden consultar los roles.', m)
     if (match[1]) {
       const role = normalizeGroupRole(match[1])
-      if (!role) return conn.reply(m.chat, 'Rol desconocido. Usa *%list rol* para ver todos los roles.', m)
+      if (!role) return conn.reply(m.chat, 'Rol desconocido. Usa *%list roles* para ver todos los roles.', m)
       return sendRoleList(m, conn, getRoleDescription(chat, role, participants))
     }
     const descriptions = getGroupRoleNames().map(({ role }) => getRoleDescription(chat, role, participants))
     return sendRoleList(m, conn, descriptions.join('\n\n'))
   }
 
-  const roleMode = /^rol(?:\s|$)/i.test(raw)
+  const roleMode = command === 'promo'
 
   if (roleMode) {
     if (!isGroupRolesEnabled(chat)) return conn.reply(m.chat, 'El sistema de roles está apagado. Un owner puede prenderlo con *%on roles*.', m)
@@ -103,14 +103,14 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
       if (!isAdmin && !isOwnerAccess) return conn.reply(m.chat, 'Solo los admins reales del grupo y los owners pueden consultar los roles.', m)
       const roles = getGroupRoleNames().map(({ role, label }) => {
         const powers = {
-          ayudante: 'fakemsg y fakemsg2',
-          moderador: 'lo anterior + advertencias y borrar mensajes',
-          supervisor: 'lo anterior + expulsiones y moderación masiva',
-          coordinador: 'lo anterior + configuración del grupo y del bot; puede asignar roles inferiores',
+          ayudante: 'fakemsg y fakemsg2; también se obtiene con 5 goods',
+          moderador: 'lo anterior + advertencias y borrar mensajes; con 15 goods',
+          supervisor: 'lo anterior + expulsiones y moderación masiva; con 30 goods',
+          coordinador: 'lo anterior + configuración del grupo y del bot; puede asignar roles inferiores; con 50 goods',
         }[role]
         return `• *${label}* — ${powers}`
       })
-      return conn.reply(m.chat, `Roles internos del bot:\n${roles.join('\n')}\n\nSe asignan con *${usedPrefix}${command} rol [nombre] @usuario*.`, m)
+      return conn.reply(m.chat, `Roles internos del bot:\n${roles.join('\n')}\n\nSe asignan con *${usedPrefix}promo [nombre] @usuario*.`, m)
     }
     const first = rest.split(/\s+/, 1)[0]
     const requestedRole = normalizeGroupRole(first)
@@ -124,7 +124,7 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
       quotedSender: await m.quoted?.sender,
       participants,
     })
-    if (!target) return conn.reply(m.chat, `No encontré a esa persona entre los miembros del grupo. Usa *${usedPrefix}${command} rol @usuario* o *${usedPrefix}${command} rol +549...*.`, m)
+    if (!target) return conn.reply(m.chat, `No encontré a esa persona entre los miembros del grupo. Usa *${usedPrefix}promo @usuario* o *${usedPrefix}promo moderador +549...*.`, m)
 
     const targetIds = [target.jid, target.participant.id, target.participant.jid, target.participant.lid, target.participant.phoneNumber]
       .filter(Boolean).map((identity) => String(identity).replace(/:\d+(?=@)/, '').toLowerCase())
@@ -156,6 +156,7 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
     return conn.reply(m.chat, `✅ @${target.jid.split('@')[0]} fue promovido a *${getGroupRoleLabel(role)}*. Ahora podrá ${powers}.`, m, { mentions: [target.jid] })
   }
 
+  if (/^rol(?:\s|$)/i.test(raw)) return conn.reply(m.chat, `Para un rol interno usa *${usedPrefix}promo @usuario*. Para el admin real usa *${usedPrefix}promote +549...*.`, m)
   if (!isAdmin && !isOwnerAccess) return conn.reply(m.chat, 'Solo los admins reales del grupo o los owners pueden promover admins de WhatsApp.', m)
   const target = await resolveGroupMember({
     conn,
@@ -167,7 +168,7 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
   })
   if (!target) return conn.reply(m.chat, `Menciona a un miembro o escribe su número con código de país.
 > Admin real: *${usedPrefix}${command} +549...*
-> Rol del bot: *${usedPrefix}${command} rol moderador +549...*`, m)
+> Rol del bot: *${usedPrefix}promo moderador +549...*`, m)
 
   try {
     const groupInfo = await conn.groupMetadata(m.chat)
@@ -182,9 +183,9 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
   }
 }
 
-handler.help = ['promote @usuario', 'promote +549... (admin real)', 'promote rol [ayudante|moderador|supervisor|coordinador] @usuario', 'list rol [nombre]']
+handler.help = ['promote @usuario', 'promote +549... (admin real)', 'promo [ayudante|moderador|supervisor|coordinador] @usuario (rol interno)', 'list roles [nombre]']
 handler.tags = ['grupo']
-handler.command = ['promote', 'promover', 'list']
+handler.command = ['promote', 'promover', 'promo', 'list']
 handler.group = true
 
 export default handler

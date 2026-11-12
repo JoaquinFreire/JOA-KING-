@@ -55,16 +55,18 @@ Para vincular con código, usa `%code +549XXXXXXXXXX` e incluye el número inter
 
 ## Roles internos y permisos por grupo
 
-Los roles internos se activan por defecto en cada grupo, se guardan por grupo y no cambian el rango de WhatsApp. Son permanentes hasta que un admin real del grupo o un owner los quite con `%demote rol @usuario` o `%demote rol +549...`. Solo los owners del bot pueden apagar o prender el sistema con `%off roles` y `%on roles`. Al apagarlo, las asignaciones y reglas quedan guardadas pero no se aplican; el bot vuelve a exigir sus permisos normales. Al prenderlo, recupera las reglas guardadas.
+Los roles internos se activan por defecto en cada grupo, se guardan por grupo y no cambian el rango de WhatsApp. Son permanentes hasta que un admin real del grupo o un owner los quite con `%unpromo @usuario` o `%unpromo +549...`. Solo los owners del bot pueden apagar o prender el sistema con `%off roles` y `%on roles`. Al apagarlo, las asignaciones y reglas quedan guardadas pero no se aplican; el bot vuelve a exigir sus permisos normales. Al prenderlo, recupera las reglas guardadas.
 
-Jerarquía acumulativa actual:
+Jerarquía acumulativa actual (los goods son por grupo):
 
-- **Ayudante:** `%fakemsg` y `%fakemsg2`.
-- **Moderador:** Ayudante, advertencias y reconocimientos (`%warn`, `%good`, `%goods`, `%delwarn`, `%listadv`) y borrar mensajes (`%del`).
-- **Supervisor:** Moderador, expulsiones (`%kick`), moderación masiva (`%kicknum`, `%inactivos`, `%kickinactivos`) y `%hidetag`.
-- **Coordinador:** Supervisor, ajustes del grupo y del bot, mensajes de bienvenida/despedida, comandos personalizados, selección de bot principal y `%ejecutar` para enviar mini-apps HTML. También puede asignar y quitar roles inferiores al suyo.
+- **🟢 Friend (Ayudante):** `%fakemsg` y `%fakemsg2`; se obtiene al llegar a 5 goods.
+- **🔵 Master (Moderador):** Friend, advertencias (`%warn`, `%delwarn`, `%listadv`) y borrar mensajes (`%del`); se obtiene con 15 goods.
+- **🟣 Senior (Supervisor):** Master, expulsiones (`%kick`), moderación masiva (`%kicknum`, `%inactivos`, `%kickinactivos`) y `%hidetag`; se obtiene con 30 goods.
+- **🟡 Tipazo (Coordinador):** Senior, ajustes del grupo y del bot, mensajes de bienvenida/despedida, comandos personalizados, selección de bot principal y `%ejecutar` para enviar mini-apps HTML. También puede asignar y quitar roles inferiores al suyo; se obtiene con 50 goods.
 
-Un admin real o un owner puede asignar cualquier rol. `%promote rol +549...` asigna Ayudante; se puede indicar otro nivel, por ejemplo `%promote rol moderador +549...`. `%promote rol lista` muestra la jerarquía. `%list rol` lista todos los roles, sus permisos y sus integrantes; `%list rol moderador` muestra uno. Estas consultas de roles están reservadas a admins reales y owners.
+Solo los admins reales del grupo y los owners pueden usar `%good`, `%goods` y `%ungood`; esos comandos no se pueden asignar a roles. `%goods @usuario` muestra la lista numerada y `%ungood @usuario número` quita el reconocimiento indicado. Los rangos automáticos bajan cuando se quitan goods y el total se calcula por grupo.
+
+Un admin real o un owner puede asignar cualquier rol. `%promo +549...` asigna Ayudante; se puede indicar otro nivel, por ejemplo `%promo moderador +549...`. `%list roles` lista todos los roles, sus permisos y sus integrantes; `%list roles moderador` muestra uno. Estas consultas de roles están reservadas a admins reales y owners.
 
 Los owners pueden restringir comandos por grupo con `%add rol <rol> + <comando>`, por ejemplo `%add rol supervisor + %linea`. Ese comando queda habilitado para ese rol y los superiores. `%del rol + <comando>` lo libera para todos los miembros. La asignación aplica al plugin completo, incluidos sus alias, para que no se pueda eludir usando otro nombre. Los ascensos y descensos reales (`%promote`, `%demote`) no se pueden asignar a roles. Los demás comandos exclusivos de owner tampoco se pueden asignar; `%ejecutar` es la excepción explícita para Coordinador.
 

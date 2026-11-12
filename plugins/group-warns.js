@@ -32,7 +32,7 @@ const handler = async (m, { conn, text, command, usedPrefix }) => {
     }
     const who = await getTarget(m)
     if (!who || typeof who !== 'string' || !who.includes('@')) {
-      const verb = action === 'good' ? 'registrar algo bueno' : action === 'goods' ? 'ver los reconocimientos' : 'aplicar una advertencia'
+      const verb = 'aplicar una advertencia'
       return m.reply(`Mencioná a alguien o respondé a su mensaje para ${verb}.\n> Ejemplo: *${usedPrefix + command} @usuario motivo*`)
     }
     if (who === conn.user.jid) return m.reply('No puedo registrar esto para el bot.')
@@ -51,21 +51,6 @@ const handler = async (m, { conn, text, command, usedPrefix }) => {
         return `${index + 1}. ${date} · ${record.reason || 'Sin motivo'}`
       })
       return sendLongReply(conn, m.chat, `🌟 *RECONOCIMIENTOS DE @${who.split('@')[0]}*\nTotal: *${records.length}*\n\n${lines.join('\n')}`, m, [who])
-    }
-
-    if (action === 'good') {
-      user.goodRecords = Array.isArray(user.goodRecords) ? user.goodRecords : []
-      user.goodRecords.push({
-        at: Date.now(),
-        reason: reason || 'Sin motivo',
-        by: m.sender,
-        group: m.chat,
-      })
-      user.good = user.goodRecords.length
-      return conn.sendMessage(m.chat, {
-        text: `🌟 *¡GOOD REGISTRADO!*\n\n@${who.split('@')[0]} recibió un reconocimiento.\n📝 Motivo: *${reason || 'Sin motivo'}*\n🏅 Total: *${user.good.toLocaleString('es-AR')}*`,
-        mentions: [who],
-      }, { quoted: m })
     }
 
     if (['delwarn', 'unwarn'].includes(action)) {
@@ -101,9 +86,9 @@ const handler = async (m, { conn, text, command, usedPrefix }) => {
   }
 }
 
-handler.help = ['warn @usuario [motivo]', 'Good @usuario [motivo] (o respondiendo)', 'goods @usuario (o respondiendo)', 'delwarn @usuario', 'listadv']
+handler.help = ['warn @usuario [motivo]', 'delwarn @usuario', 'listadv']
 handler.tags = ['group']
-handler.command = ['advertencia', 'warn', 'addwarn', 'good', 'goods', 'delwarn', 'unwarn', 'listadv', 'advlist']
+handler.command = ['advertencia', 'warn', 'addwarn', 'delwarn', 'unwarn', 'listadv', 'advlist']
 handler.group = true
 handler.admin = true
 handler.botAdmin = true

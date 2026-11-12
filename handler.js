@@ -105,13 +105,13 @@ if (!chatUpdate || chatUpdate.type !== 'notify') return
 let messages = Array.isArray(chatUpdate.messages) ? chatUpdate.messages : []
 const ignoreMessagesBefore = Number(this.ignoreMessagesBefore)
 if (Number.isFinite(ignoreMessagesBefore)) {
-const cutoff = ignoreMessagesBefore - 5 * 60
-messages = messages.filter(message => {
-const timestamp = message?.messageTimestamp
-if (timestamp == null || timestamp === '') return true
-const messageTime = typeof timestamp?.toNumber === 'function' ? timestamp.toNumber() : Number(timestamp)
-return !Number.isFinite(messageTime) || messageTime >= cutoff
-})
+	const cutoff = ignoreMessagesBefore
+	messages = messages.filter(message => {
+		const timestamp = message?.messageTimestamp
+		if (timestamp == null || timestamp === '') return false
+		const messageTime = typeof timestamp?.toNumber === 'function' ? timestamp.toNumber() : Number(timestamp)
+		return Number.isFinite(messageTime) && messageTime >= cutoff
+	})
 }
 if (!messages.length) return
 if (process.env.DEBUG_WA_MESSAGES === 'true') {
@@ -434,7 +434,7 @@ if (chat.isBanned && !(isBotResumeCommand && canResumeBot)) return
 const roleRestrictedCommand = commandPrefix ? m.text.slice(commandPrefix.length).trim().split(/\s+/, 1)[0] : ''
 const minimumRole = getMinimumRoleForCommand(chat, roleRestrictedCommand)
 const assignedRole = getAssignedGroupRole(chat, m.sender, userGroup)
-const roleListCommand = commandPrefix && /^list\s+rol(?:\s|$)/i.test(m.text.slice(commandPrefix.length).trim())
+const roleListCommand = commandPrefix && /^list\s+roles?(?:\s|$)/i.test(m.text.slice(commandPrefix.length).trim())
 const canAlwaysListRoles = roleListCommand && (isAdmin || isOwner || isROwner)
 if (minimumRole && !canAlwaysListRoles && !isOwner && !isROwner && getGroupRoleRank(assignedRole) < getGroupRoleRank(minimumRole)) {
 await conn.reply(m.chat, `Este comando requiere el rol *${minimumRole}* o uno superior.`, m)
@@ -573,6 +573,10 @@ if (plugin.group && !m.isGroup) {
 fail("group", m, this)
 continue
 } 
+if (plugin.adminOnly && !isAdmin && !isOwner && !isROwner) {
+fail("admin", m, this)
+continue
+}
 if (plugin.botAdmin && !isBotAdmin && !isOwner && !isROwner) {
 fail("botAdmin", m, this)
 continue

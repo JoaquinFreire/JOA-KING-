@@ -26,7 +26,7 @@ import * as baileys from '@whiskeysockets/baileys'
 import pkg from 'google-libphonenumber'
 const { PhoneNumberUtil } = pkg
 const phoneUtil = PhoneNumberUtil.getInstance()
-const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, jidNormalizedUser } = baileys
+const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, makeCacheableSignalKeyStore, jidNormalizedUser } = baileys
 import { format } from 'util'
 import { createServer } from 'http'
 import crypto from 'crypto'
@@ -333,7 +333,6 @@ const { state, saveState, saveCreds } = authState
 const msgRetryCounterMap = new Map()
 const msgRetryCounterCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 const userDevicesCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
-const { version } = await fetchLatestBaileysVersion()
 let phoneNumber = String(global.botNumber || process.env.BOT_NUMBER || '').trim()
 const methodCodeQR = process.argv.includes("qr") || process.env.WHATSAPP_QR === 'true'
 const methodCode = !!phoneNumber || process.argv.includes("code") || process.env.WHATSAPP_CODE === 'true'
@@ -377,7 +376,6 @@ const connectionOptions = {
 	userDevicesCache: userDevicesCache || new Map(),
 	defaultQueryTimeoutMs: undefined,
 	cachedGroupMetadata: (jid) => globalThis.conn.chats[jid] ?? {},
-	version: version,
 	keepAliveIntervalMs: 55000,
 	maxIdleTimeMs: 60000,
 };

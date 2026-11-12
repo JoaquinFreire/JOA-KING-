@@ -223,6 +223,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
   const [actionRaw = '', ...rest] = text.trim().split(/\s+/)
   const action = normalize(actionRaw)
   const argument = rest.join(' ').trim()
+  if (normalize(command) === 'list' && ['rol', 'roles'].includes(action)) return
   const sender = conn.decodeJid?.(m.sender) || m.sender
   const senderAliases = jidAliases(sender, m, userGroup, conn)
   if (normalize(command) === 'imgonce') {

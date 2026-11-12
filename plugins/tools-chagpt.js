@@ -6,7 +6,7 @@ import fetch from "node-fetch"
 const getBotKnowledge = () => {
   const sections = new Map()
   for (const [filename, plugin] of Object.entries(global.plugins || {})) {
-    if (!plugin || typeof plugin !== 'object') continue
+    if (!plugin || (typeof plugin !== 'object' && typeof plugin !== 'function')) continue
     const commands = Array.isArray(plugin.command) ? plugin.command.filter(x => typeof x === 'string') : typeof plugin.command === 'string' ? [plugin.command] : []
     const help = Array.isArray(plugin.help) ? plugin.help.filter(x => typeof x === 'string') : []
     if (!commands.length && !help.length) continue

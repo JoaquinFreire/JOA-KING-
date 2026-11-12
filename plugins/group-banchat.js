@@ -1,5 +1,5 @@
-let handler = async (m, { conn, usedPrefix, command, args, chat, isROwner, isAdmin, participants }) => {
-const isAuthorized = isROwner || (m.isGroup && isAdmin)
+let handler = async (m, { conn, usedPrefix, command, args, chat, isROwner, isOwner, isAdmin, hasRoleCapability, hasRoleCommandAccess, isRoleCommandOpen, participants }) => {
+const isAuthorized = isROwner || isOwner || (m.isGroup && (isAdmin || hasRoleCapability?.('bot_settings') || hasRoleCommandAccess?.(command) || isRoleCommandOpen?.(command)))
 const directAction = ['on', 'off'].includes(command.toLowerCase())
 if (directAction && args[0]?.toLowerCase() === 'botamigo') return
 const action = directAction ? command.toLowerCase() : args[0]?.toLowerCase()

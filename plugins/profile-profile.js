@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { getMudaeProfileStats } from './mudae.js'
+import { getAssignedGroupRole, getGroupRoleLabel } from '../lib/group-roles.js'
 
 const fallbackProfilePicture = fileURLToPath(new URL('../img/profile-placeholder.png', import.meta.url))
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
@@ -39,17 +40,19 @@ const inferCountry = (phoneNumber) => {
   return countryPrefixes.find(([prefix]) => digits.startsWith(prefix))?.[1] || 'No identificado'
 }
 
-const getRole = (userId, participants) => {
+const getRole = (userId, participants, chat) => {
   const normalizedUserId = normalizeJid(userId)
   const participant = participants.find((entry) =>
-    [entry.id, entry.jid, entry.lid].some((jid) => normalizeJid(jid) === normalizedUserId) ||
+    [entry.id, entry.jid, entry.lid, entry.phoneNumber].some((jid) => normalizeJid(jid) === normalizedUserId) ||
     (getDigits(entry.phoneNumber) && getDigits(entry.phoneNumber) === getDigits(userId))
   )
   const identities = [userId, participant?.id, participant?.jid, participant?.lid, participant?.phoneNumber]
   const ownerNumbers = new Set((Array.isArray(global.owner) ? global.owner : []).map(getDigits).filter(Boolean))
   const isOwner = identities.some((identity) => ownerNumbers.has(getDigits(identity)))
   const isAdmin = participant?.admin === true || ['admin', 'superadmin'].includes(participant?.admin)
-  return [isOwner && 'Owner', isAdmin && 'Admin'].filter(Boolean).join(' · ') || 'Miembro'
+  const internalRole = getAssignedGroupRole(chat, userId, participant)
+  const botRole = internalRole ? getGroupRoleLabel(internalRole) : ''
+  return [isOwner && 'Owner', isAdmin && 'Admin', botRole].filter(Boolean).join(' · ') || 'Miembro'
 }
 
 const getCivilStatus = (user, users, gender) => {
@@ -62,7 +65,7 @@ const getCivilStatus = (user, users, gender) => {
   return 'En la soledad...'
 }
 
-const handler = async (m, { conn, participants = [], usedPrefix }) => {
+const handler = async (m, { conn, participants = [], usedPrefix, chat }) => {
   try {
     const mentionedUsers = await m.mentionedJid
     const userId = (Array.isArray(mentionedUsers) ? mentionedUsers[0] : '') || (m.quoted ? await m.quoted.sender : m.sender)
@@ -94,7 +97,7 @@ ${user.description || 'Sin descripción'}
 ⚧ Género: *${genderLabel}*
 🌎 País: *${country}*
 ♡ Estado civil: *${civilStatus}*
-♜ Rol: *${getRole(userId, participants)}*
+♜ Rol: *${getRole(userId, participants, chat)}*
 
 *PROGRESO*
 ✨ Aura: *${formatNumber(experience)}*

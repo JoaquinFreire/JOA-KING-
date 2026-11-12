@@ -8,6 +8,7 @@ import fetch from "node-fetch"
 import ws from "ws"
 import { WAMessageStubType } from "@whiskeysockets/baileys"
 import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-management.js"
+import { getAssignedGroupRole, getGroupRoleRank, getMinimumRoleForCommand, getPluginRoleCapability, hasGroupRoleCapability, isRoleCommandExplicitlyOpen } from "./lib/group-roles.js"
 
 const { proto } = (await import("@whiskeysockets/baileys")).default
 const isNumber = x => typeof x === "number" && !isNaN(x)
@@ -281,6 +282,7 @@ if (!("nsfw" in chat)) chat.nsfw = false
 if (!("economy" in chat)) chat.economy = true;
 if (!("gacha" in chat)) chat.gacha = true
 if (!("captureViewOnce" in chat)) chat.captureViewOnce = true
+if (!("rolesEnabled" in chat)) chat.rolesEnabled = true
 } else global.db.data.chats[m.chat] = {
 isBanned: false,
 isMute: false,
@@ -295,7 +297,8 @@ antiLink: true,
 nsfw: false,
 economy: true,
 gacha: true,
-captureViewOnce: true
+captureViewOnce: true,
+rolesEnabled: true
 }
 let settings = global.db.data.settings[this.user.jid]
 if (typeof settings !== "object") global.db.data.settings[this.user.jid] = {}
@@ -386,6 +389,13 @@ const botGroup = (m.isGroup ? participants.find((u) => [u.id, u.jid, u.lid].some
 const isRAdmin = userGroup?.admin == "superadmin" || false
 const isAdmin = isRAdmin || userGroup?.admin == "admin" || false
 const isBotAdmin = botGroup?.admin || false
+const groupRole = getAssignedGroupRole(chat, m.sender, userGroup)
+const hasRoleCapability = (capability) => hasGroupRoleCapability(chat, m.sender, userGroup, capability)
+const hasRoleCommandAccess = (commandName) => {
+const requiredRole = getMinimumRoleForCommand(chat, commandName)
+return Boolean(requiredRole && getGroupRoleRank(groupRole) >= getGroupRoleRank(requiredRole))
+}
+const isRoleCommandOpen = (commandName) => isRoleCommandExplicitlyOpen(chat, commandName)
 
 const htmlCommand = typeof m.text === 'string' ? m.text.match(/^%\s*(ejecutar|arkanoid)\b/i)?.[1]?.toLowerCase() : ''
 if (htmlCommand) {
@@ -421,6 +431,15 @@ await this.reply(m.chat, 'Recibí tu pedido de rol, pero ocurrió un error al pr
 return
 }
 if (chat.isBanned && !(isBotResumeCommand && canResumeBot)) return
+const roleRestrictedCommand = commandPrefix ? m.text.slice(commandPrefix.length).trim().split(/\s+/, 1)[0] : ''
+const minimumRole = getMinimumRoleForCommand(chat, roleRestrictedCommand)
+const assignedRole = getAssignedGroupRole(chat, m.sender, userGroup)
+const roleListCommand = commandPrefix && /^list\s+rol(?:\s|$)/i.test(m.text.slice(commandPrefix.length).trim())
+const canAlwaysListRoles = roleListCommand && (isAdmin || isOwner || isROwner)
+if (minimumRole && !canAlwaysListRoles && !isOwner && !isROwner && getGroupRoleRank(assignedRole) < getGroupRoleRank(minimumRole)) {
+await conn.reply(m.chat, `Este comando requiere el rol *${minimumRole}* o uno superior.`, m)
+return
+}
 for (const name in global.plugins) {
 const plugin = global.plugins[name]
 if (!plugin) continue
@@ -473,6 +492,10 @@ isOwner,
 isRAdmin,
 isAdmin,
 isBotAdmin,
+groupRole,
+hasRoleCapability,
+hasRoleCommandAccess,
+isRoleCommandOpen,
 isPrems,
 chatUpdate,
 __dirname: ___dirname,
@@ -530,7 +553,10 @@ m.plugin = name
 global.db.data.users[m.sender].commands++
 const adminMode = chat.modoadmin || false
 const wa = plugin.botAdmin || plugin.admin || plugin.group || plugin || noPrefix || pluginPrefix || m.text.slice(0, 1) === pluginPrefix || plugin.command
-if (adminMode && !isOwner && m.isGroup && !isAdmin && wa) return
+const roleCapability = getPluginRoleCapability(name, plugin)
+const roleAuthorized = Boolean(roleCapability && hasRoleCapability(roleCapability))
+const roleCommandAuthorized = hasRoleCommandAccess(command)
+if (adminMode && !isOwner && !isROwner && m.isGroup && !isAdmin && !roleAuthorized && !roleCommandAuthorized && wa) return
 if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) {
 fail("owner", m, this)
 continue
@@ -547,11 +573,11 @@ if (plugin.group && !m.isGroup) {
 fail("group", m, this)
 continue
 } 
-if (plugin.botAdmin && !isBotAdmin) {
+if (plugin.botAdmin && !isBotAdmin && !isOwner && !isROwner) {
 fail("botAdmin", m, this)
 continue
 } 
-if (plugin.admin && !isAdmin) {
+if (plugin.admin && !isAdmin && !isOwner && !isROwner && !roleAuthorized && !roleCommandAuthorized && !isRoleCommandOpen(command)) {
 fail("admin", m, this)
 continue
 }
@@ -576,6 +602,10 @@ isOwner,
 isRAdmin,
 isAdmin,
 isBotAdmin,
+groupRole,
+hasRoleCapability,
+hasRoleCommandAccess,
+isRoleCommandOpen,
 isPrems,
 chatUpdate,
 __dirname: ___dirname,

@@ -18,13 +18,13 @@ const getQuotedId = (m) => {
     ''
 }
 
-const handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner, isROwner }) => {
+const handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner, isROwner, hasRoleCapability, isRoleCommandOpen }) => {
   if (!m.isGroup) {
     return conn.reply(m.chat, 'Este comando solo funciona en grupos.', m)
   }
 
-  if (!isAdmin && !isOwner && !isROwner) {
-    return conn.reply(m.chat, 'Solo los administradores del grupo o el owner del bot pueden usar este comando.', m)
+  if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('fake_messages') && !isRoleCommandOpen?.(command)) {
+    return conn.reply(m.chat, 'Este comando es solo para admins del grupo y usuarios con rol interno habilitado.', m)
   }
 
   if (!m.quoted) {

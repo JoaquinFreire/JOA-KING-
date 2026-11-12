@@ -1,4 +1,4 @@
-const handler = async (m, { conn, usedPrefix, command, args, isOwner, isAdmin, chat: chatConfig }) => {
+const handler = async (m, { conn, usedPrefix, command, args, isOwner, isROwner, isAdmin, hasRoleCapability, hasRoleCommandAccess, isRoleCommandOpen, chat: chatConfig }) => {
 const primaryBot = chatConfig.primaryBot
 if (primaryBot && conn.user.jid !== primaryBot) throw !1
 const chat = chatConfig
@@ -13,10 +13,28 @@ const aliases = {
   modohorny: 'nsfw',
   economia: 'economy',
   rpg: 'gacha',
+  roles: 'roles',
 }
 const toggleCommand = ['on', 'off'].includes(command.toLowerCase())
 const requestedType = toggleCommand ? String(args[0] || '').toLowerCase() : command.toLowerCase()
 const type = aliases[requestedType] || requestedType
+if (type === 'roles') {
+if (!isROwner) return conn.reply(m.chat, 'Solo los owners del bot pueden prender o apagar el sistema de roles.', m)
+const requestedAction = toggleCommand ? command.toLowerCase() : String(args[0] || '').toLowerCase()
+if (!['on', 'off', 'enable', 'disable'].includes(requestedAction)) {
+const enabled = chatConfig.rolesEnabled !== false
+return conn.reply(m.chat, `El sistema de roles está *${enabled ? 'activado' : 'apagado'}*. Usa *${usedPrefix}on roles* o *${usedPrefix}off roles*.`, m)
+}
+const enableRoles = ['on', 'enable'].includes(requestedAction)
+if ((chatConfig.rolesEnabled !== false) === enableRoles) {
+return conn.reply(m.chat, `El sistema de roles ya estaba *${enableRoles ? 'activado' : 'apagado'}*.`, m)
+}
+chatConfig.rolesEnabled = enableRoles
+await global.db.write()
+return conn.reply(m.chat, enableRoles
+? '✅ El sistema de roles quedó *activado*. Se restauraron los permisos y restricciones guardados para este grupo.'
+: '✅ El sistema de roles quedó *apagado*. Los roles y sus restricciones quedan inactivos; el bot vuelve a sus permisos normales.', m)
+}
 if (toggleCommand && !['welcome', 'bye'].includes(type)) return
 let isEnable = Boolean(chat[type])
 const requestedAction = toggleCommand ? command.toLowerCase() : String(args[0] || '').toLowerCase()
@@ -35,7 +53,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -47,7 +65,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -59,7 +77,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -71,7 +89,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -83,7 +101,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -95,7 +113,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -107,7 +125,7 @@ if (!m.isGroup) {
 if (!isOwner) {
 global.dfail('group', m, conn)
 throw false
-}} else if (!isAdmin) {
+}} else if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
 global.dfail('admin', m, conn)
 throw false
 }
@@ -119,9 +137,9 @@ await global.db.write()
 return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el *${command}* para este grupo.`, m)
 }
 
-handler.help = ['on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace']
+handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace']
 handler.tags = ['nable']
-handler.command = ['welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
+handler.command = ['roles', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
 handler.group = true
 
 export default handler

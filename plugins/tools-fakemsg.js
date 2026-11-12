@@ -187,7 +187,10 @@ const buildTargetKeys = ({ chat, remoteJids, id, participants, isGroup }) => {
   return keys
 }
 
-const handler = async (m, { conn, text, usedPrefix, command }) => {
+const handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner, isROwner, hasRoleCapability, isRoleCommandOpen }) => {
+  if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('fake_messages') && !isRoleCommandOpen?.(command)) {
+    return conn.reply(m.chat, 'Este comando es solo para admins del grupo y usuarios con rol interno habilitado.', m)
+  }
   if (!m.quoted) {
     return conn.reply(m.chat, `Debes responder al mensaje real de la persona.\n> Ejemplo: responde a su texto con *${usedPrefix}${command} Hola*`, m)
   }

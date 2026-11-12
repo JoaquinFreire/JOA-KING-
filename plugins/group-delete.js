@@ -1,5 +1,6 @@
 let handler = async (m, { conn, command, text }) => {
 if (/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
+if (command === 'del' && /^rol(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^tv(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^impostor(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^cmd(?:\s|$)/i.test(String(text || '').trim())) return
@@ -23,6 +24,7 @@ handler.admin = true
 handler.botAdmin = true
 handler.before = (m, { command, text }) =>
   ['del', 'delete'].includes(command) && /^botamigo(?:\s|$)/i.test(String(text || '').trim()) ||
+  command === 'del' && /^rol(?:\s|$)/i.test(String(text || '').trim()) ||
   command === 'del' && /^tv(?:\s|$)/i.test(String(text || '').trim()) ||
   command === 'del' && /^impostor(?:\s|$)/i.test(String(text || '').trim()) ||
   command === 'del' && /^cmd(?:\s|$)/i.test(String(text || '').trim())

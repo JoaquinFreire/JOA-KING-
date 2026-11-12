@@ -37,9 +37,9 @@ const prepareHtmlApp = (source) => {
   return html
 }
 
-const handler = async (m, { conn, isROwner, usedPrefix, command }) => {
-  if (!isROwner && !m.fromMe) {
-    return conn.reply(m.chat, 'Solo el propietario puede enviar mini-apps.', m)
+const handler = async (m, { conn, isROwner, isOwner, usedPrefix, command, hasRoleCommandAccess, isRoleCommandOpen }) => {
+  if (!isROwner && !isOwner && !m.fromMe && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
+    return conn.reply(m.chat, 'Solo los owners y usuarios con el rol autorizado pueden enviar mini-apps.', m)
   }
 
   const quotedSource = typeof m.quoted?.text === 'string' ? m.quoted.text : ''

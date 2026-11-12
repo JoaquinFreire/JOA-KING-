@@ -53,6 +53,23 @@ npm run qr
 
 Para vincular con código, usa `%code +549XXXXXXXXXX` e incluye el número internacional completo de la cuenta. `%bots` muestra las conexiones activas y quién administra cada subbot. El owner puede desconectar uno con `%disconnectbot @subbot`; quien inició un subbot también puede ejecutar `%disconnectbot` desde ese subbot para cerrar su propia sesión. Para ver las utilidades del menú, también puedes usar `%menu tools` además de `%menu utilities`.
 
+## Roles internos y permisos por grupo
+
+Los roles internos se activan por defecto en cada grupo, se guardan por grupo y no cambian el rango de WhatsApp. Son permanentes hasta que un admin real del grupo o un owner los quite con `%demote rol @usuario` o `%demote rol +549...`. Solo los owners del bot pueden apagar o prender el sistema con `%off roles` y `%on roles`. Al apagarlo, las asignaciones y reglas quedan guardadas pero no se aplican; el bot vuelve a exigir sus permisos normales. Al prenderlo, recupera las reglas guardadas.
+
+Jerarquía acumulativa actual:
+
+- **Ayudante:** `%fakemsg` y `%fakemsg2`.
+- **Moderador:** Ayudante, advertencias y reconocimientos (`%warn`, `%good`, `%goods`, `%delwarn`, `%listadv`) y borrar mensajes (`%del`).
+- **Supervisor:** Moderador, expulsiones (`%kick`), moderación masiva (`%kicknum`, `%inactivos`, `%kickinactivos`) y `%hidetag`.
+- **Coordinador:** Supervisor, ajustes del grupo y del bot, mensajes de bienvenida/despedida, comandos personalizados, selección de bot principal y `%ejecutar` para enviar mini-apps HTML. También puede asignar y quitar roles inferiores al suyo.
+
+Un admin real o un owner puede asignar cualquier rol. `%promote rol +549...` asigna Ayudante; se puede indicar otro nivel, por ejemplo `%promote rol moderador +549...`. `%promote rol lista` muestra la jerarquía. `%list rol` lista todos los roles, sus permisos y sus integrantes; `%list rol moderador` muestra uno. Estas consultas de roles están reservadas a admins reales y owners.
+
+Los owners pueden restringir comandos por grupo con `%add rol <rol> + <comando>`, por ejemplo `%add rol supervisor + %linea`. Ese comando queda habilitado para ese rol y los superiores. `%del rol + <comando>` lo libera para todos los miembros. La asignación aplica al plugin completo, incluidos sus alias, para que no se pueda eludir usando otro nombre. Los ascensos y descensos reales (`%promote`, `%demote`) no se pueden asignar a roles. Los demás comandos exclusivos de owner tampoco se pueden asignar; `%ejecutar` es la excepción explícita para Coordinador.
+
+Por defecto, las consultas `%admins`, `%infogrupo`, `%gp`, `%online` y `%linea`, además de `%list cmd`, siguen abiertas a todos. `%ejecutar` requiere Coordinador. Los admins reales y owners pueden seguir consultando roles aunque el comando `list` se haya restringido para miembros.
+
 ## Mudae
 
 El catálogo puede mantener personajes pendientes de imagen. Importa un JSON sin imágenes con `npm run mudae:import-missing -- mudae\1importaciones.json`; puedes pasar cualquier archivo compatible, por ejemplo `npm run mudae:import-missing -- mudae\importacion2.json`, y usar `--dry-run` al final para revisar el resultado sin modificar el catálogo. El importador conserva el álbum indicado en `serie`, crea los álbumes faltantes, omite nombres ya presentes en el mismo álbum y, si un nombre existe en otro álbum, lo agrega con el nombre del álbum (sus iniciales cuando tiene varias palabras). Los nombres entre paréntesis se ignoran al detectar duplicados. Al completar la importación, `%pjsimg [página]` lista hasta 50 pendientes y `%pjsimg + <álbum> [página]` filtra por álbum. Un administrador responde a una imagen con `%addimg <nombre>` para subirla a Cloudinary y guardarla localmente; entonces se incorpora al catálogo normal y puede aparecer en RW. Cada 15 imágenes agregadas por la misma persona concede progreso hacia un reclamo extra; aceptar personajes sugeridos también da progreso. Los reclamos extra obtenidos por aportes se acumulan hasta cinco. `%ainfo <álbum> [página]` muestra hasta 50 entradas por página y deja al final las que siguen sin imagen. `%infomudae` informa cuántas tienen imagen y cuántas faltan.

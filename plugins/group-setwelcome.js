@@ -58,6 +58,10 @@ await m.reply(`⚠︎ Se ha producido un problema.\n> El detalle del error se mo
 handler.help = ['editgp', 'editwelcome', 'editbye', 'edit welcome <mensaje>', 'edit bye <mensaje>', 'testwelcome', 'testbye']
 handler.tags = ['group']
 handler.command = ['setgp', 'setwelcome', 'setbye', 'editgp', 'editwelcome', 'editbye', 'edit', 'testwelcome', 'testbye']
+handler.fail = (type, m, conn) => {
+if (/^[%&#@]edit\s+(?!welcome\b|bye\b)/i.test(String(m.text || '').trim())) return
+return global.dfail(type, m, conn)
+}
 handler.admin = true
 handler.group = true
 

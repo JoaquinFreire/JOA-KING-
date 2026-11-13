@@ -37,6 +37,8 @@ El comando `%on autotranscribe` transcribe solo notas de voz PTT. La primera tra
 npm start
 ```
 
+El owner puede usar `%pull` para ejecutar `git pull` sin apagar el proceso. Los plugins se recargan al cambiar sus archivos. Para cerrar y volver a iniciar el proceso, usa `%restart`; equivale a salir de `npm start` y arrancarlo de nuevo.
+
 El prefijo predeterminado es `%`:
 
 ```text
@@ -171,7 +173,7 @@ El catalogo necesita el `cloudinaryPublicId` de cada imagen para relacionarla co
 
 #### Panel web de administracion
 
-En el panel, el campo de álbum permite buscar y seleccionar álbumes existentes; crear personajes, editarlos o moverlos no crea álbumes nuevos. Usa **Administrar álbumes** para crear uno o cambiarle el nombre. Al renombrarlo se actualizan las fichas del catálogo conservando sus IDs y reclamos. Desde WhatsApp, `%addalbum <nombre>` envía una sugerencia y cualquier integrante puede proponerla; los owners revisan `%sugalb` y resuelven con `%aprobaralb` o `%denegaralb`. Para personajes se usan `%sugpj`, `%aprobarpj` y `%denegarpj` (`%aceptarpj` sigue como alias).
+En el panel, el campo de álbum permite buscar y seleccionar álbumes existentes; crear personajes, editarlos o moverlos no crea álbumes nuevos. Usa **Administrar álbumes** para crear uno o cambiarle el nombre. Al renombrarlo se actualizan las fichas del catálogo conservando sus IDs y reclamos. Desde WhatsApp, `%addalbum <nombre>` agrega el álbum directamente si lo usa un owner; para los demás integrantes envía una sugerencia que los owners revisan con `%sugalb` y resuelven con `%aprobaralb` o `%denegaralb`. Para personajes se usan `%sugpj`, `%aprobarpj` y `%denegarpj` (`%aceptarpj` sigue como alias).
 
 Al iniciar el bot, busca en la consola la linea `[MUDAE ADMIN] Panel local`. Abre ese enlace en un navegador de la misma computadora; el enlace incluye una clave temporal que cambia al reiniciar. Si quieres una clave fija, configura `MUDAE_ADMIN_TOKEN` en `.env`. El panel solo acepta conexiones desde `localhost`.
 

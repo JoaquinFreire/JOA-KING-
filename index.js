@@ -381,6 +381,7 @@ const connectionOptions = {
 };
 
 global.conn = makeWASocket(connectionOptions);
+global.conn.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 conn.ev.on("creds.update", saveCreds)
 
 if (!fs.existsSync(`./${sessions}/creds.json`)) {
@@ -424,6 +425,7 @@ async function connectionUpdate(update) {
 	}
 	if (connection === "open") {
 		global.latestQR = null
+		global.connectionOpenedAt = Date.now()
 		const userJid = jidNormalizedUser(conn.user.id)
 		const userName = conn.user.name || conn.user.verifiedName || "Desconocido"
 		await joinChannels(conn)
@@ -454,7 +456,7 @@ async function connectionUpdate(update) {
 		if (global.connectionOpenedAt && Date.now() - global.connectionOpenedAt >= 60_000) global.reconnectAttempts = 0
 		global.connectionOpenedAt = 0
 		global.reconnectAttempts = (global.reconnectAttempts || 0) + 1
-		const retryDelay = Math.min(5_000 * (2 ** Math.min(global.reconnectAttempts - 1, 4)), 60_000)
+		const retryDelay = Math.min(2_000 * (2 ** Math.min(global.reconnectAttempts - 1, 3)), 15_000)
 		global.reconnecting = true
 		console.log(chalk.yellow('[WhatsApp] Desconexion: ' + disconnectMessage + '. Intento ' + global.reconnectAttempts + ', proximo reintento en ' + Math.round(retryDelay / 1000) + ' s.'))
 		setTimeout(async () => {
@@ -489,6 +491,7 @@ global.reloadHandler = async function (restatConn) {
 		} catch { }
 		conn.ev.removeAllListeners()
 		global.conn = makeWASocket(connectionOptions, { chats: oldChats })
+		global.conn.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 		isInit = true
 	}
 	if (!isInit) {

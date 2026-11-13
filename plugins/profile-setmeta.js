@@ -42,5 +42,9 @@ handler.help = ['editmeta', 'edit meta', 'delmeta']
 handler.tags = ['tools']
 handler.command = ['setmeta', 'editmeta', 'edit', 'delmeta']
 handler.group = true
+handler.fail = (type, m, conn) => {
+if (/^[%&#@]edit\s+(?!meta\b)/i.test(String(m.text || '').trim())) return
+return global.dfail(type, m, conn)
+}
 
 export default handler

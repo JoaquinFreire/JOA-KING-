@@ -2984,6 +2984,20 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       if (catalog.albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))) {
         return conn.reply(m.chat, 'Ese álbum ya existe en el catálogo global.', m)
       }
+      if (await hasOwnerAccess()) {
+        await withCatalogLock(async () => {
+          const lockedCatalog = await loadCatalog()
+          if (!lockedCatalog.albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))) {
+            addCatalogAlbum(lockedCatalog, album)
+            await saveCatalog(lockedCatalog)
+          }
+          syncStateWithCatalog(current, lockedCatalog)
+        })
+        current.pendingAlbumSuggestions = (current.pendingAlbumSuggestions || [])
+          .filter((item) => normalizeMudaeIdentity(item.name) !== normalizeMudaeIdentity(album))
+        await saveState(current)
+        return conn.reply(m.chat, `📚 Álbum *${album}* agregado directamente al catálogo global.`, m)
+      }
       current.pendingAlbumSuggestions = Array.isArray(current.pendingAlbumSuggestions) ? current.pendingAlbumSuggestions : []
       if (current.pendingAlbumSuggestions.some((item) => normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(album))) {
         return conn.reply(m.chat, 'Ese álbum ya tiene una sugerencia pendiente en este grupo.', m)

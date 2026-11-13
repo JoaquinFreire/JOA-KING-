@@ -134,6 +134,4 @@ m.reply(`⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para i
 handler.help = ['editprofile', 'edit pais <país|auto>', 'edit birth <fecha>', 'edit genre <Hombre|Mujer>', 'edit desc <texto>', 'delbirth', 'delgenre', 'deldesc']
 handler.tags = ['rg']
 handler.command = ['setprofile', 'set', 'setbirth', 'delbirth', 'setgenre', 'setgenero', 'delgenre', 'setdescription', 'setdesc', 'deldescription', 'deldesc', 'editprofile', 'edit', ...Object.keys(editAliases)]
-handler.group = true
-
 export default handler

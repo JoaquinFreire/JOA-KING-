@@ -32,8 +32,8 @@ errorMessage2 += '\n⚠︎ Mensaje de error: ' + error.message
 await conn.reply(m.chat, errorMessage2, m)
 }}}
 
-handler.help = ['update']
+handler.help = ['update', 'pull']
 handler.tags = ['owner']
-handler.command = ['update', 'fix', 'actualizar']
+handler.command = ['update', 'pull', 'gitpull', 'fix', 'actualizar']
 
 export default handler

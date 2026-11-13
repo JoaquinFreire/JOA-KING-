@@ -31,6 +31,10 @@ handler.help = ['editprimary', 'edit primary']
 handler.tags = ['grupo']
 handler.command = ['setprimary', 'editprimary', 'edit']
 handler.group = true
+handler.fail = (type, m, conn) => {
+if (/^[%&#@]edit\s+(?!primary\b)/i.test(String(m.text || '').trim())) return
+return global.dfail(type, m, conn)
+}
 handler.admin = true
 
 export default handler

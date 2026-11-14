@@ -218,8 +218,9 @@ const startRound = (game) => {
   game.phase = 'clues'
 }
 
-let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwner = false, isOwner = false, isPrimaryOwner = false, participants = [], userGroup = {} }) => {
+let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwner = false, isOwner = false, isPrimaryOwner = false, participants = [], userGroup = {}, hasRoleCommandAccess }) => {
   if (m.__impostorRoleHandled) return
+  if (['add', 'del'].includes(normalize(command)) && /^rol(?:\s|$)/i.test(String(text || '').trim())) return
   const [actionRaw = '', ...rest] = text.trim().split(/\s+/)
   const action = normalize(actionRaw)
   const argument = rest.join(' ').trim()
@@ -259,7 +260,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
 
   if (['add', 'list', 'del'].includes(normalize(command))) {
     const topCommand = normalize(command)
-    const canEditCatalog = isAdmin || botOwner
+    const canEditCatalog = isAdmin || botOwner || hasRoleCommandAccess?.(command)
     if (topCommand === 'list' && action === 'impostorc') {
       const categories = getCategoryNames().map((category) => `• *${category}* — ${getCategoryWords(category).length} entradas`)
       return m.reply(`📚 *CATEGORÍAS DEL IMPOSTOR*\n\n${categories.join('\n')}\n\nPara crear una: *%add impostorc <nombre>*. Para agregar palabras: *%add impostor <palabra o frase> + <categoría>*.\nTotal: *${categories.length} categorías*.`)

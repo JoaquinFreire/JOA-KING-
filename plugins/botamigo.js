@@ -124,7 +124,7 @@ const sendDueMessages = async (conn) => {
   }
 }
 
-const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin }) => {
+const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin, hasRoleCommandAccess }) => {
   if (command === 'list' && String(text || '').trim().toLowerCase() === 'nosex') return
   if (command === 'leerqr') {
     const quotedImage = m.quoted && /image/i.test(String(m.quoted.mimetype || m.quoted.msg?.mimetype || ''))
@@ -173,7 +173,7 @@ const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin }) =>
 
   if (!/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
   if (!m.isGroup) return m.reply('⚠️ Los ajustes de botamigo solo están disponibles dentro de un grupo.')
-  if (!isAdmin) return m.reply('⚠️ Solo los administradores del grupo pueden configurar botamigo.')
+  if (!isAdmin && !hasRoleCommandAccess?.(command)) return m.reply('⚠️ Solo los administradores del grupo o el rol autorizado pueden configurar botamigo.')
   const args = String(text || '').trim()
   const state = getBotAmigoState(chat)
 

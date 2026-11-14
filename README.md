@@ -72,6 +72,8 @@ Un admin real o un owner puede asignar cualquier rol. `%promo +549...` asigna Ay
 
 Los owners pueden restringir comandos por grupo con `%add rol <rol> + <comando>`, por ejemplo `%add rol supervisor + %linea`. Ese comando queda habilitado para ese rol y los superiores. `%del rol + <comando>` lo libera para todos los miembros. La asignación aplica al plugin completo, incluidos sus alias, para que no se pueda eludir usando otro nombre. Los ascensos y descensos reales (`%promote`, `%demote`) no se pueden asignar a roles. Los demás comandos exclusivos de owner tampoco se pueden asignar; `%ejecutar` es la excepción explícita para Coordinador.
 
+Para asignar comandos que comparten nombre, especifica la acción completa: `%add rol Friend + add` habilita agregar integrantes y `%add rol Friend + add piropo` o `%add rol Friend + add chiste` seleccionan esos catálogos. Usa `%edit welcome`, `%del tv` y formas similares para identificar cada subcomando. `%list roles Friend` muestra el acceso exacto y los integrantes del rango. Las operaciones exclusivas del owner, como editar o borrar catálogos protegidos, no se pueden asignar.
+
 Por defecto, las consultas `%admins`, `%infogrupo`, `%gp`, `%online` y `%linea`, además de `%list cmd`, siguen abiertas a todos. `%ejecutar` requiere Coordinador. Los admins reales y owners pueden seguir consultando roles aunque el comando `list` se haya restringido para miembros.
 
 ## Mudae

@@ -35,7 +35,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
   if (command === 'list' && String(text || '').trim().toLowerCase() === 'nosex') return
   if (/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
   if (command === 'edit' && /^(?:mudae\b|profile|pais|birth|genre|genero|description|desc|meta|primary|welcome|bye|pfp|image|status|bio|username|user|noveruna)\b/i.test(String(text || '').trim())) return
-  if (['list', 'edit', 'eliminar'].includes(command) && !isOwner) {
+  if (['list', 'edit', 'eliminar', 'del'].includes(command) && !isOwner) {
     return conn.reply(m.chat, 'Solo el owner puede listar, editar o eliminar chistes.', m)
   }
 
@@ -89,8 +89,10 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
     return conn.reply(m.chat, `Chiste número ${match[1]} editado.`, m)
   }
 
-  if (command === 'eliminar') {
-    const match = String(text || '').trim().match(/^chiste\s+(\d+)$/i)
+  if (command === 'del' && !/^chiste(?:\s|$)/i.test(String(text || '').trim())) return
+  if (command === 'eliminar' || command === 'del') {
+    const deleteText = command === 'del' ? String(text || '').trim().replace(/^chiste\s*/i, '') : String(text || '').trim()
+    const match = command === 'del' ? deleteText.match(/^(\d+)$/) : deleteText.match(/^chiste\s+(\d+)$/i)
     if (!match) return conn.reply(m.chat, `Formato: *${usedPrefix}eliminar chiste número*`, m)
 
     const index = Number(match[1]) - 1
@@ -135,7 +137,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner }) => {
 
 handler.help = ['chiste [@usuario] [categoría]', 'add chiste autor + [categoría +] chiste', 'addchiste autor + chiste', 'edit chiste número autor + chiste', 'eliminar chiste número', 'list chiste']
 handler.tags = ['fun']
-handler.command = ['chiste', 'add', 'addchiste', 'edit', 'eliminar', 'list']
+handler.command = ['chiste', 'add', 'addchiste', 'edit', 'del', 'eliminar', 'list']
 handler.customPrefix = /^(?:%|&)/
 handler.before = (m, { match }) => {
   const prefix = match?.[0]?.[0]
@@ -144,7 +146,7 @@ handler.before = (m, { match }) => {
   const normalizedAction = String(action).toLowerCase()
   const normalizedType = String(type || '').toLowerCase()
   if (normalizedAction === 'add') return normalizedType !== 'chiste'
-  return ['list', 'edit', 'eliminar'].includes(normalizedAction) && normalizedType !== 'chiste'
+  return ['list', 'edit', 'del', 'eliminar'].includes(normalizedAction) && normalizedType !== 'chiste'
 }
 
 export default handler

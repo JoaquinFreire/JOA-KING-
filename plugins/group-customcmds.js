@@ -1,4 +1,4 @@
-import { getGroupRoleLabel, isGroupRolesEnabled, isRoleAssignablePlugin, normalizeGroupRole, resolvePluginsForCommand, setRoleCommandAccess } from '../lib/group-roles.js'
+import { getGroupRoleLabel, isGroupRolesEnabled, isRoleAssignablePlugin, isRoleCommandSelectorForbidden, normalizeGroupRole, normalizeRoleCommandSelector, resolvePluginsForCommand, setRoleCommandAccess } from '../lib/group-roles.js'
 
 const commandNamePattern = /^[a-z][a-z0-9_-]{1,31}$/i
 const reservedNames = new Set(['add', 'list', 'del', 'edit', 'addcmd', 'listcmd', 'delcmd'])
@@ -32,7 +32,7 @@ const hasCommandCollision = (commandName) => {
   return false
 }
 
-const usage = 'Uso: %add cmd <nombre> + <respuesta>, %edit cmd <nombre> + <respuesta>, %del cmd <nombre> o %list cmd.'
+const usage = 'Uso: %add cmd <nombre> + <respuesta>, %edit cmd <nombre> + <respuesta>, %del cmd <nombre> o %list cmd. Para roles: %add rol Friend + add, add chiste, add piropo, add tv, edit welcome, etc.; libera con %del rol + <acción>.'
 
 const handler = async (m, { conn, command, text, chat, isROwner, isOwner, isAdmin, hasRoleCapability, hasRoleCommandAccess, isRoleCommandOpen }) => {
   const args = String(text || '').trim()
@@ -46,9 +46,10 @@ const handler = async (m, { conn, command, text, chat, isROwner, isOwner, isAdmi
     if (separator < 0) return conn.reply(m.chat, `Uso: *${command === 'add' ? '%add rol <rol> + <comando>' : '%del rol + <comando>'}*.`, m)
     const left = rest.slice(0, separator).trim()
     const commandInput = rest.slice(separator + 1).trim().replace(/^[@%&#]+/, '')
-    const commandName = commandInput.split(/\s+/, 1)[0].toLowerCase()
+    const commandName = normalizeRoleCommandSelector(commandInput)
     if (!commandName) return conn.reply(m.chat, 'Escribe el comando que quieres asignar o liberar.', m)
     const matches = resolvePluginsForCommand(commandName)
+    if (!matches.length && isRoleCommandSelectorForbidden(commandName)) return conn.reply(m.chat, 'Ese subcomando está reservado o protegido y no se puede asignar a un rol.', m)
     if (!matches.length) return conn.reply(m.chat, `No encontré un comando del bot llamado *${commandName}* o ese comando está reservado.`, m)
     const forbidden = matches.find(([name, plugin]) => !isRoleAssignablePlugin(name, plugin))
     if (forbidden) return conn.reply(m.chat, 'Ese comando es exclusivo de owners o está protegido y no se puede asignar a un rol.', m)
@@ -57,12 +58,12 @@ const handler = async (m, { conn, command, text, chat, isROwner, isOwner, isAdmi
     if (command === 'add') {
       const role = normalizeGroupRole(left)
       if (!role) return conn.reply(m.chat, 'Rol inválido. Usa Ayudante, Moderador, Supervisor o Coordinador.', m)
-      setRoleCommandAccess(targetChat, matches.map(([name]) => name), role)
+      setRoleCommandAccess(targetChat, matches.map(([name]) => name), role, commandName)
       await global.db.write()
       return conn.reply(m.chat, `✅ *%${commandName}* quedó disponible desde el rol *${getGroupRoleLabel(role)}* y todos los roles superiores.`, m)
     }
 
-    setRoleCommandAccess(targetChat, matches.map(([name]) => name), null)
+    setRoleCommandAccess(targetChat, matches.map(([name]) => name), null, commandName)
     await global.db.write()
     return conn.reply(m.chat, `✅ *%${commandName}* quedó libre para todos los miembros.`, m)
   }
@@ -135,7 +136,7 @@ handler.before = async (m, { conn, chat }) => {
   return true
 }
 
-handler.help = ['add cmd <nombre> + <respuesta>', 'list cmd', 'edit cmd <nombre> + <respuesta>', 'del cmd <nombre>']
+handler.help = ['add rol <rol> + <acción>', 'del rol + <acción>', 'add cmd <nombre> + <respuesta>', 'list cmd', 'edit cmd <nombre> + <respuesta>', 'del cmd <nombre>']
 handler.tags = ['groups']
 handler.command = ['add', 'list', 'edit', 'del']
 

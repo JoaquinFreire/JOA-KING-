@@ -40,7 +40,7 @@ const handler = async (m, { conn, command, text, usedPrefix, participants, isOwn
     return conn.reply(m.chat, 'No se pudo cargar la lista de piropos. Inténtalo de nuevo más tarde.', m)
   }
 
-  if (['list', 'edit', 'eliminar'].includes(command) && !isOwner) {
+  if (['list', 'edit', 'eliminar', 'del'].includes(command) && !isOwner) {
     return conn.reply(m.chat, 'Solo el owner puede listar, editar o eliminar piropos.', m)
   }
 
@@ -57,14 +57,16 @@ const handler = async (m, { conn, command, text, usedPrefix, participants, isOwn
     return conn.reply(m.chat, `💌 *Lista de piropos (${piropos.length})*\n\n${list}`, m)
   }
 
-  if (command === 'addpiropo') {
-    const separator = String(text || '').indexOf('+')
+  if (command === 'add' && !/^piropo(?:\s|$)/i.test(String(text || '').trim())) return
+  if (command === 'add' || command === 'addpiropo') {
+    const addText = command === 'add' ? String(text || '').trim().replace(/^piropo\s*/i, '') : String(text || '')
+    const separator = addText.indexOf('+')
     if (separator < 0) {
       return conn.reply(m.chat, `Formato: *${usedPrefix}addpiropo creador + piropo*`, m)
     }
 
-    const author = String(text).slice(0, separator).trim()
-    const compliment = String(text).slice(separator + 1).trim()
+    const author = addText.slice(0, separator).trim()
+    const compliment = addText.slice(separator + 1).trim()
     if (!author || !compliment) {
       return conn.reply(m.chat, `Formato: *${usedPrefix}addpiropo creador + piropo*`, m)
     }
@@ -101,8 +103,10 @@ const handler = async (m, { conn, command, text, usedPrefix, participants, isOwn
     return conn.reply(m.chat, `Piropo número ${match[1]} editado.`, m)
   }
 
-  if (command === 'eliminar') {
-    const match = String(text || '').trim().match(/^piropo\s+(\d+)$/i)
+  if (command === 'del' && !/^piropo(?:\s|$)/i.test(String(text || '').trim())) return
+  if (command === 'eliminar' || command === 'del') {
+    const deleteText = command === 'del' ? String(text || '').trim().replace(/^piropo\s*/i, '') : String(text || '').trim()
+    const match = command === 'del' ? deleteText.match(/^(\d+)$/) : deleteText.match(/^piropo\s+(\d+)$/i)
     if (!match) return conn.reply(m.chat, `Formato: *${usedPrefix}eliminar piropo número*`, m)
 
     const piropos = Array.isArray(settings.piropos) ? settings.piropos : []
@@ -159,12 +163,12 @@ const handler = async (m, { conn, command, text, usedPrefix, participants, isOwn
 
 handler.help = ['addpiropo creador + piropo', 'edit piropo número autor + piropo', 'eliminar piropo número', 'piropo @usuario', 'list piropo']
 handler.tags = ['fun']
-handler.command = ['addpiropo', 'edit', 'eliminar', 'piropo', 'list']
+handler.command = ['add', 'addpiropo', 'edit', 'del', 'eliminar', 'piropo', 'list']
 handler.before = (m, { match }) => {
   const prefix = match?.[0]?.[0]
   if (!prefix || typeof m.text !== 'string') return false
   const [action, type] = m.text.slice(prefix.length).trim().split(/\s+/, 2)
-  return ['list', 'edit', 'eliminar'].includes(String(action).toLowerCase()) && String(type || '').toLowerCase() !== 'piropo'
+  return ['list', 'edit', 'del', 'eliminar'].includes(String(action).toLowerCase()) && String(type || '').toLowerCase() !== 'piropo'
 }
 
 export default handler

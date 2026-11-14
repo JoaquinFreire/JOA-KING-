@@ -3,6 +3,7 @@ if (/^botamigo(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^rol(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^tv(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^impostor(?:\s|$)/i.test(String(text || '').trim())) return
+if (command === 'del' && /^(?:chiste|piropo)(?:\s|$)/i.test(String(text || '').trim())) return
 if (command === 'del' && /^cmd(?:\s|$)/i.test(String(text || '').trim())) return
 if (!m.quoted) {
 return conn.reply(m.chat, `❀ Por favor, cita el mensaje que deseas eliminar.`, m)
@@ -27,6 +28,7 @@ handler.before = (m, { command, text }) =>
   command === 'del' && /^rol(?:\s|$)/i.test(String(text || '').trim()) ||
   command === 'del' && /^tv(?:\s|$)/i.test(String(text || '').trim()) ||
   command === 'del' && /^impostor(?:\s|$)/i.test(String(text || '').trim()) ||
+  command === 'del' && /^(?:chiste|piropo)(?:\s|$)/i.test(String(text || '').trim()) ||
   command === 'del' && /^cmd(?:\s|$)/i.test(String(text || '').trim())
 
 export default handler

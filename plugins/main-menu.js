@@ -407,6 +407,8 @@ let txt = `
 > ✿ Coleccioná personajes en este grupo.
  ✿  *%menumudae*
 > 𓃦 Ver comandos e instrucciones de Mudae.
+ ✿  *%list mudae hechizos*
+> Ver las diez cartas temporales, sus efectos y quien las tiene.
  ✿  *%rw • %quitarpj • %regalarpj • %suertepj*
 > 𓃦 Votá y tirá; reclamá, liberá, regalá o cambiá uno propio por suerte cada 12 horas.
  ✿  *%muterw • %unmuterw • %topk*
@@ -558,15 +560,16 @@ let txt = `
 ╰ׅ͜─֟͜─͜─ٞ͜─͜─๊͜─͜─๋͜─⃔═̶፝֟͜═̶⃔─๋͜─͜─͜─๊͜─ٞ͜─͜─֟͜┈ࠢ͜╯
 
 `.trim()
-txt = txt.replace(/ ✿  \*#(?:pokedex|infoanime)\*[^\n]*\n> 𓃦[^\n]*\n/g, '')
+txt = txt.replace(/[^\n]*#(?:pokedex|infoanime)[^\n]*\n>[^\n]*\n/g, '')
 const removeMenuSection = (title) => {
-const sectionIndex = txt.indexOf(`${title}✰`)
+const sectionIndex = txt.indexOf(title)
 if (sectionIndex === -1) return
-const sectionStart = txt.lastIndexOf('\n╭', sectionIndex)
-const sectionEnd = txt.indexOf('\n╰', sectionIndex)
+const sectionStart = txt.lastIndexOf('\n╭', headingIndex)
+const sectionEnd = txt.indexOf('\n???', sectionIndex)
 if (sectionStart !== -1 && sectionEnd !== -1) {
 txt = txt.slice(0, sectionStart) + txt.slice(txt.indexOf('\n', sectionEnd + 1))
-}}
+}
+}
 removeMenuSection('ANIME')
 const requestedSection = Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
 if (requestedSection) {
@@ -611,7 +614,9 @@ return conn.reply(m.chat, `No pude cargar la sección ${requestedSection} del me
 const intro = txt.slice(0, firstSectionStart)
 const footerEnd = txt.indexOf('\n', sectionEnd + 1)
 const section = txt.slice(sectionStart + 1, footerEnd < 0 ? txt.length : footerEnd)
-txt = `${intro}\n\n${section}`
+txt = `${intro}
+
+${section}`
 }
  const customAppsPath = path.resolve('lib/custom-html-apps.json')
  let customApps = []
@@ -624,9 +629,11 @@ txt = `${intro}\n\n${section}`
  for (const app of customApps) {
    const headingIndex = txt.indexOf(`${toRegionalText(String(app.section || '').toUpperCase())}✰`)
    if (headingIndex < 0) continue
-   const sectionEnd = txt.indexOf('\n╰', headingIndex)
+   const sectionEnd = txt.indexOf('\\n╰', headingIndex)
    if (sectionEnd < 0) continue
-   const menuLine = `\n ✿  *${usedPrefix}${app.name}*\n> 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
+   const menuLine = `
+ ✿  *${usedPrefix}${app.name}*
+> 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
  await conn.sendMessage(m.chat, { 

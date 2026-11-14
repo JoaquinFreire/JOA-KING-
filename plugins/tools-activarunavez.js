@@ -1,4 +1,4 @@
-import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, downloadViewOnceMedia } from '../lib/viewonce.js'
+import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, downloadViewOnceMedia, refreshViewOnceMedia } from '../lib/viewonce.js'
 import { getPrimaryOwnerNumber } from '../lib/owner-management.js'
 
 const ownerLids = new Set(['114864672526580'])
@@ -126,13 +126,8 @@ const getCachedOriginalMessage = async (conn, protocolKey) => {
 }
 
 const resolveGroupMetadata = async (conn, groupJid) => {
-  if (!groupJid?.endsWith('@g.us') || typeof conn.groupMetadata !== 'function') return null
-  try {
-    return await conn.groupMetadata(groupJid)
-  } catch (error) {
-    console.warn(`[VIEW-ONCE] No se pudo resolver el grupo ${groupJid}:`, error?.message || error)
-    return null
-  }
+  if (!groupJid?.endsWith('@g.us')) return null
+  return conn.chats?.[groupJid]?.metadata || null
 }
 
 const resolvePhoneNumber = async (conn, sourceMessage, protocolKey, groupMetadata) => {
@@ -253,12 +248,6 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
       for (const connection of connections) {
         const cachedName = connection.chats?.[groupJid]?.subject || connection.chats?.[groupJid]?.name
         if (cachedName) return String(cachedName).replace(/\s+/g, ' ').slice(0, 120)
-      }
-      if (typeof conn.groupMetadata === 'function') {
-        try {
-          const metadata = await conn.groupMetadata(groupJid)
-          if (metadata?.subject) return String(metadata.subject).replace(/\s+/g, ' ').slice(0, 120)
-        } catch {}
       }
       return 'Grupo (nombre no disponible)'
     }
@@ -388,7 +377,8 @@ handler.all = async function (m, { chat }) {
   }
 
   try {
-    const buffer = await downloadViewOnceMedia(media.media, media.type)
+    const currentMedia = await refreshViewOnceMedia(conn, sourceMessage, media)
+    const buffer = await downloadViewOnceMedia(currentMedia.media, currentMedia.type)
     console.log(`[VIEW-ONCE] Descarga directa bytes=${buffer.length}`)
     const timestamp = Number((protocolMessage ? m : sourceMessage)?.messageTimestamp)
     const caption = formatViewOnceCaption(mentionJid, chatName, timestamp)
@@ -416,7 +406,9 @@ handler.all = async function (m, { chat }) {
   } catch (error) {
     console.error(`[VIEW-ONCE] ERROR chat=${sourceChat} sender=${senderNumber} type=${media.type} destinos=${destinations.join(',')}`)
     console.error(error?.stack || error)
-    for (const destination of destinations) await conn.sendMessage(destination, { text: `Error capturando view once\nChat: ${sourceChat}\nRemitente: ${senderNumber}\n${error.stack || error.message}` }).catch((sendError) => console.error(`[VIEW-ONCE] No se pudo enviar el detalle a ${destination}:`, sendError?.stack || sendError))
+    for (const destination of destinations) await conn.sendMessage(destination, {
+      text: `No pude recuperar el archivo de un view once de ${chatName}. WhatsApp no entregó un enlace válido; guardé el detalle en la consola del bot.`,
+    }).catch((sendError) => console.error(`[VIEW-ONCE] No se pudo avisar a ${destination}:`, sendError?.stack || sendError))
   } finally {
     if (mediaKey) pendingViewOnceMedia.delete(mediaKey)
   }

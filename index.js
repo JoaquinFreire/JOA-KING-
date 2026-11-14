@@ -428,7 +428,10 @@ async function connectionUpdate(update) {
 		global.connectionOpenedAt = Date.now()
 		const userJid = jidNormalizedUser(conn.user.id)
 		const userName = conn.user.name || conn.user.verifiedName || "Desconocido"
-		await joinChannels(conn)
+		if (!global.__newsletterFollowStarted) {
+			global.__newsletterFollowStarted = true
+			setImmediate(() => joinChannels(conn).catch(error => console.warn('[WhatsApp] No se pudieron seguir algunos canales:', error?.message || error)))
+		}
 		console.log(chalk.green.bold(`[ ✿ ]  Conectado a: ${userName}`))
 	}
 	let reason = new Boom(lastDisconnect?.error)?.output?.statusCode
@@ -452,13 +455,14 @@ async function connectionUpdate(update) {
 			return
 		}
 		const disconnectMessage = lastDisconnect?.error?.message || lastDisconnect?.error?.output?.payload?.message || 'sin detalle adicional'
+		const disconnectCode = code || reason || lastDisconnect?.error?.data?.attrs?.code || 'sin código'
 		if (global.reconnecting) return
 		if (global.connectionOpenedAt && Date.now() - global.connectionOpenedAt >= 60_000) global.reconnectAttempts = 0
 		global.connectionOpenedAt = 0
 		global.reconnectAttempts = (global.reconnectAttempts || 0) + 1
 		const retryDelay = Math.min(2_000 * (2 ** Math.min(global.reconnectAttempts - 1, 3)), 15_000)
 		global.reconnecting = true
-		console.log(chalk.yellow('[WhatsApp] Desconexion: ' + disconnectMessage + '. Intento ' + global.reconnectAttempts + ', proximo reintento en ' + Math.round(retryDelay / 1000) + ' s.'))
+		console.log(chalk.yellow('[WhatsApp] Desconexion: ' + disconnectMessage + ' (código ' + disconnectCode + '). Intento ' + global.reconnectAttempts + ', próximo reintento en ' + Math.round(retryDelay / 1000) + ' s.'))
 		setTimeout(async () => {
 			try {
 				await global.reloadHandler(true)

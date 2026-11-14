@@ -2,7 +2,7 @@ import { smsg } from "./lib/simple.js"
 import { format } from "util"
 import { fileURLToPath } from "url"
 import path, { join } from "path"
-import fs, { unwatchFile, watchFile } from "fs"
+import fs, { watchFile } from "fs"
 import chalk from "chalk"
 import fetch from "node-fetch"
 import ws from "ws"
@@ -334,7 +334,9 @@ await delay(time)
 const isSelfMessage = Boolean(m.isBaileys && (m.fromMe || m.key?.fromMe))
 m.exp += Math.ceil(Math.random() * 10)
 let usedPrefix
-const rawGroupMetadata = m.isGroup ? conn.chats[m.chat]?.metadata || await this.groupMetadata(m.chat).catch(_ => null) || {} : {}
+// Keep message handling off the live group-metadata query path. Baileys and
+// lib/store.js maintain this cache from startup and participant update events.
+const rawGroupMetadata = m.isGroup ? conn.chats?.[m.chat]?.metadata || {} : {}
 const groupMetadata = m.isGroup ? {
 ...rawGroupMetadata,
 participants: (rawGroupMetadata.participants || []).map(participant => ({
@@ -539,7 +541,7 @@ if ((m.id.startsWith("NJX-") || (m.id.startsWith("BAE5") && m.id.length === 16) 
 
 if (chat.primaryBot && chat.primaryBot !== this.user.jid) {
 const primaryBotConn = global.conns.find(conn => conn.user.jid === chat.primaryBot && conn.ws.socket && conn.ws.socket.readyState !== ws.CLOSED)
-const participants = m.isGroup ? (await this.groupMetadata(m.chat).catch(() => ({ participants: [] }))).participants : []
+const participants = m.isGroup ? (conn.chats?.[m.chat]?.metadata?.participants || []) : []
 const primaryBotInGroup = participants.some(p => p.jid === chat.primaryBot)
 if (primaryBotConn && primaryBotInGroup || chat.primaryBot === global.conn.user.jid) {
 throw !1
@@ -667,8 +669,11 @@ botAdmin: `『 ✿ 』Para ejecutar el comando *${comando}* debo ser administrad
 if (msg) return conn.reply(m.chat, msg, m, rcanal).then(_ => m.react('✖️'))
 }
 let file = global.__filename(import.meta.url, true)
-watchFile(file, async () => {
-unwatchFile(file)
-console.log(chalk.magenta("Se actualizo 'handler.js'"))
-if (global.reloadHandler) console.log(await global.reloadHandler())
-})
+if (!global.__handlerFileWatcher) {
+	const handlerFileListener = async () => {
+		console.log(chalk.magenta("Se actualizo 'handler.js'"))
+		if (global.reloadHandler) console.log(await global.reloadHandler())
+	}
+	global.__handlerFileWatcher = handlerFileListener
+	watchFile(file, handlerFileListener)
+}

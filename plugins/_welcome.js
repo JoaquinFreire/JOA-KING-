@@ -195,13 +195,8 @@ const processParticipantUpdate = async (conn, update) => {
   if (chat.primaryBot && !sameJid(conn, botJid, chat.primaryBot)) return
 
   let groupMetadata = conn.chats?.[groupId]?.metadata || { subject, participants: [] }
-  if (typeof conn.groupMetadata === 'function') {
-    try {
-      groupMetadata = await conn.groupMetadata(groupId)
-    } catch (error) {
-      console.warn(`[GROUP-MEMBER] No se pudo actualizar metadata para ${groupId}:`, error?.stack || error)
-    }
-  }
+  // Baileys' participant event already contains the changed members. Use the
+  // local snapshot; a metadata IQ for every join/leave quickly hits rate limits.
   const groupParticipants = Array.isArray(groupMetadata?.participants) ? groupMetadata.participants : []
   const isJoin = action === 'add'
   const isBye = action === 'remove'

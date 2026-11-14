@@ -14,7 +14,8 @@ import { searchPinterestImages } from './downloads-pinterest.js'
 
 export const MUDAE_CONFIG = Object.freeze({
   ROLL_COOLDOWN: 5000,
-  ROLL_LIMIT: 10,
+  ROLL_LIMIT: 5,
+  ROLL_PURCHASE_LIMIT: 10,
   ROLL_EXHAUSTED_COOLDOWN: 30 * 60 * 1000,
   ROLL_WEIGHT_TOP_1: 0.5,
   ROLL_WEIGHT_TOP_10: 0.6,
@@ -26,7 +27,7 @@ export const MUDAE_CONFIG = Object.freeze({
   EXTRA_CLAIM_IMAGE_THRESHOLD: 15,
   EXTRA_CLAIM_CREDIT_CAP: 5,
   KIOSK_PRICES: Object.freeze({
-    extraRolls: 70,
+    extraRolls: 400,
     extraClaim: 240,
     wishlistUpgrade: Object.freeze([300, 350, 400, 550, 600, 650, 700]),
   }),
@@ -52,6 +53,27 @@ export const MUDAE_CONFIG = Object.freeze({
 })
 
 const MUDAE_WEB_CHARACTER_LIMIT = 100
+const SPELL_DURATION_DAY = 24 * 60 * 60 * 1000
+const SPELL_CARDS = Object.freeze([
+  { id: 'spell-boleto-rw', name: '🎟️ Boleto de RW', album: 'Hechizos', value: 1000, effect: 'Suma 5 RW a cada recarga durante 1 día.', spell: 'boleto-rw', image: 'images/spells/boleto-rw.svg' },
+  { id: 'spell-reclamo-extra', name: '💗 Reclamo extra', album: 'Hechizos', value: 1000, effect: 'Otorga 1 reclamo cada 12 h durante 1 día.', spell: 'reclamo-extra', image: 'images/spells/reclamo-extra.svg' },
+  { id: 'spell-radar-deseo', name: '🔮 Radar de deseo', album: 'Hechizos', value: 1000, effect: 'Aumenta 30% la probabilidad de tus deseados durante 1 día.', spell: 'radar-deseo', image: 'images/spells/radar-deseo.svg' },
+  { id: 'spell-robarclaim', name: '🗝️ Robo de reclamo', album: 'Hechizos', value: 1000, effect: 'Permite robar 1 reclamo disponible; vence en 1 día.', spell: 'robarclaim', image: 'images/spells/robarclaim.svg' },
+  { id: 'spell-recompensa-claim', name: '🪙 Recompensa por claim', album: 'Hechizos', value: 1000, effect: 'Recibís 10 monedas por cada personaje reclamado durante 12 h.', spell: 'recompensa-claim', image: 'images/spells/recompensa-claim.svg' },
+  { id: 'spell-robarvalor', name: '💎 Robo de valor', album: 'Hechizos', value: 1000, effect: 'Traslada 167 de valor entre personajes; un uso en 1 día.', spell: 'robarvalor', image: 'images/spells/robarvalor.svg' },
+  { id: 'spell-anticlaim', name: '🛡️ Amuleto anticlaim', album: 'Hechizos', value: 1000, effect: 'Protege tus deseados de reclamos ajenos durante 3 h.', spell: 'anticlaim', image: 'images/spells/anticlaim.svg' },
+  { id: 'spell-iman-album', name: '🧲 Imán de álbum', album: 'Hechizos', value: 1000, effect: 'Aumenta 15% la probabilidad de un álbum durante 1 día.', spell: 'iman-album', image: 'images/spells/iman-album.svg' },
+  { id: 'spell-robarmoneda', name: '🪙 Robo de monedas', album: 'Hechizos', value: 1000, effect: 'Permite robar 45 monedas; un uso en 1 día.', spell: 'robarmoneda', image: 'images/spells/robarmoneda.svg' },
+  { id: 'spell-embrujar', name: '🌑 Embrujo de RW', album: 'Hechizos', value: 1000, effect: 'Impide que una persona tire RW durante 1 h; un uso en 1 día.', spell: 'embrujar', image: 'images/spells/embrujar.svg' },
+])
+const SPELL_BY_ID = new Map(SPELL_CARDS.map((spell) => [spell.id, spell]))
+const isSpellCard = (character) => SPELL_BY_ID.has(String(character?.id || ''))
+const formatSpellWait = (time) => {
+  const seconds = Math.ceil(Math.max(0, Number(time) || 0) / 1000)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  return hours ? `${hours} h ${minutes} min` : `${minutes} min ${seconds % 60} s`
+}
 
 const findMudaeChromeExecutable = async () => {
   const candidates = [
@@ -267,6 +289,11 @@ const defaultState = (groupId) => ({
   wallets: {},
   claimPurchaseCooldowns: {},
   bonusRollCredits: {},
+  extraRollCapacity: {},
+  spellHolders: {},
+  spellClaimCredits: {},
+  stolenClaimCredits: {},
+  rwCurses: {},
   marketplace: {},
   diamondEnergy: {},
   mutedRw: {},
@@ -532,7 +559,7 @@ const syncStateWithCatalog = (state, catalog) => {
   const activeRolls = Array.isArray(state.activeRolls)
     ? state.activeRolls
     : state.activeRoll ? [state.activeRoll] : []
-  const validRolls = activeRolls.filter((roll) => validIds.has(roll.characterId))
+    const validRolls = activeRolls.filter((roll) => validIds.has(roll.characterId) || SPELL_BY_ID.has(roll.characterId))
   if (validRolls.length !== activeRolls.length || !Array.isArray(state.activeRolls) || state.activeRoll) {
     state.activeRolls = validRolls
     delete state.activeRoll
@@ -622,6 +649,11 @@ const loadState = async (groupId) => {
       'wallets',
       'claimPurchaseCooldowns',
       'bonusRollCredits',
+      'extraRollCapacity',
+      'spellHolders',
+      'spellClaimCredits',
+      'stolenClaimCredits',
+      'rwCurses',
       'marketplace',
       'diamondEnergy',
       'mutedRw',
@@ -996,7 +1028,7 @@ export const getCloudinaryLocalMediaPath = (publicId, mediaType = 'image') => {
 const getCharacterMedia = async (character) => {
   if (useLocalImages) {
     const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
-    const candidates = [character?.localMediaPath, getCloudinaryLocalMediaPath(character?.cloudinaryPublicId, mediaType)].filter(Boolean)
+    const candidates = [isSpellCard(character) ? character.image : character?.localMediaPath, getCloudinaryLocalMediaPath(character?.cloudinaryPublicId, mediaType)].filter(Boolean)
     for (const candidate of [...new Set(candidates)]) {
       const relativePath = String(candidate).replace(/\\/g, '/')
       if (!relativePath.startsWith('images/')) throw new Error(`La ruta local de ${character.name || 'un personaje'} no es válida.`)
@@ -1009,7 +1041,8 @@ const getCharacterMedia = async (character) => {
           localMediaCache.set(filePath, cached)
           return cached
         }
-        const media = await fs.readFile(filePath)
+        let media = await fs.readFile(filePath)
+        if (path.extname(filePath).toLowerCase() === '.svg') media = await sharp(media).png().toBuffer()
         if (media.length <= LOCAL_MEDIA_CACHE_LIMIT) {
           while (localMediaCacheSize + media.length > LOCAL_MEDIA_CACHE_LIMIT) {
             const oldest = localMediaCache.keys().next().value
@@ -2045,6 +2078,50 @@ const getReactionSender = (conn, update) => {
   return senderJids[0] || ''
 }
 
+const getActiveSpellHolder = (state, spellId, now = Date.now()) => {
+  const holder = state.spellHolders?.[spellId]
+  return holder && Number(holder.expiresAt) > now ? holder : null
+}
+
+const getRollLimitFor = (state, jid, now = Date.now()) => {
+  const purchased = Math.min(MUDAE_CONFIG.ROLL_PURCHASE_LIMIT - MUDAE_CONFIG.ROLL_LIMIT, Math.max(0, Number(state.extraRollCapacity?.[jid]) || 0))
+  const boleto = Object.values(state.spellHolders || {}).some((holder) =>
+    holder?.spellId === 'boleto-rw' && Number(holder.expiresAt) > now && normalizeJid(holder.jid) === jid
+  )
+  return MUDAE_CONFIG.ROLL_LIMIT + purchased + (boleto ? 5 : 0)
+}
+
+const getAvailableBonusClaim = (state, jid, now = Date.now()) => {
+  const spellCredits = (state.spellClaimCredits?.[jid] || []).filter((credit) => Number(credit.expiresAt) > now)
+  const stolenCredits = (state.stolenClaimCredits?.[jid] || []).filter((credit) => Number(credit.expiresAt) > now)
+  state.spellClaimCredits ||= {}
+  state.stolenClaimCredits ||= {}
+  if (spellCredits.length) state.spellClaimCredits[jid] = spellCredits
+  else delete state.spellClaimCredits[jid]
+  if (stolenCredits.length) state.stolenClaimCredits[jid] = stolenCredits
+  else delete state.stolenClaimCredits[jid]
+  const availableSpell = spellCredits.find((credit) => Number(credit.availableAt) <= now)
+  const availableStolen = stolenCredits.find((credit) => Number(credit.availableAt || 0) <= now)
+  const regular = Number(state.bonusClaimCredits?.[jid] || 0) > 0
+  return { spellCredits, stolenCredits, availableSpell, availableStolen, regular, available: Boolean(availableSpell || availableStolen || regular) }
+}
+
+const activateSpellCard = (state, spell, jid, now) => {
+  const duration = spell.spell === 'recompensa-claim' ? 12 * 60 * 60 * 1000
+    : spell.spell === 'anticlaim' ? 3 * 60 * 60 * 1000
+      : SPELL_DURATION_DAY
+  const holder = { spellId: spell.spell, jid, claimedAt: now, expiresAt: now + duration }
+  state.spellHolders[spell.id] = holder
+  if (spell.spell === 'reclamo-extra') {
+    state.spellClaimCredits[jid] ||= []
+    state.spellClaimCredits[jid].push(
+      { availableAt: now, expiresAt: now + SPELL_DURATION_DAY },
+      { availableAt: now + 12 * 60 * 60 * 1000, expiresAt: now + SPELL_DURATION_DAY },
+    )
+  }
+  return holder
+}
+
 const processReaction = async (conn, update) => {
   const primaryJid = normalizeJid(global.conn?.user?.jid)
   if (primaryJid && normalizeJid(conn?.user?.jid) !== primaryJid) return
@@ -2159,15 +2236,62 @@ const processReaction = async (conn, update) => {
       }
       return
     }
-    const character = state.characters.find((item) => item.id === roll.characterId)
-    if (!character || character.owner) {
+    const spell = SPELL_BY_ID.get(roll.characterId)
+    const character = spell ? null : state.characters.find((item) => item.id === roll.characterId)
+    if (!spell && (!character || character.owner)) {
       state.activeRolls.splice(rollIndex, 1)
       await saveState(state)
       return
     }
     const claimAvailableAt = Number(state.claimCooldowns[userJid] || 0)
     const bonusClaimCredits = Number(state.bonusClaimCredits[userJid] || 0)
-    if (claimAvailableAt > now && bonusClaimCredits <= 0) return
+    const extraClaims = getAvailableBonusClaim(state, userJid, now)
+    if (claimAvailableAt > now && !extraClaims.available) return
+
+    if (spell) {
+      if (getActiveSpellHolder(state, spell.id, now)) return
+      activateSpellCard(state, spell, userJid, now)
+      const usedBonusClaim = extraClaims.available
+      if (extraClaims.availableSpell) {
+        state.spellClaimCredits[userJid].splice(state.spellClaimCredits[userJid].indexOf(extraClaims.availableSpell), 1)
+        if (!state.spellClaimCredits[userJid].length) delete state.spellClaimCredits[userJid]
+      } else if (extraClaims.availableStolen) {
+        state.stolenClaimCredits[userJid].splice(state.stolenClaimCredits[userJid].indexOf(extraClaims.availableStolen), 1)
+        if (!state.stolenClaimCredits[userJid].length) delete state.stolenClaimCredits[userJid]
+      } else if (extraClaims.regular) {
+        state.bonusClaimCredits[userJid] = bonusClaimCredits - 1
+        if (!state.bonusClaimCredits[userJid]) delete state.bonusClaimCredits[userJid]
+      }
+      let nextClaimCount = Number(state.claimCounts[userJid] || 0)
+      if (!usedBonusClaim) {
+        nextClaimCount = (claimAvailableAt > 0 ? 0 : nextClaimCount) + 1
+        state.claimCounts[userJid] = nextClaimCount
+        if (nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT) state.claimCooldowns[userJid] = now + MUDAE_CONFIG.CLAIM_COOLDOWN
+        else if (claimAvailableAt > 0) delete state.claimCooldowns[userJid]
+      }
+      state.activeRolls.splice(rollIndex, 1)
+      await saveState(state)
+      await conn.sendMessage(groupId, {
+        text: `✨ *¡Hechizo reclamado!*\n\n${spell.name}\n${spell.effect}\n\n👤 @${userJid.split('@')[0]} ya lo tiene activo.`,
+        mentions: [userJid],
+      })
+      return
+    }
+
+    const protector = Object.entries(state.spellHolders || {}).find(([spellId, holder]) =>
+      SPELL_BY_ID.get(spellId)?.spell === 'anticlaim' && Number(holder.expiresAt) > now &&
+      normalizeJid(holder.jid) !== userJid && state.users?.[holder.jid]?.wishlist?.includes(character.id)
+    )
+    if (protector) {
+      const [, holder] = protector
+      state.activeRolls.splice(rollIndex, 1)
+      await saveState(state)
+      await conn.sendMessage(groupId, {
+        text: `🛡️ @${userJid.split('@')[0]} no pudo reclamar *${character.name}*: @${holder.jid.split('@')[0]} tiene activo el amuleto anticlaim por ${formatSpellWait(holder.expiresAt - now)}. El personaje vuelve a quedar libre.`,
+        mentions: [userJid, holder.jid],
+      })
+      return
+    }
 
     character.owner = userJid
     character.claimedAt = now
@@ -2190,7 +2314,7 @@ const processReaction = async (conn, update) => {
       if (normalized) knownAliases.add(normalized)
     }
     state.claimantAliases[userJid] = [...knownAliases]
-    const usedBonusClaim = bonusClaimCredits > 0
+    const usedBonusClaim = extraClaims.available
     const groupMetadata = conn.chats?.[groupId]?.metadata
     const claimantAliases = getIdentityAliases(state, userJid, groupMetadata)
     const wishersAtRoll = [...new Set((Array.isArray(roll.wishers) ? roll.wishers : []).map(normalizeJid).filter(Boolean))]
@@ -2206,8 +2330,16 @@ const processReaction = async (conn, update) => {
     }
     let nextClaimCount = Number(state.claimCounts[userJid] || 0)
     if (usedBonusClaim) {
-      state.bonusClaimCredits[userJid] = bonusClaimCredits - 1
-      if (!state.bonusClaimCredits[userJid]) delete state.bonusClaimCredits[userJid]
+      if (extraClaims.availableSpell) {
+        state.spellClaimCredits[userJid].splice(state.spellClaimCredits[userJid].indexOf(extraClaims.availableSpell), 1)
+        if (!state.spellClaimCredits[userJid].length) delete state.spellClaimCredits[userJid]
+      } else if (extraClaims.availableStolen) {
+        state.stolenClaimCredits[userJid].splice(state.stolenClaimCredits[userJid].indexOf(extraClaims.availableStolen), 1)
+        if (!state.stolenClaimCredits[userJid].length) delete state.stolenClaimCredits[userJid]
+      } else {
+        state.bonusClaimCredits[userJid] = bonusClaimCredits - 1
+        if (!state.bonusClaimCredits[userJid]) delete state.bonusClaimCredits[userJid]
+      }
     } else {
       nextClaimCount = (claimAvailableAt > 0 ? 0 : nextClaimCount) + 1
       state.claimCounts[userJid] = nextClaimCount
@@ -2216,6 +2348,13 @@ const processReaction = async (conn, update) => {
       } else if (claimAvailableAt > 0) {
         delete state.claimCooldowns[userJid]
       }
+    }
+    const rewardSpell = Object.values(state.spellHolders || {}).find((holder) =>
+      holder?.spellId === 'recompensa-claim' && Number(holder.expiresAt) > now && normalizeJid(holder.jid) === userJid
+    )
+    if (rewardSpell) {
+      state.wallets ||= {}
+      state.wallets[userJid] = Number(state.wallets[userJid] || 0) + 10
     }
     state.activeRolls.splice(rollIndex, 1)
     await saveState(state)
@@ -2402,6 +2541,98 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     })
   }
 
+  if (action === 'list' && normalizeMudaeIdentity(text) === 'mudae hechizos') {
+    const current = await loadState(m.chat)
+    const now = Date.now()
+    const rows = SPELL_CARDS.map((spell) => {
+      const holder = getActiveSpellHolder(current, spell.id, now)
+      return `${spell.name} — ${spell.effect}${holder ? `\n   En uso por @${holder.jid.split('@')[0]} hasta ${new Date(holder.expiresAt).toLocaleString('es-AR')}` : '\n   Disponible en RW'}`
+    })
+    return conn.sendMessage(m.chat, { text: `✨ *HECHIZOS DEL MUDAE*\n\n${rows.join('\n\n')}`, mentions: [...new Set(Object.values(current.spellHolders || {}).filter((holder) => Number(holder.expiresAt) > now).map((holder) => holder.jid))] }, { quoted: m })
+  }
+
+  if (['robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar'].includes(action)) {
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const spellIds = { robarclaim: 'spell-robarclaim', robarvalor: 'spell-robarvalor', imanalb: 'spell-iman-album', robarmoneda: 'spell-robarmoneda', embrujar: 'spell-embrujar' }
+      const spellId = spellIds[action]
+      const holder = getActiveSpellHolder(current, spellId)
+      if (!holder || normalizeJid(holder.jid) !== actor) return conn.reply(m.chat, `Necesitás tener activo ${SPELL_BY_ID.get(spellId).name} para usar %${action}.`, m)
+      const now = Date.now()
+      if (action === 'imanalb') {
+        const album = String(text || '').trim()
+        const match = current.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))
+        if (!match) return conn.reply(m.chat, `Uso: ${usedPrefix}imanalb <álbum existente>. Consultá %albumespj.`, m)
+        holder.album = match
+        await saveState(current)
+        return conn.reply(m.chat, `🧲 *${match}* quedó imantado: +15% de probabilidad durante 1 día.`, m)
+      }
+      if (action === 'robarvalor') {
+        const [sourceQuery, targetQuery] = String(text || '').split('+').map((part) => part.trim())
+        if (!sourceQuery || !targetQuery) return conn.reply(m.chat, `Uso: ${usedPrefix}robarvalor <personaje origen> + <personaje tuyo>`, m)
+        const sourceResult = findCharacter(current, sourceQuery)
+        const targetResult = findCharacter(current, targetQuery)
+        if (sourceResult.matches.length > 1 || targetResult.matches.length > 1) return conn.reply(m.chat, 'Hay nombres repetidos; indicá el álbum junto al nombre del personaje.', m)
+        const source = sourceResult.character
+        const target = targetResult.character
+        if (!source || !target) return conn.reply(m.chat, 'No encontré ambos personajes en este grupo.', m)
+        if (source.id === target.id) return conn.reply(m.chat, 'Elegí dos personajes distintos.', m)
+        if (normalizeJid(source.owner) === actor) return conn.reply(m.chat, 'El personaje que pierde valor tiene que ser ajeno o estar libre.', m)
+        if (normalizeJid(target.owner) !== actor) return conn.reply(m.chat, 'El personaje que recibe el valor tiene que ser tuyo.', m)
+        if (Number(source.value) < 167) return conn.reply(m.chat, 'El personaje origen no tiene 167 de valor para transferir.', m)
+        await updateCatalogCharacterValue(current, source.id, -167)
+        await updateCatalogCharacterValue(current, target.id, 167)
+        delete current.spellHolders[spellId]
+        await saveState(current)
+        return conn.reply(m.chat, `💎 Trasladé 167 de valor de *${source.name}* a *${target.name}*. El hechizo se consumió.`, m)
+      }
+
+      const target = await getMentionTarget(m, conn, text)
+      if (!target || target === actor || target.endsWith('@g.us')) return conn.reply(m.chat, `Indicá a otra persona. Uso: ${usedPrefix}${action} @persona`, m)
+      if (action === 'robarmoneda') {
+        const balance = Number(current.wallets?.[target] || 0)
+        if (balance < 45) return conn.reply(m.chat, 'Esa persona no tiene 45 monedas disponibles; el hechizo sigue listo para usar.', m)
+        current.wallets[target] = balance - 45
+        current.wallets[actor] = Number(current.wallets?.[actor] || 0) + 45
+        delete current.spellHolders[spellId]
+        await saveState(current)
+        return conn.reply(m.chat, `🪙 Le robaste 45 ${current.currency.name} a @${target.split('@')[0]}. El hechizo se consumió.`, m, { mentions: [target] })
+      }
+      if (action === 'embrujar') {
+        current.rwCurses[target] = { expiresAt: now + 60 * 60 * 1000, caster: actor }
+        delete current.spellHolders[spellId]
+        await saveState(current)
+        return conn.reply(m.chat, `🌑 @${target.split('@')[0]} quedó sin poder tirar RW durante 1 hora. Sus personajes activos todavía se pueden reclamar.`, m, { mentions: [target] })
+      }
+
+      const claims = getAvailableBonusClaim(current, target, now)
+      let transferred
+      if (claims.availableSpell) {
+        current.spellClaimCredits[target].splice(current.spellClaimCredits[target].indexOf(claims.availableSpell), 1)
+        transferred = { availableAt: now, expiresAt: claims.availableSpell.expiresAt }
+      } else if (claims.availableStolen) {
+        current.stolenClaimCredits[target].splice(current.stolenClaimCredits[target].indexOf(claims.availableStolen), 1)
+        transferred = { availableAt: now, expiresAt: claims.availableStolen.expiresAt }
+      } else if (claims.regular) {
+        current.bonusClaimCredits[target] = Math.max(0, Number(current.bonusClaimCredits[target]) - 1)
+        if (!current.bonusClaimCredits[target]) delete current.bonusClaimCredits[target]
+        transferred = { availableAt: now, expiresAt: now + SPELL_DURATION_DAY }
+      } else {
+        const cooldown = Number(current.claimCooldowns?.[target] || 0)
+        const count = cooldown > 0 && cooldown <= now ? 0 : Number(current.claimCounts?.[target] || 0)
+        if (cooldown > now || count >= MUDAE_CONFIG.CLAIM_LIMIT) return conn.reply(m.chat, 'Esa persona no tiene un reclamo disponible; el hechizo sigue listo para usar.', m)
+        current.claimCounts[target] = count + 1
+        if (current.claimCounts[target] >= MUDAE_CONFIG.CLAIM_LIMIT) current.claimCooldowns[target] = now + MUDAE_CONFIG.CLAIM_COOLDOWN
+        transferred = { availableAt: now, expiresAt: now + SPELL_DURATION_DAY }
+      }
+      current.stolenClaimCredits[actor] ||= []
+      current.stolenClaimCredits[actor].push(transferred)
+      delete current.spellHolders[spellId]
+      await saveState(current)
+      return conn.reply(m.chat, `🗝️ Le robaste un reclamo disponible a @${target.split('@')[0]}. Tenés 1 día para usarlo; el hechizo se consumió.`, m, { mentions: [target] })
+    })
+  }
+
   if (action === 'kiosko') {
     const current = await loadState(m.chat)
     const currency = current.currency
@@ -2418,7 +2649,8 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const forSale = listings.length
       ? listings.map(({ character, listing }) => `• *${character.name}* — ${listing.price} ${currency.name} · ${character.album}`).join('\n')
       : 'No hay personajes en venta.'
-    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n🔋 ${energy}\nRecarga: 🟠 +1/2h · 🟢 +1/4h · 🔵 +1/6h\n\n*Precios*\n• 5 RW extra: ${MUDAE_CONFIG.KIOSK_PRICES.extraRolls} (máximo 10 guardados)\n• 1 reclamo extra: ${MUDAE_CONFIG.KIOSK_PRICES.extraClaim} (uno por día)\n• Wishlist: ${wishlistSlots}/16 lugares · ${wishlistPrice ? `próxima ampliación +2: ${wishlistPrice}` : 'ya está al máximo'}\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
+    const boughtCapacity = Math.min(MUDAE_CONFIG.ROLL_PURCHASE_LIMIT - MUDAE_CONFIG.ROLL_LIMIT, Math.max(0, Number(current.extraRollCapacity?.[actor]) || 0))
+    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n🔋 ${energy}\nRecarga: 🟠 +1/2h · 🟢 +1/4h · 🔵 +1/6h\n\n*Precios*\n• +1 cupo RW permanente: ${MUDAE_CONFIG.KIOSK_PRICES.extraRolls} (tenes ${MUDAE_CONFIG.ROLL_LIMIT + boughtCapacity}/${MUDAE_CONFIG.ROLL_PURCHASE_LIMIT}; Boleto agrega +5)\n• 1 reclamo extra: ${MUDAE_CONFIG.KIOSK_PRICES.extraClaim} (uno por día)\n• Wishlist: ${wishlistSlots}/16 lugares · ${wishlistPrice ? `próxima ampliación +2: ${wishlistPrice}` : 'ya está al máximo'}\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
   }
 
   if (['comprarrw', 'comprarclaim', 'comprarwish'].includes(action)) {
@@ -2432,12 +2664,13 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         return true
       }
       if (action === 'comprarrw') {
-        const credits = Number(current.bonusRollCredits[actor] || 0)
-        if (credits + 5 > 10) return conn.reply(m.chat, `Usá tus RW extra primero; tenés ${credits}/10 guardados.`, m)
-        if (!charge(MUDAE_CONFIG.KIOSK_PRICES.extraRolls)) return conn.reply(m.chat, `Necesitás ${MUDAE_CONFIG.KIOSK_PRICES.extraRolls} ${current.currency.name}.`, m)
-        current.bonusRollCredits[actor] = Math.min(10, credits + 5)
+        const capacity = Math.min(MUDAE_CONFIG.ROLL_PURCHASE_LIMIT - MUDAE_CONFIG.ROLL_LIMIT, Math.max(0, Number(current.extraRollCapacity?.[actor]) || 0))
+        if (MUDAE_CONFIG.ROLL_LIMIT + capacity >= MUDAE_CONFIG.ROLL_PURCHASE_LIMIT) return conn.reply(m.chat, `Ya tenes el maximo normal de ${MUDAE_CONFIG.ROLL_PURCHASE_LIMIT} RW por recarga. El Boleto de RW puede llevarte a 15 mientras esta activo.`, m)
+        if (!charge(MUDAE_CONFIG.KIOSK_PRICES.extraRolls)) return conn.reply(m.chat, `Necesitas ${MUDAE_CONFIG.KIOSK_PRICES.extraRolls} ${current.currency.name}.`, m)
+        current.extraRollCapacity ||= {}
+        current.extraRollCapacity[actor] = capacity + 1
         await saveState(current)
-        return conn.reply(m.chat, `Compraste RW extra. Tenés ${current.bonusRollCredits[actor]}/10.`, m)
+        return conn.reply(m.chat, `Compraste +1 RW permanente. Tu carga normal ahora es de ${MUDAE_CONFIG.ROLL_LIMIT + current.extraRollCapacity[actor]}/${MUDAE_CONFIG.ROLL_PURCHASE_LIMIT}.`, m)
       }
       if (action === 'comprarclaim') {
         const nextPurchase = Number(current.claimPurchaseCooldowns[actor] || 0)
@@ -2574,7 +2807,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 20 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra 5 tiradas por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar (cada 12 h).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 20 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos, duracion y quien tiene cada carta.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -2636,14 +2869,15 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const bonusClaimCredits = Number(current.bonusClaimCredits[actor] || 0)
     const activeRolls = current.activeRolls.filter((roll) => roll.expiresAt > now)
     const activeCharacterIds = new Set(activeRolls.map((roll) => roll.characterId))
-    const hasAvailableCharacter = current.characters.some((character) => !activeCharacterIds.has(character.id))
+    const hasAvailableCharacter = [...current.characters, ...SPELL_CARDS].some((character) => !activeCharacterIds.has(character.id) && (!isSpellCard(character) || !getActiveSpellHolder(current, character.id, now)))
     const hasActiveVote = voteCooldown > 0
     const voteWait = voteCooldown >= 60 * 60 * 1000
       ? `${Math.ceil(voteCooldown / (60 * 60 * 1000))}h`
       : `${Math.max(1, Math.ceil(voteCooldown / (60 * 1000)))}min`
-    const remainingRolls = Math.max(0, MUDAE_CONFIG.ROLL_LIMIT - rollCount)
+    const rollLimit = getRollLimitFor(current, actor, now)
+    const remainingRolls = Math.max(0, rollLimit - rollCount)
     const waits = [
-      `🎲 Tiradas RW: ${remainingRolls}/${MUDAE_CONFIG.ROLL_LIMIT}${!hasAvailableCharacter ? ' · no hay personajes para tirar' : !hasActiveVote ? ' · necesitás votar' : rollCooldown > 0 ? ` · disponibles en ${formatWait(rollCooldown)}` : ''}`,
+      `🎲 Tiradas RW: ${remainingRolls}/${rollLimit}${!hasAvailableCharacter ? ' · no hay personajes para tirar' : !hasActiveVote ? ' · necesitás votar' : rollCooldown > 0 ? ` · disponibles en ${formatWait(rollCooldown)}` : ''}`,
       `❤️ Reclamos: ${Math.max(0, MUDAE_CONFIG.CLAIM_LIMIT - claimCount)}/${MUDAE_CONFIG.CLAIM_LIMIT}${bonusClaimCredits ? ` +${bonusClaimCredits} extra · se gastan primero` : ''}${claimCooldown > 0 ? ` · ${bonusClaimCredits ? 'los normales vuelven' : 'disponibles'} en ${formatWait(claimCooldown)}` : ''}`,
       `🗳️ Voto: ${voteCooldown > 0 ? `disponible en ${voteWait}` : 'disponible'}`,
     ]
@@ -3754,19 +3988,23 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const current = await loadState(m.chat)
       if (!current.enabled) return conn.reply(m.chat, 'Mudae está desactivado en este grupo.', m)
       const now = Date.now()
+      const curse = current.rwCurses?.[actor]
+      if (Number(curse?.expiresAt || curse) > now) return conn.reply(m.chat, `🌑 Estás embrujado: no podés tirar RW por ${formatSpellWait(Number(curse?.expiresAt || curse) - now)}. Todavía podés reclamar personajes activos.`, m)
+      if (curse) delete current.rwCurses[actor]
       if (Number(current.voteCooldowns[actor] || 0) <= now) {
         return conn.reply(m.chat, `🗳️ Para tirar *%rw*, primero tenés que votar por un personaje.\nUsá *${usedPrefix}votarpj <nombre>*; por ejemplo: *${usedPrefix}votarpj Goku*.`, m)
       }
       current.activeRolls = current.activeRolls.filter((roll) => roll.expiresAt > now)
       if (now < Number(current.lastRollAt || 0) + MUDAE_CONFIG.ROLL_COOLDOWN) return
+      const rollLimit = getRollLimitFor(current, actor, now)
       const availableAt = Number(current.rollCooldowns[actor] || 0)
       let usingBonusRoll = Number(current.bonusRollCredits[actor] || 0) > 0
-      if (availableAt > now && !usingBonusRoll) {
+      if (availableAt > now && Number(current.rollCounts[actor] || 0) >= rollLimit && !usingBonusRoll) {
         const seconds = Math.ceil((availableAt - now) / 1000)
         const minutes = Math.floor(seconds / 60)
         return conn.reply(
           m.chat,
-          `⏳ Agotaste tus ${MUDAE_CONFIG.ROLL_LIMIT} RW. Vuelve en ${minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`}.`,
+          `⏳ Agotaste tus ${rollLimit} RW. Vuelve en ${minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`}.`,
           m
         )
       }
@@ -3775,24 +4013,27 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         delete current.rollCooldowns[actor]
       }
       const rollCount = Number(current.rollCounts[actor] || 0)
-      if (rollCount >= MUDAE_CONFIG.ROLL_LIMIT && !usingBonusRoll) {
+      if (rollCount >= rollLimit && !usingBonusRoll) {
         current.rollCooldowns[actor] = now + MUDAE_CONFIG.ROLL_EXHAUSTED_COOLDOWN
         await saveState(current)
         return conn.reply(
           m.chat,
-          `⏳ Agotaste tus ${MUDAE_CONFIG.ROLL_LIMIT} tiradas RW. Podés volver a tirar en 30 min.`,
+          `⏳ Agotaste tus ${rollLimit} tiradas RW. Podés volver a tirar en 30 min.`,
           m
         )
       }
       const activeCharacterIds = new Set(current.activeRolls.map((roll) => roll.characterId))
-      const availableCharacters = current.characters.filter((character) => !activeCharacterIds.has(character.id))
+      const availableSpells = SPELL_CARDS.filter((spell) =>
+        !activeCharacterIds.has(spell.id) && !getActiveSpellHolder(current, spell.id, now)
+      )
+      const availableCharacters = [...current.characters, ...availableSpells].filter((character) => !activeCharacterIds.has(character.id))
       if (!availableCharacters.length) {
         await saveState(current)
         return conn.reply(m.chat, '🎴 *NO HAY PERSONAJES PARA TIRAR*\nProbá de nuevo cuando termine otro roll.', m)
       }
       const giftCharacters = availableCharacters.filter((character) => character.isGift || character.mediaType === 'video')
       const standardCharacters = availableCharacters.filter((character) => !character.isGift && character.mediaType !== 'video')
-      const rankedCharacters = current.characters
+      const rankedCharacters = [...current.characters, ...SPELL_CARDS]
         .filter((character) => !character.isGift && character.mediaType !== 'video')
         .sort((first, second) =>
         Number(second.value || 0) - Number(first.value || 0)
@@ -3803,7 +4044,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const unclaimedWeightBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
       const weightedCharacters = standardCharacters.map((character) => ({
         character,
-        weight: getRollWeight(rankById.get(character.id)) * (!normalizeJid(character.owner) ? unclaimedWeightBoost : 1),
+        weight: getRollWeight(rankById.get(character.id)) * (!normalizeJid(character.owner) ? unclaimedWeightBoost : 1) *
+          (getActiveSpellHolder(current, 'spell-radar-deseo', now)?.jid === actor && current.users?.[actor]?.wishlist?.includes(character.id) ? 1.3 : 1) *
+          (getActiveSpellHolder(current, 'spell-iman-album', now)?.jid === actor && normalizeMudaeIdentity(getActiveSpellHolder(current, 'spell-iman-album', now)?.album) === normalizeMudaeIdentity(character.album) ? 1.15 : 1),
       })).sort((first, second) =>
         rankById.get(first.character.id) - rankById.get(second.character.id)
       )
@@ -3876,7 +4119,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const diamondLine = diamondDrop
         ? `\n\nAparecieron *${diamondDrop.amount} ${diamondDrop.name}* ${diamondDrop.color}. Reaccioná con ${diamondDrop.emoji} para reclamar.`
         : ''
-      const caption = `❤️ *PERSONAJE*\n\n🎴 *${character.name}*\n📚 ${character.album}\n💰 ${formatMoney(character.value)}${wishLine}${ownershipLine}${owner ? '' : '\n⏱️ Vence en 1 minuto.'}${diamondLine}${rollCount + 1 >= MUDAE_CONFIG.ROLL_LIMIT && !usingBonusRoll ? '\n⏳ Agotaste tus 10 tiradas RW; podés volver a tirar en 30 minutos.' : ''}`
+      const caption = `*${isSpellCard(character) ? 'HECHIZO TEMPORAL' : 'PERSONAJE'}*\n\n${character.name}\n${isSpellCard(character) ? character.effect : `${character.album} - ${formatMoney(character.value)}${wishLine}${ownershipLine}`}\nVence en 1 minuto.${diamondLine}${rollCount + 1 >= rollLimit && !usingBonusRoll ? `\nAgotaste tus ${rollLimit} tiradas RW; volves a tirar en 30 minutos.` : ''}`
         if ((character.isGift || character.mediaType === 'video') && !owner) {
           await conn.sendMessage(m.chat, {
             text: `🎁 *PERSONAJE CON IMAGEN OCULTA DESBLOQUEADO*\n\n🎴 *${character.name}* apareció...\n⏳ En 5 segundos revelamos su GIF. ¡Atentos!`,
@@ -3915,7 +4158,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         }
         delete current.pendingVotes[actor]
         current.lastRollAt = now
-        if (rollCount + 1 >= MUDAE_CONFIG.ROLL_LIMIT) {
+        if (rollCount + 1 >= rollLimit) {
           current.rollCooldowns[actor] = now + MUDAE_CONFIG.ROLL_EXHAUSTED_COOLDOWN
         }
         await saveState(current)
@@ -4325,6 +4568,7 @@ handler.help = [
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
 ]
@@ -4336,6 +4580,7 @@ handler.command = [
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
+  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar',
 ]
 handler.group = true
 handler.getEnabledState = async (groupId) => Boolean((await loadState(groupId)).enabled)

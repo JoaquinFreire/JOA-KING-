@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
+import { fileURLToPath } from 'url'
 import fetch from 'node-fetch'
 import { Blob, FormData } from 'formdata-node'
 import Jimp from 'jimp'
@@ -59,6 +60,7 @@ export const MUDAE_CONFIG = Object.freeze({
 })
 
 const MUDAE_WEB_CHARACTER_LIMIT = 100
+const mudaePluginDirectory = path.dirname(fileURLToPath(import.meta.url))
 const SPELL_DURATION_DAY = 24 * 60 * 60 * 1000
 const SPELL_CARDS = Object.freeze([
   { id: 'spell-boleto-rw', name: '🎟️ Boleto de RW', album: 'Hechizos', value: 1000, effect: 'Suma 5 RW a cada recarga durante 1 día.', spell: 'boleto-rw', image: 'images/spells/boleto-rw.svg' },
@@ -1045,9 +1047,10 @@ export const getCloudinaryLocalMediaPath = (publicId, mediaType = 'image') => {
 
 const getCharacterMedia = async (character) => {
   if (isSpellCard(character)) {
-    const relativePath = String(character.image || '').replace(/\\/g, '/')
-    const filePath = path.resolve(legacyDataDirectory, relativePath)
-    if (!relativePath.startsWith('images/spells/') || !filePath.startsWith(`${path.resolve(localImageDirectory)}${path.sep}`)) {
+    const assetName = path.basename(String(character.image || ''))
+    const assetDirectory = path.resolve(mudaePluginDirectory, 'mudae-spells')
+    const filePath = path.resolve(assetDirectory, assetName)
+    if (!/^[-a-z0-9]+\.svg$/i.test(assetName) || !filePath.startsWith(`${assetDirectory}${path.sep}`)) {
       throw new Error(`La ruta de imagen del hechizo ${character.name || character.id} no es válida.`)
     }
     const media = await fs.readFile(filePath)

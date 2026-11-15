@@ -30,7 +30,7 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIM_DURATION_LOW_POOL: 60 * 1000,
   CLAIM_DURATION_LOW_POOL_THRESHOLD: 0.5,
   EXTRA_CLAIM_CHARACTER_THRESHOLD: 8,
-  EXTRA_CLAIM_IMAGE_THRESHOLD: 15,
+  EXTRA_CLAIM_IMAGE_THRESHOLD: 25,
   EXTRA_CLAIM_CREDIT_CAP: 5,
   KIOSK_PRICES: Object.freeze({
     extraRolls: 400,
@@ -1044,6 +1044,15 @@ export const getCloudinaryLocalMediaPath = (publicId, mediaType = 'image') => {
 }
 
 const getCharacterMedia = async (character) => {
+  if (isSpellCard(character)) {
+    const relativePath = String(character.image || '').replace(/\\/g, '/')
+    const filePath = path.resolve(legacyDataDirectory, relativePath)
+    if (!relativePath.startsWith('images/spells/') || !filePath.startsWith(`${path.resolve(localImageDirectory)}${path.sep}`)) {
+      throw new Error(`La ruta de imagen del hechizo ${character.name || character.id} no es válida.`)
+    }
+    const media = await fs.readFile(filePath)
+    return path.extname(filePath).toLowerCase() === '.svg' ? sharp(media).png().toBuffer() : media
+  }
   if (useLocalImages) {
     const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
     const candidates = [isSpellCard(character) ? character.image : character?.localMediaPath, getCloudinaryLocalMediaPath(character?.cloudinaryPublicId, mediaType)].filter(Boolean)

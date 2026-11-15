@@ -64,6 +64,7 @@ const claimCard = async (id, spellId, number, overrides = {}) => {
 try {
   assert.equal(MUDAE_CONFIG.ROLL_LIMIT, 3)
   assert.equal(MUDAE_CONFIG.KIOSK_PRICES.extraRolls, 400)
+  assert.equal(MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD, 25)
 
   const cards = [
     ['spell-boleto-rw', 1], ['spell-reclamo-extra', 2], ['spell-radar-deseo', 3],

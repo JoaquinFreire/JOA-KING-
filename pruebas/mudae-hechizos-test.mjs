@@ -29,7 +29,7 @@ const stateFor = async (id, overrides = {}) => {
     users: { [owner]: { wishlist: ['wished-character'] } },
     activeRolls: [],
     rollCounts: {}, rollCooldowns: {}, claimCounts: {}, claimCooldowns: {},
-    bonusClaimCredits: {}, wallets: {}, extraRollCapacity: {}, spellHolders: {},
+    bonusClaimCredits: {}, wallets: { [owner]: 5 }, extraRollCapacity: {}, spellHolders: {},
     spellClaimCredits: {}, stolenClaimCredits: {}, rwCurses: {}, voteCooldowns: {},
     ...overrides,
   }
@@ -62,7 +62,7 @@ const claimCard = async (id, spellId, number, overrides = {}) => {
 }
 
 try {
-  assert.equal(MUDAE_CONFIG.ROLL_LIMIT, 5)
+  assert.equal(MUDAE_CONFIG.ROLL_LIMIT, 3)
   assert.equal(MUDAE_CONFIG.KIOSK_PRICES.extraRolls, 400)
 
   const cards = [
@@ -80,6 +80,7 @@ try {
     } : extraRolls ? { activeRolls: extraRolls } : {})
     const state = await readState(groupId)
     assert.equal(state.spellHolders[id].jid, owner, `${id} se activa al reclamar la carta`)
+    assert.equal(state.wallets[owner], 0, `${id} cuesta cinco monedas al reclamarla`)
     assert.equal(state.activeRolls.some((roll) => roll.characterId === id), false, `${id} deja de estar en el RW activo`)
     const duration = id === 'spell-recompensa-claim' ? 12 * 60 * 60 * 1000
       : id === 'spell-anticlaim' ? 3 * 60 * 60 * 1000
@@ -89,7 +90,7 @@ try {
 
   const boletoGroup = group(1)
   await run(boletoGroup, owner, 'cd')
-  assert.match(replies.at(-1), /5\/10/, 'Boleto suma cinco RW por recarga')
+  assert.match(replies.at(-1), /3\/8/, 'Boleto suma cinco RW a la base de tres por recarga')
   const purchaseGroup = group(11)
   await stateFor(purchaseGroup, { wallets: { [owner]: 800 } })
   await run(purchaseGroup, owner, 'comprarrw')
@@ -134,7 +135,7 @@ try {
   await handler.processReaction(conn, { key: { remoteJid: coinGroup, id: 'SPELL-9' }, reaction: { text: '❤️', key: { participant: owner } } })
   await run(coinGroup, owner, 'robarmoneda', '@target', [target])
   const coinAfter = await readState(coinGroup)
-  assert.equal(coinAfter.wallets[owner], 55)
+  assert.equal(coinAfter.wallets[owner], 50, 'robar monedas suma 45 después de pagar cinco por la carta')
   assert.equal(coinAfter.wallets[target], 55)
 
   const curseGroup = group(10)
@@ -158,6 +159,7 @@ try {
 
   const rewardGroup = group(15)
   await stateFor(rewardGroup, {
+    wallets: { [owner]: 0 },
     spellHolders: { 'spell-recompensa-claim': { spellId: 'recompensa-claim', jid: owner, expiresAt: Date.now() + 12 * 60 * 60 * 1000 } },
     activeRolls: [{ messageId: 'REWARD-ROLL', characterId: 'wished-character', expiresAt: Date.now() + 60_000 }],
   })
@@ -187,6 +189,49 @@ try {
   await run(rollGroup, owner, 'menumudae')
   assert.match(replies.at(-1), /HECHIZOS TEMPORALES/)
   assert.match(replies.at(-1), /compra \+1 RW permanente/)
+
+  const unaffordableGroup = group(18)
+  await stateFor(unaffordableGroup, {
+    wallets: { [owner]: 4 },
+    activeRolls: [{ messageId: 'NO-COINS', characterId: 'spell-boleto-rw', expiresAt: Date.now() + 60_000 }],
+  })
+  await handler.processReaction(conn, {
+    key: { remoteJid: unaffordableGroup, id: 'NO-COINS' },
+    reaction: { text: '\u2764\uFE0F', key: { participant: owner } },
+  })
+  const unaffordableState = await readState(unaffordableGroup)
+  assert.equal(unaffordableState.wallets[owner], 4, 'no cobra si no alcanza el saldo')
+  assert.equal(unaffordableState.activeRolls.length, 1, 'la carta sigue disponible si no puede pagar')
+  assert.match(sent.at(-1).content.text, /necesit[aá]s 5/i)
+
+  const exhaustedClaimsGroup = group(19)
+  await stateFor(exhaustedClaimsGroup, {
+    claimCounts: { [owner]: MUDAE_CONFIG.CLAIM_LIMIT },
+    claimCooldowns: { [owner]: Date.now() + 60 * 60 * 1000 },
+    wallets: { [owner]: 5 },
+    activeRolls: [{ messageId: 'SPELL-ANYONE', characterId: 'spell-boleto-rw', expiresAt: Date.now() + 60_000 }],
+  })
+  await handler.processReaction(conn, {
+    key: { remoteJid: exhaustedClaimsGroup, id: 'SPELL-ANYONE' },
+    reaction: { text: '\u2764\uFE0F', key: { participant: owner } },
+  })
+  const exhaustedClaimsState = await readState(exhaustedClaimsGroup)
+  assert.equal(exhaustedClaimsState.spellHolders['spell-boleto-rw'].jid, owner, 'cualquiera con cinco monedas puede reclamar un hechizo aunque agotó sus reclamos normales')
+  assert.equal(exhaustedClaimsState.claimCounts[owner], MUDAE_CONFIG.CLAIM_LIMIT, 'el hechizo no consume un reclamo normal')
+
+  await stateFor(group(20))
+  await run(group(20), owner, 'verhechizo', 'boleto de rw')
+  assert.ok(Buffer.isBuffer(sent.at(-1).content.image), 'verhechizo muestra la ilustración de la carta')
+  assert.match(sent.at(-1).content.caption, /Efecto/)
+  assert.match(sent.at(-1).content.caption, /cinco|5/)
+  assert.match(sent.at(-1).content.caption, /35 segundos/, 'un RW dura 35 segundos si queda más de la mitad del catálogo libre')
+
+  const halfPoolGroup = group(21)
+  await stateFor(halfPoolGroup, {
+    characters: baseCharacters.map((character, index) => ({ ...character, owner: index < 2 ? owner : null })),
+  })
+  await run(halfPoolGroup, owner, 'verhechizo', 'boleto de rw')
+  assert.match(sent.at(-1).content.caption, /60 segundos/, 'el RW dura un minuto cuando queda la mitad o menos del catálogo libre')
   console.log('Pruebas de los diez hechizos y compras RW: OK')
 } finally {
   await fs.rm(dataDir, { recursive: true, force: true })

@@ -6,3 +6,6 @@ Sobre las imágenes de Mudae: guardarlas localmente podría acelerar la carga si
 Se puede usar archivos locales para trabajar y Cloudinary como respaldo, con una capa que permita cambiar entre ambos. Pero el respaldo no produce ese cambio automáticamente: conviene diseñarlo explícitamente, definiendo qué sistema es la fuente principal, cómo se sincronizan los cambios y qué pasa si uno no está disponible. Si los materiales son en su mayoría estáticos, archivos WebP locales más una copia de respaldo en Cloudinary es viable.
 
 Una aclaración: el lockfile sirve para reproducir las mismas versiones instaladas en las dos computadoras. Al ignorarlo, perdés esa garantía; no significa que la instalación esté incompleta, pero sí que la versión de Baileys podría diferir. El envío del poll está en parejavotada.js; las dependencias, en package.json.
+
+
+no sé cual es la probabildad de que salga algo de lo que te da cosas especial lo hechizos, pero no han salido, por las dudas verificá que puedan salir y decime como hacer para verhechizo para ver como se ve cuando sale como un verpj y que diga de que trata. Además una cosita, el rw ahora sale sin diseño el texto, ants tenia como el verpj, arregla eso

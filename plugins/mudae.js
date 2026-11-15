@@ -14,15 +14,21 @@ import { searchPinterestImages } from './downloads-pinterest.js'
 
 export const MUDAE_CONFIG = Object.freeze({
   ROLL_COOLDOWN: 5000,
-  ROLL_LIMIT: 5,
+  ROLL_LIMIT: 3,
   ROLL_PURCHASE_LIMIT: 10,
   ROLL_EXHAUSTED_COOLDOWN: 30 * 60 * 1000,
-  ROLL_WEIGHT_TOP_1: 0.5,
-  ROLL_WEIGHT_TOP_10: 0.6,
-  ROLL_WEIGHT_TOP_30: 0.8,
+  ROLL_WEIGHT_TOP_1: 0.4,
+  ROLL_WEIGHT_TOP_10: 0.5,
+  ROLL_WEIGHT_TOP_30: 0.65,
+  ROLL_WEIGHT_TOP_100: 0.8,
+  ROLL_WEIGHT_TOP_200: 0.9,
+  SPELL_ROLL_WEIGHT_MULTIPLIER: 1.2,
+  SPELL_CLAIM_COST: 5,
   CLAIM_LIMIT: 2,
   CLAIM_COOLDOWN: 60 * 60 * 1000,
-  CLAIM_DURATION: 60 * 1000,
+  CLAIM_DURATION: 35 * 1000,
+  CLAIM_DURATION_LOW_POOL: 60 * 1000,
+  CLAIM_DURATION_LOW_POOL_THRESHOLD: 0.5,
   EXTRA_CLAIM_CHARACTER_THRESHOLD: 8,
   EXTRA_CLAIM_IMAGE_THRESHOLD: 15,
   EXTRA_CLAIM_CREDIT_CAP: 5,
@@ -891,7 +897,19 @@ const getRollWeight = (rank) => rank === 0
     ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_10
     : rank < 30
       ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_30
-      : 1
+        : rank < 100
+          ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_100
+          : rank < 200
+            ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_200
+            : 1
+const getRollDuration = (state) => {
+  const characters = Array.isArray(state.characters) ? state.characters : []
+  const freeCount = characters.filter((character) => !normalizeJid(character.owner)).length
+  const freeRatio = characters.length ? freeCount / characters.length : 1
+  return freeRatio <= MUDAE_CONFIG.CLAIM_DURATION_LOW_POOL_THRESHOLD
+    ? MUDAE_CONFIG.CLAIM_DURATION_LOW_POOL
+    : MUDAE_CONFIG.CLAIM_DURATION
+}
 export const getGiftRollProbability = (giftCount) =>
   Number(giftCount) > 0 ? MUDAE_CONFIG.GIFT_ROLL_PROBABILITY : 0
 const findCharacter = (state, query) => {
@@ -2246,33 +2264,25 @@ const processReaction = async (conn, update) => {
     const claimAvailableAt = Number(state.claimCooldowns[userJid] || 0)
     const bonusClaimCredits = Number(state.bonusClaimCredits[userJid] || 0)
     const extraClaims = getAvailableBonusClaim(state, userJid, now)
-    if (claimAvailableAt > now && !extraClaims.available) return
+    if (!spell && claimAvailableAt > now && !extraClaims.available) return
 
     if (spell) {
       if (getActiveSpellHolder(state, spell.id, now)) return
+      state.wallets ||= {}
+      const spellClaimCost = MUDAE_CONFIG.SPELL_CLAIM_COST
+      if (Number(state.wallets[userJid] || 0) < spellClaimCost) {
+        await conn.sendMessage(groupId, {
+          text: `✨ @${userJid.split('@')[0]}, para reclamar ${spell.name} necesitás ${spellClaimCost} ${state.currency.emoji} ${state.currency.name}. La carta seguirá disponible hasta que venza.`,
+          mentions: [userJid],
+        })
+        return
+      }
+      state.wallets[userJid] = Number(state.wallets[userJid] || 0) - spellClaimCost
       activateSpellCard(state, spell, userJid, now)
-      const usedBonusClaim = extraClaims.available
-      if (extraClaims.availableSpell) {
-        state.spellClaimCredits[userJid].splice(state.spellClaimCredits[userJid].indexOf(extraClaims.availableSpell), 1)
-        if (!state.spellClaimCredits[userJid].length) delete state.spellClaimCredits[userJid]
-      } else if (extraClaims.availableStolen) {
-        state.stolenClaimCredits[userJid].splice(state.stolenClaimCredits[userJid].indexOf(extraClaims.availableStolen), 1)
-        if (!state.stolenClaimCredits[userJid].length) delete state.stolenClaimCredits[userJid]
-      } else if (extraClaims.regular) {
-        state.bonusClaimCredits[userJid] = bonusClaimCredits - 1
-        if (!state.bonusClaimCredits[userJid]) delete state.bonusClaimCredits[userJid]
-      }
-      let nextClaimCount = Number(state.claimCounts[userJid] || 0)
-      if (!usedBonusClaim) {
-        nextClaimCount = (claimAvailableAt > 0 ? 0 : nextClaimCount) + 1
-        state.claimCounts[userJid] = nextClaimCount
-        if (nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT) state.claimCooldowns[userJid] = now + MUDAE_CONFIG.CLAIM_COOLDOWN
-        else if (claimAvailableAt > 0) delete state.claimCooldowns[userJid]
-      }
       state.activeRolls.splice(rollIndex, 1)
       await saveState(state)
       await conn.sendMessage(groupId, {
-        text: `✨ *¡Hechizo reclamado!*\n\n${spell.name}\n${spell.effect}\n\n👤 @${userJid.split('@')[0]} ya lo tiene activo.`,
+        text: `✨ *¡Hechizo reclamado!*\n\n${spell.name}\n📜 *Efecto:* ${spell.effect}\n💰 *Costo:* ${spellClaimCost} ${state.currency.emoji} ${state.currency.name}\n\n👤 @${userJid.split('@')[0]} ya lo tiene activo.`,
         mentions: [userJid],
       })
       return
@@ -4033,7 +4043,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       const giftCharacters = availableCharacters.filter((character) => character.isGift || character.mediaType === 'video')
       const standardCharacters = availableCharacters.filter((character) => !character.isGift && character.mediaType !== 'video')
-      const rankedCharacters = [...current.characters, ...SPELL_CARDS]
+      const rankedCharacters = current.characters
         .filter((character) => !character.isGift && character.mediaType !== 'video')
         .sort((first, second) =>
         Number(second.value || 0) - Number(first.value || 0)
@@ -4044,11 +4054,13 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const unclaimedWeightBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
       const weightedCharacters = standardCharacters.map((character) => ({
         character,
-        weight: getRollWeight(rankById.get(character.id)) * (!normalizeJid(character.owner) ? unclaimedWeightBoost : 1) *
+        weight: (isSpellCard(character) ? MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MULTIPLIER : getRollWeight(rankById.get(character.id))) *
+          (!isSpellCard(character) && !normalizeJid(character.owner) ? unclaimedWeightBoost : 1) *
           (getActiveSpellHolder(current, 'spell-radar-deseo', now)?.jid === actor && current.users?.[actor]?.wishlist?.includes(character.id) ? 1.3 : 1) *
           (getActiveSpellHolder(current, 'spell-iman-album', now)?.jid === actor && normalizeMudaeIdentity(getActiveSpellHolder(current, 'spell-iman-album', now)?.album) === normalizeMudaeIdentity(character.album) ? 1.15 : 1),
       })).sort((first, second) =>
-        rankById.get(first.character.id) - rankById.get(second.character.id)
+        (rankById.get(first.character.id) ?? Number.MAX_SAFE_INTEGER) -
+        (rankById.get(second.character.id) ?? Number.MAX_SAFE_INTEGER)
       )
       const totalStandardWeight = weightedCharacters.reduce((total, item) => total + item.weight, 0)
       const giftRollProbability = getGiftRollProbability(giftCharacters.length)
@@ -4070,7 +4082,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           }
         }
       }
-      const expiresAt = now + MUDAE_CONFIG.CLAIM_DURATION
+      const rollDuration = getRollDuration(current)
+      const expiresAt = now + rollDuration
       const owner = normalizeJid(character.owner)
       let diamondDrop = null
       if (owner && Math.random() < MUDAE_CONFIG.DIAMOND_DROP_PROBABILITY) {
@@ -4119,7 +4132,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const diamondLine = diamondDrop
         ? `\n\nAparecieron *${diamondDrop.amount} ${diamondDrop.name}* ${diamondDrop.color}. Reaccioná con ${diamondDrop.emoji} para reclamar.`
         : ''
-      const caption = `*${isSpellCard(character) ? 'HECHIZO TEMPORAL' : 'PERSONAJE'}*\n\n${character.name}\n${isSpellCard(character) ? character.effect : `${character.album} - ${formatMoney(character.value)}${wishLine}${ownershipLine}`}\nVence en 1 minuto.${diamondLine}${rollCount + 1 >= rollLimit && !usingBonusRoll ? `\nAgotaste tus ${rollLimit} tiradas RW; volves a tirar en 30 minutos.` : ''}`
+      const isSpell = isSpellCard(character)
+      const rollInfo = isSpell
+        ? `✨ *${character.name}*\n📜 *Efecto:* ${character.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${current.currency.emoji} ${current.currency.name}\nReaccioná con ❤️ para reclamarlo.`
+        : `🎴 *${character.name}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}${wishLine}${ownershipLine}`
+      const durationLabel = rollDuration >= 60 * 1000 ? '1 minuto' : `${Math.round(rollDuration / 1000)} segundos`
+      const caption = `✨ *${isSpell ? 'HECHIZO TEMPORAL' : 'PERSONAJE'}*\n\n${rollInfo}\n\n⏳ *Disponible por:* ${durationLabel}.${diamondLine}${rollCount + 1 >= rollLimit && !usingBonusRoll ? `\nAgotaste tus ${rollLimit} tiradas RW; volves a tirar en 30 minutos.` : ''}`
         if ((character.isGift || character.mediaType === 'video') && !owner) {
           await conn.sendMessage(m.chat, {
             text: `🎁 *PERSONAJE CON IMAGEN OCULTA DESBLOQUEADO*\n\n🎴 *${character.name}* apareció...\n⏳ En 5 segundos revelamos su GIF. ¡Atentos!`,
@@ -4366,6 +4384,27 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     return conn.reply(m.chat, `🏆 *TOP 20 PERSONAJES POR VALOR*\n\n${lines.join('\n')}`, m)
   }
 
+  if (action === 'verhechizo') {
+    const query = normalizeMudaeIdentity(text)
+    if (!query) {
+      return conn.reply(m.chat, `Uso: ${usedPrefix}verhechizo <nombre>\n\nHechizos: ${SPELL_CARDS.map((spell) => spell.name).join(' · ')}`, m)
+    }
+    const matches = SPELL_CARDS.filter((spell) =>
+      normalizeMudaeIdentity(spell.name).includes(query) ||
+      normalizeMudaeIdentity(spell.spell).includes(query) ||
+      normalizeMudaeIdentity(spell.id).includes(query)
+    )
+    if (matches.length > 1) {
+      return conn.reply(m.chat, `Hay varios hechizos que coinciden. Especificá uno:\n${matches.map((spell) => `• ${spell.name}`).join('\n')}`, m)
+    }
+    const spell = matches[0]
+    if (!spell) return conn.reply(m.chat, 'No encontré ese hechizo. Usá %verhechizo para ver la lista.', m)
+    return conn.sendMessage(m.chat, {
+      image: await getCharacterMedia(spell),
+      caption: `✨ *HECHIZO TEMPORAL*\n\n✨ *${spell.name}*\n📜 *Efecto:* ${spell.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${state.currency.emoji} ${state.currency.name}\n⏳ En RW aparece por ${Math.round(getRollDuration(state) / 1000)} segundos.`,
+    }, { quoted: m })
+  }
+
   if (action === 'verpj' || action === 'overpj') {
     const ownerView = action === 'overpj'
     if (ownerView && !(await hasOwnerAccess())) {
@@ -4567,7 +4606,7 @@ handler.help = [
   'rw', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
-  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
@@ -4578,7 +4617,7 @@ handler.command = [
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
-  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'overpj', 'votarpj',
+  'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
   'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar',
 ]

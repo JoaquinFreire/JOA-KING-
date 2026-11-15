@@ -175,7 +175,7 @@ const randomForCharacter = (state, characterId) => {
     .map((character) => ({
       character,
       rank: rankById.get(character.id),
-      weight: rankById.get(character.id) === 0 ? 0.5 : rankById.get(character.id) < 10 ? 0.6 : rankById.get(character.id) < 30 ? 0.8 : 1,
+      weight: rankById.get(character.id) === 0 ? 0.4 : rankById.get(character.id) < 10 ? 0.5 : rankById.get(character.id) < 30 ? 0.65 : rankById.get(character.id) < 100 ? 0.8 : rankById.get(character.id) < 200 ? 0.9 : 1,
     }))
     .sort((first, second) => first.rank - second.rank)
   const targetIndex = weightedCharacters.findIndex((item) => item.character.id === characterId)
@@ -188,11 +188,14 @@ const randomForCharacter = (state, characterId) => {
 
 try {
   assert.equal(MUDAE_CONFIG.ROLL_COOLDOWN, 5000)
-  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_1, 0.5)
-  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_10, 0.6)
-  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_30, 0.8)
+  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_1, 0.4)
+  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_10, 0.5)
+  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_30, 0.65)
+  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_100, 0.8)
+  assert.equal(MUDAE_CONFIG.ROLL_WEIGHT_TOP_200, 0.9)
   assert.equal(MUDAE_CONFIG.CLAIM_COOLDOWN, 60 * 60 * 1000)
-  assert.equal(MUDAE_CONFIG.CLAIM_DURATION, 60 * 1000)
+  assert.equal(MUDAE_CONFIG.CLAIM_DURATION, 35 * 1000)
+  assert.equal(MUDAE_CONFIG.CLAIM_DURATION_LOW_POOL, 60 * 1000)
   assert.equal(MUDAE_CONFIG.VOTE_COOLDOWN, 24 * 60 * 60 * 1000)
   assert.equal(MUDAE_CONFIG.VOTE_VALUE_INCREMENT, 125)
   assert.equal(MUDAE_CONFIG.CLAIMED_VOTE_VALUE_INCREMENT, 50)
@@ -657,7 +660,7 @@ try {
   await runCommand(conn, groupMessage(groupOne), 'wish', 'Goku')
   assert.match(replies.at(-1).text, /WISHLIST/)
   await runCommand(conn, groupMessage(groupNine), 'cd')
-  assert.match(replies.at(-1).text, /Tiradas RW: 10\/10 · necesitás votar/, 'cd debe conservar la cuenta real aunque falte votar')
+  assert.match(replies.at(-1).text, /Tiradas RW: 3\/3 · necesitás votar/, 'cd debe conservar la cuenta real aunque falte votar')
   await runCommand(conn, groupMessage(groupOne), 'wishlist')
   assert.match(replies.at(-1).text, /Goku/)
   await runCommand(conn, groupMessage(groupSix), 'toppj')
@@ -706,7 +709,7 @@ try {
   const groupTenStateAfterSecondRoll = await readState(groupTen)
   assert.equal(groupTenStateAfterSecondRoll.rollCounts[userOne], 2, 'las tiradas múltiples deben contar dentro del límite diario')
   await runCommand(conn, groupMessage(groupTen), 'cd')
-  assert.match(replies.at(-1).text, /Tiradas RW: 8\/10/, 'cd debe descontar cada tirada antes de agotar el cupo')
+  assert.match(replies.at(-1).text, /Tiradas RW: 1\/3/, 'cd debe descontar cada tirada antes de agotar el cupo')
   const valueBeforeRepeatVote = groupTenStateAfterSecondRoll.characters.find((character) => character.id === 'wanted-roll').value
   await runCommand(conn, groupMessage(groupTen), 'votarpj', 'Wanted Roll')
   assert.match(replies.at(-1).text, /Ya votaste en las últimas 24 horas/, 'el cooldown del voto se mantiene aunque permita varias tiradas')
@@ -979,7 +982,7 @@ try {
     const rankedForTest = [...rankedState.characters].sort((first, second) =>
       Number(second.value || 0) - Number(first.value || 0)
     )
-    const weightByRank = rankedForTest.map((_, rank) => rank === 0 ? 0.5 : rank < 10 ? 0.6 : rank < 30 ? 0.8 : 1)
+    const weightByRank = rankedForTest.map((_, rank) => rank === 0 ? 0.4 : rank < 10 ? 0.5 : rank < 30 ? 0.65 : rank < 100 ? 0.8 : rank < 200 ? 0.9 : 1)
     const totalRankedWeight = weightByRank.reduce((total, weight) => total + weight, 0)
     const rankSelectionCases = [2, 11, 31]
     for (const [index, rank] of rankSelectionCases.entries()) {
@@ -1003,7 +1006,7 @@ try {
     voteCooldowns: { [userOne]: Date.now() + MUDAE_CONFIG.VOTE_COOLDOWN },
   })), 'utf8')
   await runCommand(conn, groupMessage(noAvailableGroup), 'cd')
-  assert.match(replies.at(-1).text, /Tiradas RW: 10\/10/, 'CD debe permitir tiradas cuando solo quedan personajes reclamados')
+  assert.match(replies.at(-1).text, /Tiradas RW: 3\/3/, 'CD debe permitir tiradas cuando solo quedan personajes reclamados')
   const randomBeforeClaimedRoll = Math.random
   Math.random = () => 0
   await runCommand(conn, groupMessage(noAvailableGroup), 'rw')

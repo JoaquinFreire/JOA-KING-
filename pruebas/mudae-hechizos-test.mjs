@@ -186,7 +186,8 @@ try {
   assert.match(rolledSpell.characterId, /^spell-/)
   const spellMessage = sent.at(-1).content
   assert.ok(Buffer.isBuffer(spellMessage.image), 'el RW publica una ilustracion rasterizada de la carta SVG')
-  assert.equal(spellMessage.image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'la imagen de carta se envia como PNG')
+  assert.equal(spellMessage.image.subarray(0, 4).toString('ascii'), 'RIFF', 'la imagen de carta se envía como WebP')
+  assert.equal(spellMessage.image.subarray(8, 12).toString('ascii'), 'WEBP', 'el formato coincide con las imágenes locales del catálogo')
   await run(rollGroup, owner, 'menumudae')
   assert.match(replies.at(-1), /HECHIZOS TEMPORALES/)
   assert.match(replies.at(-1), /compra \+1 RW permanente/)
@@ -226,6 +227,11 @@ try {
   assert.match(sent.at(-1).content.caption, /Efecto/)
   assert.match(sent.at(-1).content.caption, /cinco|5/)
   assert.match(sent.at(-1).content.caption, /35 segundos/, 'un RW dura 35 segundos si queda más de la mitad del catálogo libre')
+
+  await stateFor(group(22))
+  await run(group(22), owner, 'verhechizo')
+  assert.ok(Buffer.isBuffer(sent.at(-1).content.image), 'verhechizo sin argumentos muestra una carta de ejemplo')
+  assert.match(sent.at(-1).content.caption, /Vista previa/)
 
   const halfPoolGroup = group(21)
   await stateFor(halfPoolGroup, {

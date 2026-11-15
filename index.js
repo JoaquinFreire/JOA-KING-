@@ -392,11 +392,15 @@ if (!fs.existsSync(`./${sessions}/creds.json`)) {
 			if (!addNumber) {
 				console.error('Para usar el código de vinculación configure global.botNumber en settings.js o use QR.')
 			} else {
-				setTimeout(async () => {
-					let codeBot = await conn.requestPairingCode(addNumber)
-					codeBot = codeBot.match(/.{1,4}/g)?.join("-") || codeBot
-					console.log(chalk.bold.white(chalk.bgMagenta(`[ ✿ ]  Código:`)), chalk.bold.white(chalk.white(codeBot)))
-				}, 3000)
+				setImmediate(async () => {
+					try {
+						let codeBot = await conn.requestPairingCode(addNumber)
+						codeBot = codeBot.match(/.{1,4}/g)?.join("-") || codeBot
+						console.log(chalk.bold.white(chalk.bgMagenta(`[ ✿ ]  Código:`)), chalk.bold.white(chalk.white(codeBot)))
+					} catch (error) {
+						console.error('No se pudo solicitar el código de vinculación:', error)
+					}
+				})
 			}
 		}
 	}
@@ -554,8 +558,11 @@ const temporarilyDisabledPlugin = (filename) => /^nsfw-/i.test(filename)
 global.plugins = {}
 global.pluginLoadErrors = {}
 async function filesInit() {
-	for (const filename of readdirSync(pluginFolder).filter(pluginFilter)) {
-		if (temporarilyDisabledPlugin(filename)) continue
+	const filenames = readdirSync(pluginFolder)
+		.filter((filename) => pluginFilter(filename) && !temporarilyDisabledPlugin(filename))
+		.sort((first, second) => first.localeCompare(second))
+	const latePlugins = new Set(['main-menu.js', 'main-status.js'])
+	const loadPlugin = async (filename) => {
 		try {
 			const file = global.__filename(join(pluginFolder, filename))
 			const module = await import(file)
@@ -568,6 +575,8 @@ async function filesInit() {
 			delete global.plugins[filename]
 		}
 	}
+	await Promise.all(filenames.filter((filename) => !latePlugins.has(filename)).map(loadPlugin))
+	await Promise.all(filenames.filter((filename) => latePlugins.has(filename)).map(loadPlugin))
 	global.plugins['mudae.js']?.init?.(global.conn)
 	global.plugins['confess.js']?.init?.(global.conn)
 	global.plugins['botamigo.js']?.init?.(global.conn)
@@ -578,9 +587,7 @@ async function filesInit() {
 		global.plugins['_welcome.js']?.init?.(socket)
 	}
 }
-filesInit()
-	.then(() => conn.logger.info(`[ ✿ ] Plugins cargados: ${Object.keys(global.plugins).length}`))
-	.catch(console.error)
+const pluginLoadPromise = filesInit()
 
 global.reload = async (_ev, filename) => {
 	if (pluginFilter(filename)) {
@@ -641,7 +648,12 @@ global.reload = async (_ev, filename) => {
 	}
 }
 Object.freeze(global.reload)
-watch(pluginFolder, global.reload)
+pluginLoadPromise
+	.then(() => {
+		conn.logger.info(`[ ✿ ] Plugins cargados: ${Object.keys(global.plugins).length}`)
+		watch(pluginFolder, global.reload)
+	})
+	.catch(console.error)
 await global.reloadHandler()
 async function _quickTest() {
 	const test = await Promise.all([

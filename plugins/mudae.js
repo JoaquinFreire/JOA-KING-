@@ -1051,7 +1051,9 @@ const getCharacterMedia = async (character) => {
       throw new Error(`La ruta de imagen del hechizo ${character.name || character.id} no es válida.`)
     }
     const media = await fs.readFile(filePath)
-    return path.extname(filePath).toLowerCase() === '.svg' ? sharp(media).png().toBuffer() : media
+    return path.extname(filePath).toLowerCase() === '.svg'
+      ? sharp(media).webp({ quality: 84, effort: 5 }).toBuffer()
+      : media
   }
   if (useLocalImages) {
     const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
@@ -4395,23 +4397,27 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 
   if (action === 'verhechizo') {
     const query = normalizeMudaeIdentity(text)
-    if (!query) {
-      return conn.reply(m.chat, `Uso: ${usedPrefix}verhechizo <nombre>\n\nHechizos: ${SPELL_CARDS.map((spell) => spell.name).join(' · ')}`, m)
-    }
-    const matches = SPELL_CARDS.filter((spell) =>
-      normalizeMudaeIdentity(spell.name).includes(query) ||
-      normalizeMudaeIdentity(spell.spell).includes(query) ||
-      normalizeMudaeIdentity(spell.id).includes(query)
-    )
+    const matches = query
+      ? SPELL_CARDS.filter((spell) =>
+        normalizeMudaeIdentity(spell.name).includes(query) ||
+        normalizeMudaeIdentity(spell.spell).includes(query) ||
+        normalizeMudaeIdentity(spell.id).includes(query)
+      )
+      : [SPELL_CARDS[0]]
     if (matches.length > 1) {
-      return conn.reply(m.chat, `Hay varios hechizos que coinciden. Especificá uno:\n${matches.map((spell) => `• ${spell.name}`).join('\n')}`, m)
+      return conn.reply(m.chat, `Hay varios hechizos que coinciden. Especificá uno:\n${matches.map((spell) => `• ${spell.name}`).join('\n')}\n\nHechizos: ${SPELL_CARDS.map((spell) => spell.name).join(' · ')}`, m)
     }
     const spell = matches[0]
     if (!spell) return conn.reply(m.chat, 'No encontré ese hechizo. Usá %verhechizo para ver la lista.', m)
-    return conn.sendMessage(m.chat, {
-      image: await getCharacterMedia(spell),
-      caption: `✨ *HECHIZO TEMPORAL*\n\n✨ *${spell.name}*\n📜 *Efecto:* ${spell.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${state.currency.emoji} ${state.currency.name}\n⏳ En RW aparece por ${Math.round(getRollDuration(state) / 1000)} segundos.`,
-    }, { quoted: m })
+    try {
+      return await conn.sendMessage(m.chat, {
+        image: await getCharacterMedia(spell),
+        caption: `✨ *HECHIZO TEMPORAL*\n\n✨ *${spell.name}*\n📜 *Efecto:* ${spell.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${state.currency.emoji} ${state.currency.name}\n⏳ En RW aparece por ${Math.round(getRollDuration(state) / 1000)} segundos.${query ? '' : `\n\nVista previa. Para ver otra carta: ${usedPrefix}verhechizo <nombre>.`}`,
+      }, { quoted: m })
+    } catch (error) {
+      console.error('[MUDAE] No se pudo mostrar la carta del hechizo:', error?.stack || error)
+      return conn.reply(m.chat, `No pude mostrar la imagen del hechizo *${spell.name}*.\n> ${error.message}`, m)
+    }
   }
 
   if (action === 'verpj' || action === 'overpj') {

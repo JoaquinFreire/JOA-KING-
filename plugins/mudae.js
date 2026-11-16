@@ -23,7 +23,10 @@ export const MUDAE_CONFIG = Object.freeze({
   ROLL_WEIGHT_TOP_30: 0.65,
   ROLL_WEIGHT_TOP_100: 0.8,
   ROLL_WEIGHT_TOP_200: 0.9,
-  SPELL_ROLL_WEIGHT_MULTIPLIER: 1.3,
+  SPELL_ROLL_WEIGHT_MULTIPLIER: 1.5,
+  SPELL_ROLL_WEIGHT_STEP: 0.2,
+  SPELL_ROLL_WEIGHT_MIN: 0.1,
+  SPELL_ROLL_WEIGHT_MAX: 10,
   SPELL_CLAIM_COST: 5,
   CLAIM_LIMIT: 2,
   CLAIM_COOLDOWN: 60 * 60 * 1000,
@@ -299,6 +302,7 @@ const defaultState = (groupId) => ({
   bonusRollCredits: {},
   extraRollCapacity: {},
   spellHolders: {},
+  spellRollWeights: {},
   spellClaimCredits: {},
   stolenClaimCredits: {},
   rwCurses: {},
@@ -659,6 +663,7 @@ const loadState = async (groupId) => {
       'bonusRollCredits',
       'extraRollCapacity',
       'spellHolders',
+      'spellRollWeights',
       'spellClaimCredits',
       'stolenClaimCredits',
       'rwCurses',
@@ -904,6 +909,12 @@ const getRollWeight = (rank) => rank === 0
           : rank < 200
             ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_200
             : 1
+const getSpellRollWeight = (state, spell) => {
+  const weight = Number(state.spellRollWeights?.[spell.id])
+  return Number.isFinite(weight)
+    ? Math.min(MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MAX, Math.max(MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MIN, weight))
+    : MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MULTIPLIER
+}
 const getRollDuration = (state) => {
   const characters = Array.isArray(state.characters) ? state.characters : []
   const freeCount = characters.filter((character) => !normalizeJid(character.owner)).length
@@ -2428,6 +2439,83 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       if (!ownerAccess) ownerAccess = await isRegisteredMudaeOwner(conn, m.chat, actor)
     }
     return ownerAccess
+  }
+
+  if (action === 'probabilidad') {
+    const input = normalizeMudaeIdentity(text)
+    const parsed = input.match(/^hechizo(?:\s+(.+))?$/)
+    if (!parsed) return conn.reply(m.chat, `Uso: ${usedPrefix}probabilidad hechizo [nombre] + subir|bajar\nSin nombre, ajusta todos los hechizos. Sin acción, muestra la probabilidad estimada.`, m)
+    let query = String(parsed[1] || '').trim()
+    let direction = ''
+    if (query === 'subir' || query === 'bajar') {
+      direction = query
+      query = ''
+    } else {
+      const adjustment = query.match(/^(.*?)(?:\s*\+\s*|\s+)(subir|bajar)$/)
+      if (adjustment) {
+        query = adjustment[1].trim()
+        direction = adjustment[2]
+      }
+    }
+    if (direction && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede cambiar la probabilidad de los hechizos.', m)
+
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const now = Date.now()
+      const matches = query
+        ? SPELL_CARDS.filter((spell) => [spell.name, spell.spell, spell.id].some((value) => normalizeMudaeIdentity(value).includes(query)))
+        : SPELL_CARDS
+      if (query && matches.length !== 1) {
+        const options = matches.length
+          ? `Coinciden varios: ${matches.map((spell) => spell.name).join(' · ')}.`
+          : `No encontré ese hechizo. Disponibles: ${SPELL_CARDS.map((spell) => spell.name).join(' · ')}.`
+        return conn.reply(m.chat, options, m)
+      }
+      if (direction) {
+        const change = direction === 'subir' ? MUDAE_CONFIG.SPELL_ROLL_WEIGHT_STEP : -MUDAE_CONFIG.SPELL_ROLL_WEIGHT_STEP
+        current.spellRollWeights ||= {}
+        for (const spell of matches) {
+          current.spellRollWeights[spell.id] = Math.min(MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MAX, Math.max(
+            MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MIN,
+            Math.round((getSpellRollWeight(current, spell) + change) * 100) / 100
+          ))
+        }
+        await saveState(current)
+      }
+
+      const activeIds = new Set((current.activeRolls || []).filter((roll) => Number(roll.expiresAt) > now).map((roll) => roll.characterId))
+      const spells = SPELL_CARDS.filter((spell) => !activeIds.has(spell.id) && !getActiveSpellHolder(current, spell.id, now))
+      const ranked = current.characters
+        .filter((character) => !character.isGift && character.mediaType !== 'video')
+        .sort((first, second) => Number(second.value || 0) - Number(first.value || 0))
+      const rankById = new Map(ranked.map((character, rank) => [character.id, rank]))
+      const unclaimedCount = current.characters.filter((character) => !normalizeJid(character.owner)).length
+      const unclaimedRatio = current.characters.length ? unclaimedCount / current.characters.length : 0
+      const unclaimedBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
+      const radar = getActiveSpellHolder(current, 'spell-radar-deseo', now)
+      const magnet = getActiveSpellHolder(current, 'spell-iman-album', now)
+      const regularWeight = current.characters
+        .filter((character) => !activeIds.has(character.id) && !character.isGift && character.mediaType !== 'video')
+        .reduce((total, character) => total + getRollWeight(rankById.get(character.id)) *
+          (!normalizeJid(character.owner) ? unclaimedBoost : 1) *
+          (radar?.jid === actor && current.users?.[actor]?.wishlist?.includes(character.id) ? 1.3 : 1) *
+          (magnet?.jid === actor && normalizeMudaeIdentity(magnet.album) === normalizeMudaeIdentity(character.album) ? 1.15 : 1), 0)
+      const spellWeight = spells.reduce((total, spell) => total + getSpellRollWeight(current, spell), 0)
+      const giftCount = current.characters.filter((character) => !activeIds.has(character.id) && (character.isGift || character.mediaType === 'video')).length
+      const estimatedChance = regularWeight + spellWeight > 0
+        ? (1 - getGiftRollProbability(giftCount)) * spellWeight / (regularWeight + spellWeight)
+        : 0
+      const title = direction
+        ? `✅ Probabilidad ${query ? `de ${matches[0].name}` : 'de todos los hechizos'} ${direction === 'subir' ? 'subida' : 'bajada'}.`
+        : '✨ Probabilidad actual de los hechizos:'
+      const currentWeights = [...new Set(SPELL_CARDS.map((spell) => getSpellRollWeight(current, spell)))]
+      const weightSummary = query
+        ? `Peso de ${matches[0].name}: *${getSpellRollWeight(current, matches[0]).toFixed(2)}*.`
+        : currentWeights.length === 1
+          ? `Peso actual por hechizo: *${currentWeights[0].toFixed(2)}* (cada carta se ajusta por igual).`
+          : `Pesos actuales: ${SPELL_CARDS.map((spell) => `${spell.name} *${getSpellRollWeight(current, spell).toFixed(2)}*`).join(' · ')}.`
+      return conn.reply(m.chat, `${title}\n${weightSummary}\nProbabilidad estimada de que salga algún hechizo en este grupo: *${(estimatedChance * 100).toFixed(2)}%* por RW.\n\nSubir o bajar cambia el peso en ${MUDAE_CONFIG.SPELL_ROLL_WEIGHT_STEP.toFixed(2)}; la probabilidad exacta depende de cuántos personajes haya disponibles y de sus pesos.`, m)
+    })
   }
 
   if (action === 'buscarpjs') {
@@ -4068,7 +4156,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const unclaimedWeightBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
       const weightedCharacters = standardCharacters.map((character) => ({
         character,
-        weight: (isSpellCard(character) ? MUDAE_CONFIG.SPELL_ROLL_WEIGHT_MULTIPLIER : getRollWeight(rankById.get(character.id))) *
+        weight: (isSpellCard(character) ? getSpellRollWeight(current, character) : getRollWeight(rankById.get(character.id))) *
           (!isSpellCard(character) && !normalizeJid(character.owner) ? unclaimedWeightBoost : 1) *
           (getActiveSpellHolder(current, 'spell-radar-deseo', now)?.jid === actor && current.users?.[actor]?.wishlist?.includes(character.id) ? 1.3 : 1) *
           (getActiveSpellHolder(current, 'spell-iman-album', now)?.jid === actor && normalizeMudaeIdentity(getActiveSpellHolder(current, 'spell-iman-album', now)?.album) === normalizeMudaeIdentity(character.album) ? 1.15 : 1),
@@ -4623,7 +4711,7 @@ handler.help = [
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
-  'info mudae', 'infomudae', 'infopj <personaje>', 'topk',
+  'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar (owner; sin nombre ajusta todos)',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
@@ -4637,7 +4725,7 @@ handler.command = [
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
-  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar',
+  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad',
 ]
 handler.group = true
 handler.getEnabledState = async (groupId) => Boolean((await loadState(groupId)).enabled)

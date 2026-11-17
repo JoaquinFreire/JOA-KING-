@@ -27,6 +27,10 @@ export const MUDAE_CONFIG = Object.freeze({
   SPELL_ROLL_WEIGHT_STEP: 0.2,
   SPELL_ROLL_WEIGHT_MIN: 0.1,
   SPELL_ROLL_WEIGHT_MAX: 10,
+  GIFT_ROLL_PROBABILITY: 0.001,
+  GIFT_ROLL_PROBABILITY_STEP: 0.001,
+  GIFT_ROLL_PROBABILITY_MAX: 0.01,
+  GIFT_ROLL_WEIGHT_STEP: 0.2,
   SPELL_CLAIM_COST: 5,
   CLAIM_LIMIT: 2,
   CLAIM_COOLDOWN: 60 * 60 * 1000,
@@ -41,9 +45,10 @@ export const MUDAE_CONFIG = Object.freeze({
     extraClaim: 240,
     wishlistUpgrade: Object.freeze([300, 350, 400, 550, 600, 650, 700]),
   }),
-  GIFT_ROLL_PROBABILITY: 0.004,
   GIFT_CHARACTER_VALUE: 6767,
   GIFT_REVEAL_DELAY: 5000,
+  IMAGE_SEARCH_COOLDOWN: 5 * 60 * 1000,
+  RW_PENALTY_DURATION: 50 * 60 * 1000,
   ADD_CHARACTER_COOLDOWN: 15 * 1000,
   TRADE_COOLDOWN: 12 * 60 * 60 * 1000,
   VOTE_COOLDOWN: 24 * 60 * 60 * 1000,
@@ -247,6 +252,7 @@ const catalogFile = process.env.MUDAE_CATALOG_FILE || (
 const migrateLegacyState = !configuredDataDirectory
 const groupLocks = new Map()
 const addCharacterCooldowns = new Map()
+const imageSearchCooldowns = new Map()
 const stateCache = new Map()
 const stateLoads = new Map()
 let catalogLock = Promise.resolve()
@@ -306,6 +312,9 @@ const defaultState = (groupId) => ({
   spellClaimCredits: {},
   stolenClaimCredits: {},
   rwCurses: {},
+  rwPenalties: {},
+  giftRollProbability: MUDAE_CONFIG.GIFT_ROLL_PROBABILITY,
+  giftRollWeights: {},
   marketplace: {},
   diamondEnergy: {},
   mutedRw: {},
@@ -667,6 +676,8 @@ const loadState = async (groupId) => {
       'spellClaimCredits',
       'stolenClaimCredits',
       'rwCurses',
+      'rwPenalties',
+      'giftRollWeights',
       'marketplace',
       'diamondEnergy',
       'mutedRw',
@@ -676,6 +687,11 @@ const loadState = async (groupId) => {
         migrated = true
       }
     }
+    if (!Number.isFinite(Number(state.giftRollProbability))) {
+      state.giftRollProbability = MUDAE_CONFIG.GIFT_ROLL_PROBABILITY
+      migrated = true
+    }
+    state.giftRollProbability = Math.min(MUDAE_CONFIG.GIFT_ROLL_PROBABILITY_MAX, Math.max(0, Number(state.giftRollProbability)))
     state.currency = {
       name: String(state.currency?.name || 'diamantes').trim().slice(0, 24) || 'diamantes',
       emoji: String(state.currency?.emoji || '💎').trim().slice(0, 32) || '💎',
@@ -923,8 +939,14 @@ const getRollDuration = (state) => {
     ? MUDAE_CONFIG.CLAIM_DURATION_LOW_POOL
     : MUDAE_CONFIG.CLAIM_DURATION
 }
-export const getGiftRollProbability = (giftCount) =>
-  Number(giftCount) > 0 ? MUDAE_CONFIG.GIFT_ROLL_PROBABILITY : 0
+export const getGiftRollProbability = (giftCount, state = null) =>
+  Number(giftCount) > 0
+    ? Math.min(MUDAE_CONFIG.GIFT_ROLL_PROBABILITY_MAX, Math.max(0, Number(state?.giftRollProbability ?? MUDAE_CONFIG.GIFT_ROLL_PROBABILITY)))
+    : 0
+const getGiftRollWeight = (state, gift) => {
+  const weight = Number(state.giftRollWeights?.[gift.id])
+  return Number.isFinite(weight) ? Math.max(0.1, Math.min(10, weight)) : 1
+}
 const findCharacter = (state, query) => {
   const parts = String(query || '').split('+').map((part) => part.trim())
   const normalized = normalizeMudaeIdentity(query)
@@ -2217,11 +2239,12 @@ const processReaction = async (conn, update) => {
           imageSession.images[imageIndex]?.image_small_url
         const uploaded = await uploadRemoteMudaeImage(imageUrl, `${imageSession.album}-${imageSession.name}`)
         await savePendingCharacterImage(state, pending.id, uploaded, userJid)
+        imageSearchCooldowns.set(userJid, Date.now() + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
         const contribution = recordAcceptedImageContribution(state, userJid)
         await saveState(state)
         clearImageSearchSession(imageSession)
         await conn.sendMessage(groupId, {
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls.${formatImageContributionReward(contribution, userJid)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Podés usar %imgpj de nuevo en 5 minutos.${formatImageContributionReward(contribution, userJid)}`,
           mentions: [userJid],
         })
       } catch (error) {
@@ -2443,6 +2466,57 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if (action === 'probabilidad') {
     const input = normalizeMudaeIdentity(text)
+    const giftParsed = input.match(/^gift(?:\s+(.+))?$/)
+    if (giftParsed) {
+      let query = String(giftParsed[1] || '').trim()
+      let direction = ''
+      if (query === 'subir' || query === 'bajar') {
+        direction = query
+        query = ''
+      } else {
+        const adjustment = query.match(/^(.*?)(?:\s*\+\s*|\s+)(subir|bajar)$/)
+        if (adjustment) {
+          query = adjustment[1].trim()
+          direction = adjustment[2]
+        }
+      }
+      if (direction && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede cambiar la probabilidad de los gifts.', m)
+      return withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        const gifts = current.characters.filter((character) => character.isGift || character.mediaType === 'video')
+        const matches = query
+          ? gifts.filter((gift) => [gift.name, gift.album, `${gift.album} ${gift.name}`].some((value) => normalizeMudaeIdentity(value).includes(query)))
+          : []
+        if (query && matches.length !== 1) {
+          return conn.reply(m.chat, matches.length
+            ? `Coinciden varios gifts: ${matches.map((gift) => `${gift.name} · ${gift.album}`).join(' · ')}.`
+            : `No encontré ese gift. Disponibles: ${gifts.map((gift) => `${gift.name} · ${gift.album}`).join(' · ') || 'ninguno'}.`, m)
+        }
+        if (direction && query) {
+          current.giftRollWeights ||= {}
+          const gift = matches[0]
+          const next = getGiftRollWeight(current, gift) + (direction === 'subir' ? MUDAE_CONFIG.GIFT_ROLL_WEIGHT_STEP : -MUDAE_CONFIG.GIFT_ROLL_WEIGHT_STEP)
+          current.giftRollWeights[gift.id] = Math.max(0.1, Math.min(10, Math.round(next * 100) / 100))
+        } else if (direction) {
+          current.giftRollProbability = Math.max(0, Math.min(
+            MUDAE_CONFIG.GIFT_ROLL_PROBABILITY_MAX,
+            Number(current.giftRollProbability ?? MUDAE_CONFIG.GIFT_ROLL_PROBABILITY) +
+              (direction === 'subir' ? MUDAE_CONFIG.GIFT_ROLL_PROBABILITY_STEP : -MUDAE_CONFIG.GIFT_ROLL_PROBABILITY_STEP)
+          ))
+        }
+        if (direction) await saveState(current)
+        const probability = getGiftRollProbability(gifts.length, current)
+        const totalGiftWeight = gifts.reduce((total, gift) => total + getGiftRollWeight(current, gift), 0)
+        const heading = direction
+          ? `✅ Probabilidad ${query ? `de ${matches[0].name}` : 'de gifts'} ${direction === 'subir' ? 'subida' : 'bajada'}.`
+          : '🎁 Probabilidad actual de los gifts:'
+        const details = query
+          ? `Probabilidad estimada de *${matches[0].name}*: *${(totalGiftWeight ? probability * getGiftRollWeight(current, matches[0]) / totalGiftWeight * 100 : 0).toFixed(4)}%* por RW. Peso relativo: *${getGiftRollWeight(current, matches[0]).toFixed(2)}*.`
+          : `Probabilidad total de que salga un gift: *${(probability * 100).toFixed(2)}%* por RW.`
+        const weights = query ? '' : `\nProbabilidad inicial: ${(MUDAE_CONFIG.GIFT_ROLL_PROBABILITY * 100).toFixed(2)}%; ${gifts.length} gift(s) disponible(s).`
+        return conn.reply(m.chat, `${heading}\n${details}${weights}\n\nAjusta el total con *${usedPrefix}probabilidad gift + subir|bajar* o un gift con *${usedPrefix}probabilidad gift <nombre> + subir|bajar*.`, m)
+      })
+    }
     const parsed = input.match(/^hechizo(?:\s+(.+))?$/)
     if (!parsed) return conn.reply(m.chat, `Uso: ${usedPrefix}probabilidad hechizo [nombre] + subir|bajar\nSin nombre, ajusta todos los hechizos. Sin acción, muestra la probabilidad estimada.`, m)
     let query = String(parsed[1] || '').trim()
@@ -2503,7 +2577,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       const spellWeight = spells.reduce((total, spell) => total + getSpellRollWeight(current, spell), 0)
       const giftCount = current.characters.filter((character) => !activeIds.has(character.id) && (character.isGift || character.mediaType === 'video')).length
       const estimatedChance = regularWeight + spellWeight > 0
-        ? (1 - getGiftRollProbability(giftCount)) * spellWeight / (regularWeight + spellWeight)
+        ? (1 - getGiftRollProbability(giftCount, current)) * spellWeight / (regularWeight + spellWeight)
         : 0
       const title = direction
         ? `✅ Probabilidad ${query ? `de ${matches[0].name}` : 'de todos los hechizos'} ${direction === 'subir' ? 'subida' : 'bajada'}.`
@@ -3390,14 +3464,54 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     return sendLongText(conn, m.chat, `🖼️ *PERSONAJES SIN IMAGEN*${album ? ` · ${album}` : ''}\nPágina ${page}/${totalPages} · ${pending.length} pendientes\n\n${rows.join('\n')}`, m)
   }
 
+  if (action === 'penelizar' || action === 'delpena') {
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede administrar penalizaciones RW.', m)
+    const mentions = await getMentionedJids(m, conn, text)
+    const target = mentions[0]
+    if (!target) return conn.reply(m.chat, `Uso: ${usedPrefix}${action} @usuario${action === 'penelizar' ? ' + razón' : ''}`, m)
+    if (target === actor) return conn.reply(m.chat, 'No podés penalizarte a vos mismo.', m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      current.rwPenalties ||= {}
+      if (action === 'delpena') {
+        if (!current.rwPenalties[target]) return conn.reply(m.chat, 'Ese usuario no tiene una penalización RW activa.', m)
+        delete current.rwPenalties[target]
+        await saveState(current)
+        return conn.sendMessage(m.chat, { text: `✅ Se quitó la penalización RW de @${target.split('@')[0]}.`, mentions: [target] }, { quoted: m })
+      }
+      const reason = String(text || '').split('+').slice(1).join('+').trim().slice(0, 300)
+      if (!reason) return conn.reply(m.chat, `Indica la razón. Uso: ${usedPrefix}penelizar @usuario + razón`, m)
+      const now = Date.now()
+      current.rwPenalties[target] = { expiresAt: now + MUDAE_CONFIG.RW_PENALTY_DURATION, reason, issuer: actor }
+      await saveState(current)
+      return conn.sendMessage(m.chat, {
+        text: `⛔ @${target.split('@')[0]} no podrá tirar %rw durante 50 minutos.\nRazón: ${reason}`,
+        mentions: [target],
+      }, { quoted: m })
+    })
+  }
+
   if (action === 'imgpj' || action === 'imgp') {
     if (!actor) return conn.reply(m.chat, 'No pude identificarte para registrar quién agrega la imagen.', m)
+    const now = Date.now()
+    for (const [jid, availableAt] of imageSearchCooldowns) {
+      if (availableAt <= now) imageSearchCooldowns.delete(jid)
+    }
+    const availableAt = imageSearchCooldowns.get(actor) || 0
+    if (availableAt > now) {
+      await m.react?.('⏳')
+      return conn.reply(m.chat, `⏳ Ya usaste %imgpj recientemente. Esperá ${formatSpellWait(availableAt - now)} para volver a buscar una imagen.`, m)
+    }
+    imageSearchCooldowns.set(actor, now + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
     const catalog = await loadCatalog()
     const input = String(text || '').trim()
     let pending
     if (!input) {
       const candidates = catalog.pendingImageCharacters
-      if (!candidates.length) return conn.reply(m.chat, 'No hay personajes pendientes de imagen.', m)
+      if (!candidates.length) {
+        imageSearchCooldowns.delete(actor)
+        return conn.reply(m.chat, 'No hay personajes pendientes de imagen.', m)
+      }
       pending = candidates[Math.floor(Math.random() * candidates.length)]
     } else {
       const parts = input.split('+').map((part) => part.trim()).filter(Boolean)
@@ -3408,12 +3522,16 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         : catalog.pendingImageCharacters.filter((character) =>
           normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(input)
         )
-      if (matches.length > 1) return replyAmbiguous(conn, m, matches)
+      if (matches.length > 1) {
+        imageSearchCooldowns.delete(actor)
+        return replyAmbiguous(conn, m, matches)
+      }
       pending = matches[0]
       if (!pending) {
         const alreadyAdded = catalog.characters.find((character) =>
           normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(input)
         )
+        imageSearchCooldowns.delete(actor)
         return conn.reply(m.chat, alreadyAdded
           ? `*${alreadyAdded.name}* ya tiene una imagen.`
           : 'No encontré ese personaje entre los que no tienen imagen. Revisa %pjsimg.', m)
@@ -3426,7 +3544,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const images = results.filter((result) =>
         result?.image_large_url || result?.image_medium_url || result?.image_small_url
       )
-      if (!images.length) return conn.reply(m.chat, `No encontré imágenes para *${query}* en Pinterest.`, m)
+      if (!images.length) {
+        imageSearchCooldowns.delete(actor)
+        return conn.reply(m.chat, `No encontré imágenes para *${query}* en Pinterest.`, m)
+      }
       const session = {
         groupId: m.chat,
         requester: actor,
@@ -3439,6 +3560,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       await sendImageSearchResult(conn, session, m)
     } catch (error) {
+      imageSearchCooldowns.delete(actor)
       console.error('[MUDAE] No se pudo buscar una imagen en Pinterest:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo buscar una imagen.\n> ${error.message}`, m)
     }
@@ -3500,6 +3622,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const isMudaeOwner = await hasOwnerAccess()
     if (isGift && !isMudaeOwner) {
       return conn.reply(m.chat, 'Solo el owner puede agregar personajes gift. Responde a un GIF/video con %addpj <album> + <nombre>.', m)
+    }
+    if (isGift) {
+      const phoneJid = await resolvePhoneJid(conn, m.chat, actor)
+      if (getPhoneNumber(phoneJid || actor) !== '5493513117202') {
+        return conn.reply(m.chat, 'Solo el owner principal +5493513117202 puede agregar personajes gift.', m)
+      }
     }
     try {
       const mediaType = isGift ? 'video' : 'image'
@@ -4100,6 +4228,11 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const current = await loadState(m.chat)
       if (!current.enabled) return conn.reply(m.chat, 'Mudae está desactivado en este grupo.', m)
       const now = Date.now()
+      const penalty = current.rwPenalties?.[actor]
+      if (Number(penalty?.expiresAt || 0) > now) {
+        return conn.reply(m.chat, `⛔ Tenés una penalización RW activa por ${formatSpellWait(Number(penalty.expiresAt) - now)}.${penalty.reason ? `\nRazón: ${penalty.reason}` : ''}`, m)
+      }
+      if (penalty) delete current.rwPenalties[actor]
       const curse = current.rwCurses?.[actor]
       if (Number(curse?.expiresAt || curse) > now) return conn.reply(m.chat, `🌑 Estás embrujado: no podés tirar RW por ${formatSpellWait(Number(curse?.expiresAt || curse) - now)}. Todavía podés reclamar personajes activos.`, m)
       if (curse) delete current.rwCurses[actor]
@@ -4165,10 +4298,20 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         (rankById.get(second.character.id) ?? Number.MAX_SAFE_INTEGER)
       )
       const totalStandardWeight = weightedCharacters.reduce((total, item) => total + item.weight, 0)
-      const giftRollProbability = getGiftRollProbability(giftCharacters.length)
+      const giftRollProbability = getGiftRollProbability(giftCharacters.length, current)
       let character
       if (giftCharacters.length && Math.random() < giftRollProbability) {
-        character = giftCharacters[Math.floor(Math.random() * giftCharacters.length)]
+        const weightedGifts = giftCharacters.map((gift) => ({ character: gift, weight: getGiftRollWeight(current, gift) }))
+        const totalGiftWeight = weightedGifts.reduce((total, item) => total + item.weight, 0)
+        let randomGiftWeight = Math.random() * totalGiftWeight
+        character = weightedGifts.at(-1).character
+        for (const item of weightedGifts) {
+          randomGiftWeight -= item.weight
+          if (randomGiftWeight < 0) {
+            character = item.character
+            break
+          }
+        }
       } else {
         if (!standardCharacters.length) {
           await saveState(current)
@@ -4711,7 +4854,7 @@ handler.help = [
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
-  'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar (owner; sin nombre ajusta todos)',
+  'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
@@ -4725,7 +4868,7 @@ handler.command = [
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
-  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad',
+  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad', 'penelizar', 'delpena',
 ]
 handler.group = true
 handler.getEnabledState = async (groupId) => Boolean((await loadState(groupId)).enabled)

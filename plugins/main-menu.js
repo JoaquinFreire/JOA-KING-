@@ -417,6 +417,8 @@ let txt = `
 > 𓃦 Consultar perfil, estadísticas y mazo actual de Clash Royale.
  ✿  *%cd • %votarpj <personaje>*
 > 𓃦 Ver cooldowns y votos para habilitar tiradas.
+ ✿  *%probabilidad gift [nombre] + subir|bajar*
+> 𓃦 Consultar la probabilidad de gifts y ajustarla (owner).
  ✿  *%adivinarpj*
 > 𓃦 Adiviná el personaje en 10 minutos; quien gane puede volver a votar.
  ✿  *%cambiarpj <tu pj> + <pj ajeno> • %aceptarcambio*
@@ -452,7 +454,9 @@ let txt = `
  ✿  *%sugpj / %aprobarpj / %denegarpj • %sugalb / %aprobaralb / %denegaralb*
 > 𓃦 Los owners revisan y resuelven las sugerencias de personajes y álbumes.
  ✿  *%editpj / %delpj / %delalbum*
-> 𓃦 Administrar personajes y álbumes (owner); los gifts con GIF/video también son solo para el owner.
+> 𓃦 Administrar personajes y álbumes (owner); agregar gifts con GIF/video es exclusivo del owner principal +5493513117202.
+ ✿  *%penelizar @usuario + razón • %delpena @usuario*
+> 𓃦 Owner: bloquear a una persona de %rw durante 50 minutos o quitar la penalización.
  ✿  *%onmudae • %offmudae*
 > 𓃦 Activar o desactivar Mudae en este grupo (owner).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───

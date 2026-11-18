@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fetch from 'node-fetch'
 import { downloadContentFromMessage } from '@whiskeysockets/baileys'
+import { getViewOnceMediaFromMessage, refreshViewOnceMedia } from '../lib/viewonce.js'
 
 const MAX_MESSAGES = 14
 const MAX_AVATARS = 10
@@ -29,7 +30,9 @@ const unwrapMessage = (message) => {
   let content = message?.message
   while (content && typeof content === 'object') {
     const wrapper = content.ephemeralMessage || content.viewOnceMessage ||
-      content.viewOnceMessageV2 || content.documentWithCaptionMessage
+      content.viewOnceMessageV2 || content.viewOnceMessageV2Extension ||
+      content.documentWithCaptionMessage || content.associatedChildMessage ||
+      content.editedMessage
     if (!wrapper?.message) break
     content = wrapper.message
   }
@@ -112,7 +115,13 @@ const getReplyPreview = async (message, identities, conn, loadImage = downloadIm
       image = `data:image/jpeg;base64,${bytes.toString('base64')}`
     }
   }
-  if (!image && quoted.imageMessage) image = await loadImage({ message: quotedMessage }, context.stanzaId)
+  if (!image && quoted.imageMessage) {
+    const quotedSource = quotedFromStore || {
+      key: { remoteJid: chat, id: context.stanzaId, participant: context.participant },
+      message: quotedMessage,
+    }
+    image = await loadImage(quotedSource, context.stanzaId)
+  }
   return {
     name: String(name || quotedSender.split('@')[0] || 'Usuario'),
     text: text || (quoted.imageMessage ? 'Foto' : 'Mensaje'),
@@ -224,10 +233,15 @@ const downloadSticker = async (message) => {
   }
 }
 
-const downloadImage = async (message) => {
-  const image = unwrapMessage(message).imageMessage
+const downloadImage = async (message, conn) => {
+  let image = unwrapMessage(message).imageMessage
   if (!image) return null
   try {
+    if (!image.url && !image.directPath) {
+      const media = getViewOnceMediaFromMessage(message)
+      if (media?.type !== 'imageMessage') return null
+      image = (await refreshViewOnceMedia(conn, message, media)).media
+    }
     const stream = await downloadContentFromMessage(image, 'image')
     const chunks = []
     let size = 0
@@ -259,7 +273,7 @@ const getStoredMessages = async (conn, chat, metadata, identities, messages = ge
     const image = unwrapMessage(target).imageMessage
     const key = keyOverride || target.key?.id || image?.url || image?.directPath
     if (key && imageDownloads.has(key)) return imageDownloads.get(key)
-    const pending = downloadImage(target)
+    const pending = downloadImage(target, conn)
     if (key) imageDownloads.set(key, pending)
     return pending
   }

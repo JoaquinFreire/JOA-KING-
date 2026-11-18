@@ -1,11 +1,13 @@
-import { getViewOnceMedia, downloadViewOnceMedia } from '../lib/viewonce.js'
+import { getViewOnceMediaFromMessage, downloadViewOnceMedia, refreshViewOnceMedia } from '../lib/viewonce.js'
 
 let handler = async (m, { conn, usedPrefix, command }) => {
 if (!m.quoted) {
 return conn.reply(m.chat, `❀ Debes citar un sticker para convertir a imagen.`, m)
 }
 await m.react('🕒')
-let media = getViewOnceMedia(m.quoted.vM?.message || m.quoted.message || m.quoted.mediaMessage || m.quoted)
+const quotedMessage = m.quoted.vM || m.quoted
+let media = getViewOnceMediaFromMessage(quotedMessage)
+if (media) media = await refreshViewOnceMedia(conn, quotedMessage, media)
 let imgBuffer = media ? await downloadViewOnceMedia(media.media, media.type) : await m.quoted.download()
 if (!imgBuffer) {
 await m.react('✖️')

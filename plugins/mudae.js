@@ -28,7 +28,7 @@ export const MUDAE_CONFIG = Object.freeze({
   SPELL_ROLL_WEIGHT_MIN: 0.1,
   SPELL_ROLL_WEIGHT_MAX: 10,
   GIFT_ROLL_PROBABILITY: 0.001,
-  GIFT_ROLL_PROBABILITY_STEP: 0.001,
+  GIFT_ROLL_PROBABILITY_STEP: 0.0005,
   GIFT_ROLL_PROBABILITY_MAX: 0.01,
   GIFT_ROLL_WEIGHT_STEP: 0.2,
   SPELL_CLAIM_COST: 5,
@@ -2330,7 +2330,7 @@ const processReaction = async (conn, update) => {
       state.activeRolls.splice(rollIndex, 1)
       await saveState(state)
       await conn.sendMessage(groupId, {
-        text: `✨ *¡Hechizo reclamado!*\n\n${spell.name}\n📜 *Efecto:* ${spell.effect}\n💰 *Costo:* ${spellClaimCost} ${state.currency.emoji} ${state.currency.name}\n\n👤 @${userJid.split('@')[0]} ya lo tiene activo.`,
+        text: `✨ *¡Hechizo reclamado!*\n\n${spell.name}\n📜 *Efecto:* ${spell.effect}\n💰 *Costo:* ${spellClaimCost} ${state.currency.emoji} ${state.currency.name}\n🎟️ Este reclamo no consume tus reclamos normales.\n\n👤 @${userJid.split('@')[0]} ya lo tiene activo.`,
         mentions: [userJid],
       })
       return

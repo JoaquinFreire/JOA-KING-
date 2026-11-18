@@ -1,4 +1,4 @@
-import { getViewOnceMedia, downloadViewOnceMedia } from '../lib/viewonce.js'
+import { getViewOnceMediaFromMessage, downloadViewOnceMedia, refreshViewOnceMedia } from '../lib/viewonce.js'
 
 const destinationNumber = '5493513117202'
 
@@ -15,14 +15,15 @@ const handler = async (m, { conn, isROwner, isOwner }) => {
   if (!isROwner && !isOwner) return conn.reply(m.chat, 'Solo el dueño puede usar este comando.', m)
   if (!m.quoted) return conn.reply(m.chat, 'Responde a una imagen de una sola vez con #enviarimg.', m)
 
-  const quotedMessage = m.quoted.vM?.message || m.quoted.message || m.quoted.mediaMessage || m.quoted
-  const media = getViewOnceMedia(quotedMessage)
+  const quotedMessage = m.quoted.vM || m.quoted
+  let media = getViewOnceMediaFromMessage(quotedMessage)
   if (!media || media.type !== 'imageMessage') {
     return conn.reply(m.chat, 'El mensaje citado no contiene una imagen de una sola vez.', m)
   }
 
   await m.react('🕒')
   try {
+    media = await refreshViewOnceMedia(conn, quotedMessage, media)
     const buffer = await downloadViewOnceMedia(media.media, media.type)
     const destination = await resolveDestination(conn)
     await conn.sendMessage(destination, {

@@ -131,7 +131,7 @@ const assertMudaePageAvailable = async (page, response) => {
   }
 }
 
-const searchMudaeSeriesCharacters = async (query) => {
+const searchMudaeSeriesCharacters = async (query, selectedIndex = null) => {
   const browser = await puppeteer.launch({
     headless: true,
     executablePath: await findMudaeChromeExecutable(),
@@ -157,6 +157,10 @@ const searchMudaeSeriesCharacters = async (query) => {
       })).filter((item) => item.name && item.url)
     )
     if (!series.length) throw new Error(`No encontré series para "${query}" en Mudae.net.`)
+    if (selectedIndex === null && series.length > 1) return { matches: series }
+    if (selectedIndex !== null && (!Number.isInteger(selectedIndex) || selectedIndex < 1 || selectedIndex > series.length)) {
+      throw new Error(`Ese número de serie no existe. Elige un número entre 1 y ${series.length}.`)
+    }
 
     const normalize = (value) => String(value || '')
       .normalize('NFD')
@@ -164,7 +168,7 @@ const searchMudaeSeriesCharacters = async (query) => {
       .trim()
       .replace(/\s+/g, ' ')
       .toLocaleLowerCase('es')
-    const selectedSeries = series.find((item) => normalize(item.name) === normalize(query)) || series[0]
+    const selectedSeries = selectedIndex === null ? series[0] : series[selectedIndex - 1]
     const seriesResponse = await page.goto(selectedSeries.url, { waitUntil: 'domcontentloaded' })
     await assertMudaePageAvailable(page, seriesResponse)
     await page.waitForSelector('#characters .nbr-total')
@@ -211,10 +215,64 @@ const searchMudaeSeriesCharacters = async (query) => {
       total,
       url: selectedSeries.url,
       characters: characters.slice(0, MUDAE_WEB_CHARACTER_LIMIT),
+      source: 'Mudae.net',
     }
   } finally {
     await browser.close()
   }
+}
+
+const searchJikanSeriesCharacters = async (query, selectedIndex = null) => {
+  const edge = 'https://jikan.lucashdo.com/v1'
+  const official = 'https://api.jikan.moe/v4'
+  const requestJson = async (url) => {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(18000),
+    })
+    const raw = await response.text()
+    let body
+    try { body = JSON.parse(raw) } catch { throw new Error(`La API devolvió una respuesta no JSON (HTTP ${response.status}).`) }
+    if (!response.ok) throw new Error(body?.error?.message || body?.message || `HTTP ${response.status}`)
+    return body
+  }
+  const dataArray = (body) => Array.isArray(body?.data)
+    ? body.data
+    : Array.isArray(body?.data?.data) ? body.data.data : []
+  let found
+  try {
+    found = dataArray(await requestJson(`${edge}/anime?q=${encodeURIComponent(query)}&page=1`))
+  } catch (edgeError) {
+    try {
+      found = dataArray(await requestJson(`${official}/anime?q=${encodeURIComponent(query)}&limit=10`))
+    } catch (officialError) {
+      throw new Error(`Fallaron Mudae.net y las dos fuentes de Jikan: ${edgeError.message} / ${officialError.message}`)
+    }
+  }
+  const series = found.map((item) => ({
+    id: Number(item.malId ?? item.mal_id ?? item.id),
+    name: String(item.titleEnglish || item.title_english || item.title || item.titleJapanese || '').trim(),
+    url: String(item.url || (item.mal_id || item.malId ? `https://myanimelist.net/anime/${item.malId || item.mal_id}` : '')).trim(),
+  })).filter((item) => item.id && item.name && item.url)
+  if (!series.length) throw new Error(`No encontré series para "${query}" en Mudae.net ni Jikan.`)
+  if (selectedIndex === null && series.length > 1) return { matches: series, source: 'Jikan' }
+  if (selectedIndex !== null && (!Number.isInteger(selectedIndex) || selectedIndex < 1 || selectedIndex > series.length)) {
+    throw new Error(`Ese número de serie no existe. Elige un número entre 1 y ${series.length}.`)
+  }
+  const selected = selectedIndex === null ? series[0] : series[selectedIndex - 1]
+  let characters
+  try {
+    characters = dataArray(await requestJson(`${edge}/anime/${selected.id}/characters`))
+  } catch {
+    characters = dataArray(await requestJson(`${official}/anime/${selected.id}/characters`))
+  }
+  const names = [...new Map(characters
+    .map((item) => String(item?.character?.name || item?.name || '').trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+    .map((name) => [normalizeMudaeIdentity(name), name])).values()]
+    .slice(0, MUDAE_WEB_CHARACTER_LIMIT)
+  if (!names.length) throw new Error(`Jikan no devolvió personajes para "${selected.name}".`)
+  return { name: selected.name, total: names.length, url: selected.url, characters: names, source: 'Jikan' }
 }
 
 const loadLocalEnv = () => {
@@ -909,10 +967,10 @@ export const makeCharacterIdentity = (album, name) => [album, name].map(normaliz
 const makePendingImageCharacterId = (album, name) =>
   `pending-${crypto.createHash('sha256').update(makeCharacterIdentity(album, name)).digest('hex').slice(0, 32)}`
 const getAlbumInitials = (album) => {
-  const words = String(album || '').match(/\p{L}[\p{L}\p{N}]*/gu) || []
+  const words = String(album || '').match(/[\p{L}\p{N}]+/gu) || []
   return words.length > 1
     ? words.map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('es')
-    : album
+    : `(${Array.from(words[0] || String(album || '')).slice(0, 2).join('').toLocaleUpperCase('es')})`
 }
 const getRollWeight = (rank) => rank === 0
   ? MUDAE_CONFIG.ROLL_WEIGHT_TOP_1
@@ -1416,11 +1474,12 @@ const getQuotedText = (m) => {
 
 const parseMudaeSeriesSearchResult = (text) => {
   const content = String(text || '')
-  const sourceUrl = content.match(/https?:\/\/mudae\.net\/series\/\d+\/[^\s]+/i)?.[0]?.replace(/[),.]+$/, '')
+  const sourceUrl = content.match(/https?:\/\/mudae\.net\/series\/\d+\/[^\s]+/i)?.[0]?.replace(/[),.]+$/, '') ||
+    content.match(/https?:\/\/(?:www\.)?myanimelist\.net\/anime\/\d+[^\s]*/i)?.[0]?.replace(/[),.]+$/, '')
   if (!sourceUrl) throw new Error('Responde directamente al mensaje de personajes enviado por %buscarpjs.')
 
-  const seriesUrl = new URL(sourceUrl)
-  const seriesName = decodeURIComponent(seriesUrl.pathname.split('/').filter(Boolean).at(-1) || '')
+  const seriesName = /^\s*SERIE:\s*(.+?)\s*$/im.exec(content)?.[1]?.trim() ||
+    decodeURIComponent(new URL(sourceUrl).pathname.split('/').filter(Boolean).at(-1) || '')
   const names = content.split(/\r?\n/)
     .map((line) => /^\s*\d{1,3}[.)]\s+(.+?)\s*$/.exec(line)?.[1]?.trim())
     .filter(Boolean)
@@ -1433,6 +1492,57 @@ const parseMudaeSeriesSearchResult = (text) => {
   }
   return { seriesName, seriesUrl: sourceUrl, names: uniqueNames }
 }
+
+const importMudaeWebCharacters = async ({ album, names, createAlbum = false }) => withCatalogLock(async () => {
+  const catalog = await loadCatalog()
+  const existingAlbum = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))
+  if (createAlbum && existingAlbum) throw new Error(`El álbum *${existingAlbum}* ya existe en el catálogo.`)
+  if (!createAlbum && !existingAlbum) throw new Error(`No existe el álbum *${album}* en el catálogo.`)
+
+  const targetAlbum = existingAlbum || album
+  const existingCharacters = [...catalog.characters, ...catalog.pendingImageCharacters]
+  const findNameMatches = (name) => existingCharacters.filter((character) =>
+    normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(name)
+  )
+  const pending = []
+  let skipped = 0
+  let renamed = 0
+  const albumSuffix = getAlbumInitials(targetAlbum)
+
+  for (const sourceName of names) {
+    let name = normalizeMudaeLabel(sourceName)
+    if (!name) {
+      skipped += 1
+      continue
+    }
+    const matches = findNameMatches(name)
+    if (matches.some((character) => normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(targetAlbum))) {
+      skipped += 1
+      continue
+    }
+    if (matches.length) {
+      const baseName = `${name} ${albumSuffix}`
+      name = baseName
+      let disambiguator = 2
+      while (findNameMatches(name).length) name = `${baseName} ${disambiguator++}`
+      renamed += 1
+    }
+    const id = makePendingImageCharacterId(targetAlbum, name)
+    if (catalog.deletedCharacterIds.includes(id)) {
+      skipped += 1
+      continue
+    }
+    const character = { id, name, album: targetAlbum, value: MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE }
+    pending.push(character)
+    existingCharacters.push(character)
+  }
+
+  if (!pending.length) return { added: 0, skipped, renamed, albumCreated: false, album: targetAlbum }
+  if (createAlbum) addCatalogAlbum(catalog, targetAlbum)
+  catalog.pendingImageCharacters.push(...pending)
+  await saveCatalog(catalog)
+  return { added: pending.length, skipped, renamed, albumCreated: createAlbum, album: targetAlbum }
+})
 
 const getQuotedImage = (m) => {
   const quoted = m.quoted
@@ -2593,20 +2703,36 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   }
 
   if (action === 'buscarpjs') {
-    const query = String(text || '').trim()
+    const input = String(text || '').trim()
+    const selection = /^(.*?)\s*\+\s*(\d+)\s*$/.exec(input)
+    const query = selection ? selection[1].trim() : input
+    const selectedIndex = selection ? Number(selection[2]) : null
     if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}buscarpjs <nombre de la serie>`, m)
     if (query.length > 100) return conn.reply(m.chat, 'El nombre de la serie no puede superar los 100 caracteres.', m)
     try {
       await m.react?.('🕒')
-      const result = await searchMudaeSeriesCharacters(query)
+      let result
+      try {
+        result = await searchMudaeSeriesCharacters(query, selectedIndex)
+      } catch (mudaeError) {
+        console.warn('[MUDAE] Mudae.net no respondió; pruebo el flujo de búsqueda de Jikan:', mudaeError?.message || mudaeError)
+        result = await searchJikanSeriesCharacters(query, selectedIndex)
+      }
+      if (result.matches) {
+        const choices = result.matches.map((series, index) => `${index + 1}. *${series.name}*\n${series.url}`).join('\n\n')
+        return conn.reply(
+          m.chat,
+          `Encontré ${result.matches.length} series para *${query}* (${result.source}). Elegí una con *${usedPrefix}buscarpjs ${query} + <número>*:\n\n${choices}`,
+          m
+        )
+      }
       const listed = result.characters.map((name, index) => `${index + 1}. ${name}`)
       const limitText = result.total > result.characters.length
         ? `Mostrando los primeros ${result.characters.length} de ${result.total}.`
         : `${result.characters.length} personaje(s).`
-      await sendLongText(
-        conn,
+      await conn.reply(
         m.chat,
-        `🎴 *PERSONAJES DE ${result.name.toLocaleUpperCase('es')}*\n${limitText}\n${result.url}\n\n${listed.join('\n')}`,
+        `🎴 *PERSONAJES DE ${result.name.toLocaleUpperCase('es')}*\nSERIE: ${result.name}\n${limitText} Fuente: ${result.source}\n${result.url}\n\n${listed.join('\n')}`,
         m
       )
       await m.react?.('✅')
@@ -2632,58 +2758,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     await m.react?.('🕒')
     await conn.reply(m.chat, `⏳ Cargando ${searchResult.names.length} personajes sin imagen para *${album}*...`, m)
     try {
-      const imported = await withCatalogLock(async () => {
-        const catalog = await loadCatalog()
-        if (catalog.albums.some((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))) {
-          throw new Error(`El álbum *${album}* ya existe en el catálogo.`)
-        }
-
-        const existingCharacters = [...catalog.characters, ...catalog.pendingImageCharacters]
-        const findNameMatches = (name) => existingCharacters.filter((character) =>
-          normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(name)
-        )
-        const pending = []
-        let skipped = 0
-        let renamed = 0
-        const albumSuffix = getAlbumInitials(album)
-        for (const sourceName of searchResult.names) {
-          let name = normalizeMudaeLabel(sourceName)
-          if (!name) {
-            skipped += 1
-            continue
-          }
-          const matches = findNameMatches(name)
-          if (matches.some((character) =>
-            normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(album)
-          )) {
-            skipped += 1
-            continue
-          }
-          if (matches.length) {
-            const baseName = `${name} ${albumSuffix}`
-            name = baseName
-            let disambiguator = 2
-            while (findNameMatches(name).length) name = `${baseName} ${disambiguator++}`
-            renamed += 1
-          }
-          const id = makePendingImageCharacterId(album, name)
-          if (catalog.deletedCharacterIds.includes(id)) {
-            skipped += 1
-            continue
-          }
-          const character = { id, name, album, value: MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE }
-          pending.push(character)
-          existingCharacters.push(character)
-        }
-
-        if (!pending.length) {
-          return { added: 0, skipped, renamed, albumCreated: false }
-        }
-        addCatalogAlbum(catalog, album)
-        catalog.pendingImageCharacters.push(...pending)
-        await saveCatalog(catalog)
-        return { added: pending.length, skipped, renamed, albumCreated: true }
-      })
+      const imported = await importMudaeWebCharacters({ album, names: searchResult.names, createAlbum: true })
 
       if (!imported.added) {
         await m.react?.('⚠️')
@@ -2699,6 +2774,49 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       console.error('[MUDAE] No se pudo crear el álbum desde la búsqueda:', error?.stack || error)
       await m.react?.('❌')
       return conn.reply(m.chat, `No se pudo crear el álbum *${album}*.\n> ${error.message}`, m)
+    }
+  }
+
+  if (action === 'ingresarpjs') {
+    if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los owners del bot pueden ingresar personajes al catálogo.', m)
+    const parsed = /^(.*?)\s*\+\s*(\d{1,3})\s*$/.exec(String(text || '').trim())
+    if (!parsed || !parsed[1].trim()) {
+      return conn.reply(m.chat, `Uso: responde a una lista de ${usedPrefix}buscarpjs con ${usedPrefix}ingresarpjs <álbum> + <cantidad 1-100>.`, m)
+    }
+    const album = normalizeMudaeLabel(parsed[1])
+    const count = Number(parsed[2])
+    if (count < 1 || count > MUDAE_WEB_CHARACTER_LIMIT) {
+      return conn.reply(m.chat, `La cantidad debe ser un número entre 1 y ${MUDAE_WEB_CHARACTER_LIMIT}.`, m)
+    }
+
+    let searchResult
+    try {
+      searchResult = parseMudaeSeriesSearchResult(getQuotedText(m))
+    } catch (error) {
+      return conn.reply(m.chat, `${error.message}\nResponde a la lista de personajes con ${usedPrefix}ingresarpjs ${album} + ${count}.`, m)
+    }
+    if (count > searchResult.names.length) {
+      return conn.reply(m.chat, `La lista citada contiene ${searchResult.names.length} personajes; no puedo agregar ${count}. Vuelve a buscar la serie y elige una cantidad disponible.`, m)
+    }
+
+    await m.react?.('🕒')
+    await conn.reply(m.chat, `⏳ Ingresando ${count} personajes de *${searchResult.seriesName}* al álbum *${album}*...`, m)
+    try {
+      const imported = await importMudaeWebCharacters({ album, names: searchResult.names.slice(0, count) })
+      if (!imported.added) {
+        await m.react?.('⚠️')
+        return conn.reply(m.chat, `No se agregó ningún personaje a *${imported.album}*: todos ya estaban en ese álbum o fueron eliminados anteriormente.`, m)
+      }
+      await m.react?.('✅')
+      return conn.reply(
+        m.chat,
+        `✅ *PERSONAJES INGRESADOS*\n📚 Álbum: *${imported.album}*\n🎴 ${imported.added} de ${count} agregados sin imagen.${imported.renamed ? `\n✏️ ${imported.renamed} nombre(s) se diferenciaron porque ya existían en otro álbum.` : ''}${imported.skipped ? `\n⏭️ ${imported.skipped} omitido(s) por duplicado en este álbum o por bajas anteriores.` : ''}\n🔎 Fuente: ${searchResult.seriesUrl}\nUsa ${usedPrefix}pjsimg + ${imported.album} para verlos y ${usedPrefix}imgpj <nombre> para agregar imágenes.`,
+        m
+      )
+    } catch (error) {
+      console.error('[MUDAE] No se pudieron ingresar los personajes al álbum:', error?.stack || error)
+      await m.react?.('❌')
+      return conn.reply(m.chat, `No se pudieron ingresar los personajes en *${album}*.\n> ${error.message}`, m)
     }
   }
 
@@ -2989,7 +3107,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 nombres de personajes en Mudae.net.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla.`
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes en Mudae.net o Jikan; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes al álbum existente (owner).\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla.`
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
@@ -4846,7 +4964,7 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'buscarpjs <serie> (hasta 100 nombres de Mudae.net)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'buscarpjs <serie> (hasta 100 nombres de Mudae.net o Jikan; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
@@ -4862,7 +4980,7 @@ handler.help = [
 ]
 handler.tags = ['mudae']
 handler.command = [
-  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
+  'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'ingresarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
   'rw', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',

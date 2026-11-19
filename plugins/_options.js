@@ -17,6 +17,10 @@ const aliases = {
 }
 const toggleCommand = ['on', 'off'].includes(command.toLowerCase())
 const requestedType = toggleCommand ? String(args[0] || '').toLowerCase() : command.toLowerCase()
+if (!m.isGroup && !(toggleCommand && requestedType === 'webbot')) {
+global.dfail('group', m, conn)
+return
+}
 const type = aliases[requestedType] || requestedType
 if (type === 'roles') {
 if (!isROwner) return conn.reply(m.chat, 'Solo los owners del bot pueden prender o apagar el sistema de roles.', m)
@@ -134,12 +138,10 @@ break
 }}
 chat[type] = isEnable
 await global.db.write()
-return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el *${command}* para este grupo.`, m)
+return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el aviso de *${type}* para este grupo.`, m)
 }
 
 handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace']
 handler.tags = ['nable']
 handler.command = ['roles', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
-handler.group = true
-
 export default handler

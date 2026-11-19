@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buscador de personajes</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#191f2b;--muted:#a8b2c5;--text:#f4f6fb;--accent:#8b7cff;--line:#30394b}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#10131b,#17152a);color:var(--text);font:16px system-ui,Arial,sans-serif}
+main{max-width:1100px;margin:32px auto;padding:0 16px}h1{font-size:clamp(26px,5vw,38px);margin:0 0 7px}.muted,.note{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+form{display:flex;gap:10px;flex-wrap:wrap}input{flex:1;min-width:180px;background:#0f1420;border:1px solid #46516a;border-radius:10px;padding:13px;color:white;font-size:16px}
+button{border:0;border-radius:10px;background:var(--accent);color:white;font-weight:700;padding:12px 16px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.secondary{background:#343e52}
+.status{padding-top:12px;min-height:35px;line-height:1.45}.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:11px;margin-top:12px}
+.anime{display:flex;gap:11px;align-items:center;text-align:left;background:#222b3c;border:1px solid #3a465d;width:100%;padding:10px}.anime img{width:55px;height:74px;object-fit:cover;border-radius:7px}.anime strong{display:block}.anime small{color:var(--muted)}
+.hidden{display:none}.toolbar{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.toolbar h2{margin:0;font-size:21px}
+.characters{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:15px}.character{overflow:hidden;border:1px solid var(--line);background:#222a39;border-radius:12px}.character img{display:block;width:100%;height:185px;object-fit:cover;background:#111827}.character div{padding:10px}.character b{display:block;line-height:1.3}.character small{color:var(--muted)}
+.note{font-size:13px;line-height:1.5}.error{color:#ffb4b4}.ok{color:#a8efc0}a{color:#c2baff}
+</style>
+</head>
+<body><main>
+<h1>Buscador de personajes</h1>
+<p class="muted">Buscá un anime o manga y consultá su elenco de personajes.</p>
+<section class="panel">
+<form id="form"><input id="q" value="Naruto" placeholder="Ej.: Naruto, One Piece, Dragon Ball..." required><button id="go">Buscar</button></form>
+<div id="status" class="status">Listo para buscar. No necesitás API Key.</div><div id="results" class="results"></div>
+</section>
+<section id="peoplePanel" class="panel hidden">
+<div class="toolbar"><div><h2 id="title">Personajes</h2><div id="count" class="note"></div></div><div><button id="copy" class="secondary">Copiar nombres</button> <button id="txt" class="secondary">Descargar TXT</button></div></div>
+<div id="people" class="characters"></div>
+</section>
+<p class="note">Fuentes: <a href="https://jikan.lucashdo.com/docs" target="_blank" rel="noopener">jikan-edge</a> (alternativa comunitaria con CORS abierto) y <a href="https://docs.api.jikan.moe/" target="_blank" rel="noopener">Jikan oficial</a> (API no oficial de MyAnimeList). Los datos dependen de MyAnimeList; no equivalen a toda la base de Mudae.</p>
+</main>
+<script>
+const EDGE='https://jikan.lucashdo.com/v1', JIKAN='https://api.jikan.moe/v4';
+const $=id=>document.getElementById(id);
+let names=[];
+function status(msg,kind=''){ $('status').className='status '+kind; $('status').textContent=msg; }
+async function request(url){
+ const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),18000);
+ try{
+  const r=await fetch(url,{method:'GET',headers:{'Accept':'application/json'},signal:controller.signal,cache:'no-store'});
+  const raw=await r.text(); let j;
+  try{j=JSON.parse(raw)}catch{throw new Error('El servidor devolvió una respuesta que no es JSON (HTTP '+r.status+').')}
+  if(!r.ok) throw new Error(j?.error?.message||j?.message||('HTTP '+r.status));
+  return j;
+ }catch(e){
+  if(e.name==='AbortError')throw new Error('La API tardó demasiado en responder (más de 18 segundos).');
+  if(e instanceof TypeError)throw new Error('El navegador no pudo conectar con el servidor (posible bloqueo CORS, DNS o caída de la API).');
+  throw e;
+ }finally{clearTimeout(timer)}
+}
+function dataArray(j){return Array.isArray(j?.data)?j.data:(Array.isArray(j?.data?.data)?j.data.data:[])}
+function idOf(x){return x.malId??x.mal_id??x.id??x.idMal??x.anime?.malId??x.anime?.mal_id}
+function titleOf(x){return x.titleEnglish||x.title_english||x.title||x.titleJapanese||'Título sin nombre'}
+function imageOf(x){
+ return x.images?.jpg?.image_url||x.images?.webp?.image_url||x.images?.medium||x.images?.large||x.image||x.imageUrl||x.image_url||'';
+}
+async function searchAnime(term){
+ // Prefer the community edge mirror; if unavailable, try Jikan's public REST API.
+ try{
+  const j=await request(`${EDGE}/anime?q=${encodeURIComponent(term)}&page=1`);
+  return {list:dataArray(j),source:'jikan-edge'};
+ }catch(first){
+  try{
+   const j=await request(`${JIKAN}/anime?q=${encodeURIComponent(term)}&limit=10`);
+   return {list:dataArray(j),source:'Jikan'};
+  }catch(second){throw new Error('Fallaron las dos fuentes. Alternativa: '+first.message+' / Jikan: '+second.message);}
+ }
+}
+async function fetchCharacters(id,source){
+ if(source==='jikan-edge'){
+  const j=await request(`${EDGE}/anime/${id}/characters`);
+  return dataArray(j);
+ }
+ const j=await request(`${JIKAN}/anime/${id}/characters`);
+ return dataArray(j);
+}
+$('form').addEventListener('submit',async e=>{
+ e.preventDefault();const term=$('q').value.trim();if(!term)return;
+ $('go').disabled=true;$('results').innerHTML='';$('peoplePanel').classList.add('hidden');names=[];
+ status('Buscando "'+term+'"…');
+ try{
+  const found=await searchAnime(term), list=found.list;
+  if(!list.length){status('No hubo coincidencias. Probá con el título original o en inglés.','error');return;}
+  status(`Encontré ${list.length} resultados usando ${found.source}. Elegí el título correcto:`);
+  list.forEach(a=>{
+   const id=idOf(a);if(!id)return;
+   const b=document.createElement('button');b.className='anime';
+   const img=document.createElement('img');img.src=imageOf(a);img.alt='';img.onerror=()=>img.style.visibility='hidden';
+   const span=document.createElement('span');span.innerHTML=`<strong>${escapeHTML(titleOf(a))}</strong><small>${escapeHTML(a.type||'Anime')} · ID ${id}</small>`;
+   b.append(img,span);b.addEventListener('click',()=>loadCharacters(id,titleOf(a),found.source));$('results').append(b);
+  });
+  if(!$('results').children.length)throw new Error('La API respondió, pero no pude identificar los IDs de los resultados.');
+ }catch(err){status(err.message,'error');}
+ finally{$('go').disabled=false;}
+});
+async function loadCharacters(id,title,source){
+ $('peoplePanel').classList.remove('hidden');$('title').textContent=title;$('people').innerHTML='';$('count').textContent='Cargando elenco…';names=[];status('Consultando personajes…');
+ try{
+  let list;
+  try{list=await fetchCharacters(id,source);}
+  catch(e){if(source==='jikan-edge'){list=await fetchCharacters(id,'Jikan');}else throw e;}
+  $('count').textContent=list.length+' personajes encontrados';
+  list.forEach(item=>{
+   const c=item.character||item, name=c.name||c.title||'Sin nombre';names.push(name);
+   const article=document.createElement('article');article.className='character';
+   const img=document.createElement('img');img.loading='lazy';img.src=imageOf(c);img.alt=name;img.onerror=()=>img.style.display='none';
+   const info=document.createElement('div');info.innerHTML=`<b>${escapeHTML(name)}</b><small>${escapeHTML(item.role||item.type||'')}</small>`;
+   article.append(img,info);$('people').append(article);
+  });
+  if(!list.length)$('people').textContent='La API no devolvió personajes para este título.';
+  status('Listo. Podés copiar los nombres o descargar el TXT.','ok');
+ }catch(e){$('count').textContent='No se pudo cargar el elenco';status('Error al cargar personajes: '+e.message,'error');}
+}
+function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('copy').addEventListener('click',async()=>{if(!names.length)return;try{await navigator.clipboard.writeText(names.join('\n'));status('Nombres copiados.','ok')}catch{status('El navegador bloqueó el portapapeles. Probá abrir el archivo en Chrome.','error')}});
+$('txt').addEventListener('click',()=>{if(!names.length)return;const a=document.createElement('a'),u=URL.createObjectURL(new Blob([names.join('\n')],{type:'text/plain;charset=utf-8'}));a.href=u;a.download='personajes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
+</script></body></html>

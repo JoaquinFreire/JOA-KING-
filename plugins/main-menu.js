@@ -323,6 +323,8 @@ let txt = `
 > 𓃦 Activar/desactivar los mensajes cuando se une alguien.
  ✿  *#bye • #despedida* + [enable/disable]
 > 𓃦 Activar/desactivar los mensajes cuando alguien se va o es removido.
+ ✿  *#reset welcome • #reset bye*
+> 𓃦 Restaurar el texto predeterminado de bienvenida o despedida.
  ✿  *#editbye • #edit bye* + [texto]
 > 𓃦 Personalizar la despedida; admite {user}, {group}, {members}, {date}, {time}, {desc} y sus alias en español.
  ✿  *#editprimary • #edit primary* + [@bot]
@@ -568,7 +570,7 @@ txt = txt.replace(/[^\n]*#(?:pokedex|infoanime)[^\n]*\n>[^\n]*\n/g, '')
 const removeMenuSection = (title) => {
 const sectionIndex = txt.indexOf(title)
 if (sectionIndex === -1) return
-const sectionStart = txt.lastIndexOf('\n╭', headingIndex)
+const sectionStart = txt.lastIndexOf('\n╭', sectionIndex)
 const sectionEnd = txt.indexOf('\n???', sectionIndex)
 if (sectionStart !== -1 && sectionEnd !== -1) {
 txt = txt.slice(0, sectionStart) + txt.slice(txt.indexOf('\n', sectionEnd + 1))

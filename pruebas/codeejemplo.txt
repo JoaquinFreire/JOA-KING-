@@ -1,0 +1,1473 @@
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#000}
+body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans JP",sans-serif}
+button{font:inherit;color:inherit}
+
+ 
+.idk{--dim:rgba(255,255,255,.62);--line:rgba(255,255,255,.24);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --serif:"Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",Georgia,serif;
+  --jp:"Hiragino Sans","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
+  --minh:700px;position:relative;width:100%;min-height:var(--minh);display:flex;flex-direction:column;overflow-x:hidden;
+  background:#000;color:#fff;user-select:none;-webkit-user-select:none;overflow-anchor:none}
+
+ 
+.tone{position:sticky;top:0;left:0;right:0;height:0;z-index:0;pointer-events:none}
+.tone i{position:absolute;left:0;top:0;right:0;height:var(--minh)}
+.tone i:nth-child(1){background:
+  linear-gradient(90deg,transparent,#000 34%,#000 66%,transparent),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cg fill='%23fff' fill-opacity='.2'%3E%3Ccircle cx='4' cy='4' r='1.2'/%3E%3Ccircle cx='0' cy='0' r='1.2'/%3E%3Ccircle cx='8' cy='0' r='1.2'/%3E%3Ccircle cx='0' cy='8' r='1.2'/%3E%3Ccircle cx='8' cy='8' r='1.2'/%3E%3C/g%3E%3C/svg%3E") 0 0/8px 8px}
+.tone i:nth-child(2){background:
+  linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cg fill='%23fff' fill-opacity='.34'%3E%3Ccircle cx='6' cy='6' r='2'/%3E%3Ccircle cx='0' cy='0' r='2'/%3E%3Ccircle cx='12' cy='0' r='2'/%3E%3Ccircle cx='0' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/g%3E%3C/svg%3E") 0 0/12px 12px}
+.hd,.stage{position:relative;z-index:1}
+.tabs{position:sticky;top:0;z-index:5;background:#000}
+ 
+@supports (overflow-x:clip){.idk{overflow-x:clip;overflow-y:visible}}
+
+ 
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px 8px}
+.brand{display:flex;align-items:center;gap:9px;min-width:0}
+.mark{width:28px;height:28px;flex:0 0 auto;border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;gap:3px}
+.mark i{width:2px;border-radius:2px;background:#fff;animation:bars 1.8s ease-in-out 6}
+.mark i:nth-child(1){height:8px}.mark i:nth-child(2){height:14px;animation-delay:.2s}.mark i:nth-child(3){height:10px;animation-delay:.4s}
+@keyframes bars{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.55)}}
+.word{font-size:15px;font-weight:700;letter-spacing:.12em;white-space:nowrap}.word span{font-weight:300}
+.hr{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.stats .sm{display:none}
+@media (max-width:540px){.stats .lg{display:none}.stats .sm{display:inline}}
+@media (max-width:399px){.stats{display:none}}
+.snd{flex:0 0 auto;width:32px;height:32px;display:grid;place-items:center;background:#000;border:1.5px solid var(--line);font:800 14px/1 var(--jp);cursor:pointer;position:relative}
+.snd.off{color:var(--dim)}
+.snd.off:after{content:"";position:absolute;left:3px;right:3px;top:50%;height:2px;background:#fff;transform:rotate(-40deg)}
+.stats{font:500 11px var(--mono);color:var(--dim);white-space:nowrap}.stats b{color:#fff}
+
+ 
+.tabs{display:flex;gap:6px;padding:6px 12px 10px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:2px solid #fff}
+.tabs::-webkit-scrollbar{display:none}
+.tab{position:relative;flex:0 0 auto;min-width:44px;height:48px;padding:0 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#000;color:#fff;border:1.5px solid var(--line);cursor:pointer}
+.tab .e{font-size:19px;line-height:1;filter:grayscale(1) contrast(1.15)}
+.tab i{font:500 10px/1 var(--mono);font-style:normal;color:var(--dim)}
+.tab.home .e{font:800 15px/1 var(--serif);filter:none}
+.tab.on{background:#fff;color:#000;border-color:#fff;box-shadow:3px 3px 0 rgba(255,255,255,.35)}
+.tab.on i{color:#000}
+.tab b{position:absolute;right:-1px;top:-1px;min-width:16px;padding:2px 3px;background:#fff;color:#000;font:800 9px/1 var(--mono);text-align:center}
+.tab.on b{background:#000;color:#fff;outline:1px solid #fff;outline-offset:-1px}
+
+ 
+.stage{position:relative;flex:1 0 auto}
+.pg{display:none;position:relative}
+.idk.swap .pg.on{display:none}
+.hd:focus{outline:0}
+.pg.on{display:block}
+.in{max-width:920px;margin:0 auto;padding:14px 12px 24px 12px}
+
+ 
+.sfx{position:absolute;z-index:2;font:900 22px/1 var(--jp);color:#fff;letter-spacing:.02em;pointer-events:none;--r:7deg;transform:rotate(var(--r));
+  text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000}
+.pg.on .sfx{animation:slam .5s .15s cubic-bezier(.22,1,.36,1) both}
+@keyframes slam{0%{opacity:0;transform:scale(2.4) rotate(var(--r))}55%{opacity:1;transform:scale(.9) rotate(var(--r))}100%{opacity:1;transform:scale(1) rotate(var(--r))}}
+
+ 
+.cv{position:relative;text-align:center;padding:10px 0 6px}
+.logo{display:inline-block;font:900 clamp(58px,20vw,108px)/.9 var(--jp);letter-spacing:.03em;text-shadow:5px 5px 0 rgba(255,255,255,.2)}
+.logo span{color:transparent;-webkit-text-stroke:2px #fff;text-shadow:none}
+.cv .sfx{left:4px;top:0;--r:-8deg;font-size:26px}
+.vert{position:absolute;right:2px;top:14px;writing-mode:vertical-rl;font:700 12px/1 var(--serif);letter-spacing:.5em;color:var(--dim)}
+.tag-line{margin:6px 0 0;font:600 10px sans-serif;letter-spacing:.42em;color:var(--dim)}
+.cvstats{display:flex;max-width:340px;margin:16px auto 0;border:2px solid #fff;background:#000;box-shadow:5px 5px 0 rgba(255,255,255,.25)}
+.cvstats div{flex:1;padding:8px 4px}.cvstats div+div{border-left:2px solid #fff}
+.cvstats b{display:block;font:800 26px/1 var(--mono)}.cvstats span{display:block;margin-top:4px;font:600 10px/1 sans-serif;letter-spacing:.18em;color:var(--dim)}
+.rule{display:flex;align-items:center;gap:10px;margin:20px 0 4px;font:600 10px/1 sans-serif;letter-spacing:.34em;color:var(--dim)}
+.rule:before,.rule:after{content:"";flex:1;height:1px;background:var(--line)}
+.rule b{font:700 13px/1 var(--serif);letter-spacing:.3em;color:#fff}
+
+ 
+.intro{position:absolute;left:0;top:0;right:0;height:var(--minh);z-index:6;background:#000;display:grid;place-items:center;overflow:hidden;cursor:pointer;will-change:transform}
+ 
+.intro.out{animation:iout .6s cubic-bezier(.7,0,.25,1) forwards}
+@keyframes iout{to{transform:translateX(100%)}}
+.intro .rays{position:absolute;left:-50%;top:-50%;width:200%;height:200%;opacity:0;
+  background:radial-gradient(circle at 50% 50%,#000 0 16%,rgba(0,0,0,0) 48%,#000 74%),repeating-conic-gradient(from 0deg at 50% 50%,#fff 0 1.1deg,transparent 1.1deg 6.5deg);
+  will-change:transform,opacity;animation:rays 1.5s cubic-bezier(.2,.8,.3,1) both}
+@keyframes rays{0%{opacity:0;transform:scale(.15) rotate(0deg)}25%{opacity:.8}100%{opacity:.35;transform:scale(1) rotate(14deg)}}
+.intro .logo{position:relative;z-index:1;animation:lslam .55s .3s cubic-bezier(.2,1.3,.4,1) backwards}
+@keyframes lslam{0%{opacity:0;transform:scale(3.2) rotate(-5deg)}60%{opacity:1;transform:scale(.94) rotate(1deg)}100%{transform:none}}
+.intro .sfx{left:10%;top:22%;font-size:36px;--r:-9deg;animation:slam .5s .8s cubic-bezier(.22,1,.36,1) both}
+.intro .sfx.b{left:auto;right:9%;top:auto;bottom:26%;--r:8deg;animation-delay:1s}
+.intro .itag{position:absolute;left:0;right:0;bottom:34%;z-index:1;text-align:center;font:600 10px sans-serif;color:var(--dim);animation:itag .8s .9s ease-out backwards}
+@keyframes itag{from{opacity:0;letter-spacing:1.1em}to{opacity:1;letter-spacing:.42em}}
+.intro .flash{position:absolute;left:0;top:0;right:0;bottom:0;z-index:2;background:#fff;opacity:0;pointer-events:none;animation:flash .4s .32s ease-out}
+@keyframes flash{0%{opacity:.95}100%{opacity:0}}
+
+ 
+.pg.on .te,.pg.on .cmd{animation:rise .42s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--base,0s) + var(--k,0) * 30ms + 90ms)}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.pg.on .cmd.na,.pg.on .te.na{animation:none}
+.pg.on .hero{animation:panel .5s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes panel{from{opacity:0;transform:translateX(-24px)}}
+.pg.on .ico{animation:icoin .6s .12s cubic-bezier(.3,1.6,.5,1) backwards}
+@keyframes icoin{from{opacity:0;transform:rotate(-45deg) scale(.2)}}
+.pg.on .cvstats,.pg.on .hi{animation:rise .5s calc(var(--base,0s) + .1s) cubic-bezier(.22,1,.36,1) backwards}
+
+ 
+.hi{margin:12px auto 0;max-width:340px;--any:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans JP","Noto Sans Arabic","Noto Sans Devanagari","Noto Sans Thai","Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif}
+.hib{max-width:100%;padding:7px 12px;background:transparent;border:1.5px dashed var(--line);color:#fff;font:600 13px/1.35 var(--any);cursor:pointer;overflow-wrap:anywhere;text-align:center}
+.hib bdi{font-weight:800}
+.hif{display:none;gap:6px;justify-content:center}
+.hi.edit .hib{display:none}.hi.edit .hif{display:flex}
+.hin{flex:1;min-width:0;height:38px;padding:0 10px;background:#000;border:2px solid #fff;outline:0;color:#fff;font:600 14px var(--any);-webkit-user-select:text;user-select:text}
+.hin::placeholder{color:var(--dim)}
+.hik{flex:0 0 auto;width:46px;height:38px;background:#fff;color:#000;border:2px solid #fff;font:800 12px sans-serif;cursor:pointer}
+
+ 
+.flt{display:flex;flex-wrap:wrap;gap:6px;margin:0 6px 12px 2px}
+.fc{height:36px;padding:0 10px;display:flex;align-items:center;background:#000;color:#fff;border:1.5px solid var(--line);font:700 10px/1 sans-serif;letter-spacing:.14em;cursor:pointer}
+.fc i{margin-left:6px;font:500 10px var(--mono);font-style:normal;color:var(--dim)}
+.fc.on{background:#fff;color:#000;border-color:#fff;box-shadow:3px 3px 0 rgba(255,255,255,.35)}
+.fc.on i{color:#000}
+.cmd.off{display:none}
+
+ 
+.sr{display:flex;align-items:center;gap:8px;margin:14px 0 0;padding:0 10px;border:2px solid #fff;background:#000;box-shadow:4px 4px 0 rgba(255,255,255,.25)}
+.sr span{font-size:16px;filter:grayscale(1)}
+.sr input{flex:1;min-width:0;height:42px;padding:0;background:transparent;border:0;outline:0;color:#fff;font:600 14px var(--mono);-webkit-user-select:text;user-select:text}
+.sr input::placeholder{color:var(--dim)}
+.sr button{flex:0 0 auto;width:34px;height:34px;border:1.5px solid var(--line);background:#000;font:700 13px sans-serif;cursor:pointer;display:none}
+.sr.has button{display:block}
+.res{display:none;margin-top:10px}
+.res.on{display:block}
+.res .cnt{margin:0 0 8px;font:600 10px/1 sans-serif;letter-spacing:.3em;color:var(--dim)}
+.res .row{display:flex;align-items:baseline;gap:9px;padding:9px 10px;margin-bottom:6px;border:1.5px solid var(--line);cursor:pointer}
+.res .row:active{background:#fff;color:#000}
+.res .row b{font:700 13px var(--mono);white-space:nowrap}
+.res .row small{min-width:0;flex:1;font:400 11px/1.3 var(--mono);color:var(--dim);overflow-wrap:anywhere}
+.res .row:active small{color:#000}
+.res .row i{font-style:normal;font:500 9px var(--mono);color:var(--dim)}
+.sug{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.sug .fc{height:34px}
+.sug .dado span{margin-right:6px;filter:grayscale(1) contrast(1.15)}
+.sug .hs{display:block;max-width:46%;line-height:31px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-style:dashed}
+.sug .hx{width:34px;padding:0;justify-content:center}
+mark{background:#fff;color:#000;font-weight:800;padding:0 1px}
+.res .row:active mark{background:#000;color:#fff}
+.res .none{padding:14px;border:1.5px dashed var(--line);text-align:center;font:500 12px var(--mono);color:var(--dim)}
+.pg.on .cmd.hit{animation:hit 1.4s ease-out}
+.pg.on .cmd.hit small{animation:hitsm 1.4s ease-out}
+@keyframes hit{0%,60%{background-color:#fff;color:#000}100%{background-color:#000}}
+@keyframes hitsm{0%,60%{color:#000}}
+
+
+ 
+.toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;padding:6px 0}
+.grp{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:10px;font:800 11px/1 sans-serif;letter-spacing:.3em}
+.grp:after{content:"";flex:1;height:2px;background:#fff}
+.te{display:flex;align-items:center;gap:9px;min-width:0;padding:10px;background:#000;border:1.5px solid var(--line);cursor:pointer}
+.te:active{background:#fff;color:#000}
+.te .n{font:500 10px var(--mono);color:var(--dim)}
+.te .ic{font-size:20px;line-height:1;filter:grayscale(1) contrast(1.15)}
+.te .tt{min-width:0;font:700 13px/1.15 sans-serif;overflow-wrap:anywhere}
+.te .dots{flex:1;min-width:10px;align-self:flex-end;margin-bottom:4px;border-bottom:2px dotted rgba(255,255,255,.3)}
+.te .ct{font:700 12px var(--mono)}
+.te:active .n{color:#000}
+.how{-webkit-user-select:text;user-select:text;margin:16px 0 0;padding:10px 12px;border:1.5px dashed rgba(255,255,255,.5);font:12px/1.9 sans-serif;color:var(--dim)}
+.how h4{margin:0 0 2px;font:800 10px/1 sans-serif;letter-spacing:.3em;color:#fff}
+.how b{font:700 11px var(--mono);color:#000;background:#fff;padding:1px 5px}
+
+ 
+.hw{position:relative;margin:2px 8px 16px 2px}
+.hw:before{content:"";position:absolute;left:0;top:0;right:0;bottom:0;transform:translate(7px,7px);
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7'%3E%3Cg %3E%3Cpath d='M0 7L7 0M-1 1L1 -1M6 8L8 6' stroke='%23fff' stroke-opacity='.33' fill='none'/%3E%3C/g%3E%3C/svg%3E") 0 0/7px 7px}
+.hero{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:112px;padding:16px 14px;background:#000;border:2px solid #fff;overflow:hidden}
+.hero:before{content:"";position:absolute;left:0;top:0;right:0;bottom:0}
+.ico{position:relative;flex:0 0 auto;width:54px;height:54px;display:grid;place-items:center;background:#fff;color:#000;font-size:28px;line-height:1;transform:rotate(-3deg);box-shadow:4px 4px 0 rgba(255,255,255,.3);filter:grayscale(1) contrast(1.2)}
+.ht{position:relative;z-index:1;flex:1;min-width:0;padding-right:56px}
+.ht h2{margin:0;font:800 clamp(20px,6.2vw,30px)/1.05 var(--jp);letter-spacing:.03em;text-transform:uppercase;overflow-wrap:anywhere}
+.ht p{margin:6px 0 0;font:italic 12.5px/1.4 var(--serif);color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.chip{font:700 10px/1 sans-serif;letter-spacing:.14em;padding:4px 6px;border:1px solid #fff}
+.chip.inv{background:#fff;color:#000}
+.big{position:absolute;right:8px;bottom:-16px;z-index:0;font:900 78px/1 var(--serif);color:transparent;-webkit-text-stroke:1.2px rgba(255,255,255,.4);pointer-events:none}
+.hero .sfx{right:10px;top:10px;font-size:18px}
+
+ 
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 9px;padding:0 6px 4px 2px}
+.cmd{position:relative;min-width:0;padding:9px 10px;background:#000;border:1.5px solid rgba(255,255,255,.9);box-shadow:3px 3px 0 rgba(255,255,255,.26);cursor:pointer;transition:transform .15s,box-shadow .15s}
+.cmd:active{transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(255,255,255,.26)}
+.cmd b{display:block;font:700 14px/1.2 var(--mono);overflow-wrap:anywhere}
+.cmd small{display:block;margin-top:4px;font:400 11.5px/1.35 var(--mono);color:var(--dim);overflow-wrap:anywhere}
+.cmd .meta{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}
+.cmd.a{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cg fill='%23fff' fill-opacity='.16'%3E%3Ccircle cx='3' cy='3' r='1.1'/%3E%3C/g%3E%3C/svg%3E");background-size:6px 6px}
+.cmd.m{border-style:dashed}
+.cmd.d{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7'%3E%3Cg %3E%3Cpath d='M0 7L7 0M-1 1L1 -1M6 8L8 6' stroke='%23fff' stroke-opacity='.14' fill='none'/%3E%3C/g%3E%3C/svg%3E");background-size:7px 7px}
+.hint{-webkit-user-select:text;user-select:text;cursor:text;display:none;margin-top:7px;padding:6px 7px;background:#fff;color:#000;font:700 11px/1.4 var(--mono);overflow-wrap:anywhere}
+.hint p{margin:0 0 4px;font-weight:500}
+.hint .al{font-weight:400;opacity:.7}
+.cmd.open .hint{display:block}
+.cp{display:block;width:100%;height:34px;margin-top:7px;padding:0 8px;background:#000;color:#fff;border:0;font:700 11px/1 var(--mono);letter-spacing:.12em;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp:active{background:#333}
+.cp.ok{background:#fff;color:#000;outline:2px solid #000;outline-offset:-4px}
+.cpr{display:flex;flex-direction:column;gap:6px;margin-top:7px}
+.cpr .cp{margin-top:0}
+.cps{background:#000;color:#fff;border-style:dashed;cursor:pointer;min-height:26px}
+.cps:active{background:#fff;color:#000}
+.cps.ok{background:#fff;color:#000;border-style:solid}
+.tag{font:700 10px/1 sans-serif;letter-spacing:.1em;padding:3px 5px;border:1px solid #fff;white-space:nowrap}
+.tag.a{background:#fff;color:#000}
+.tag.m{border-style:dashed}
+.tag.d{background:#fff;color:#000;outline:1px solid #fff;outline-offset:2px;margin-right:2px}
+.tag.g{border-color:var(--line);color:var(--dim)}
+.more{margin:16px 0 0;text-align:center;font:500 11px var(--mono);color:var(--dim)}
+.more b{color:#000;background:#fff;padding:2px 6px;font-weight:700}
+.leg{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:center;margin:16px 0 0;padding:10px 4px 0;border-top:1px dashed var(--line);font:500 10px sans-serif;color:var(--dim)}
+
+.idk :focus-visible{outline:2px dashed #fff;outline-offset:2px}
+.sr:focus-within{box-shadow:4px 4px 0 #fff}
+@media (hover:hover){
+.res .row:hover mark{background:#000;color:#fff}
+.te:hover,.res .row:hover,.fc:hover,.tab:hover{background:#fff;color:#000}
+.te:hover .n,.tab:hover i,.fc:hover i,.res .row:hover small,.res .row:hover i{color:#000}
+.cmd:hover{box-shadow:4px 4px 0 rgba(255,255,255,.5)}
+}
+
+ 
+.nav{display:flex;align-items:stretch;border-top:2px solid #fff;background:#000;padding-bottom:env(safe-area-inset-bottom,0px);position:sticky;bottom:0;z-index:6}
+.nb{flex:0 0 64px;height:52px;display:grid;place-items:center;background:#000;border:0;font:700 20px sans-serif;cursor:pointer}
+.nb:active{background:#fff;color:#000}
+.nb.up{border-right:1px solid var(--line)}.nb.down{border-left:1px solid var(--line)}
+.mid{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;font:500 12px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden}
+.mid b{color:#fff}
+
+@media (min-width:700px){.in{padding:20px 24px 28px 24px}.cvstats{max-width:420px}.ht p{font-size:14px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+ 
+
+ 
+html{scrollbar-width:thin;scrollbar-color:#fff #000}
+html::-webkit-scrollbar{width:6px;height:6px}
+html::-webkit-scrollbar-track{background:#000}
+html::-webkit-scrollbar-thumb{background:#fff}
+.idk ::selection{background:#fff;color:#000}
+.idk .hint ::selection{background:#000;color:#fff}
+.hib:active{border-style:solid}
+.snd,.fc,.hik{transition:transform .1s}
+.snd:active,.hik:active{transform:scale(.9)}
+.fc:active{transform:translate(1px,1px)}
+
+
+ 
+.cv .logo{position:relative;z-index:1;cursor:pointer}
+.pg.on .cv .logo span{
+  background-image:linear-gradient(110deg,transparent 38%,rgba(255,255,255,.95) 50%,transparent 62%);
+  background-size:260% 100%;background-repeat:no-repeat;background-position:160% 0;
+  -webkit-background-clip:text;background-clip:text;animation:shim 6s 3.2s 2}
+@keyframes shim{0%,60%{background-position:160% 0}90%,100%{background-position:-70% 0}}
+.cv .logo.hit{animation:lhit .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes lhit{0%{transform:scale(1.18) rotate(-3deg)}35%{transform:scale(.96) rotate(1.5deg)}60%{transform:scale(1.03) rotate(-.6deg)}100%{transform:none}}
+.cv .burst{position:absolute;left:50%;top:50%;width:460px;height:460px;margin:-230px 0 0 -230px;z-index:0;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,#000 0 16%,rgba(0,0,0,0) 46%,#000 72%),repeating-conic-gradient(from 0deg,#fff 0 1.2deg,transparent 1.2deg 7deg);
+  animation:burst .6s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes burst{0%{opacity:.9;transform:scale(.2) rotate(0deg)}100%{opacity:0;transform:scale(1) rotate(16deg)}}
+.pg.on .sfx.pop{z-index:3;font-size:30px;animation:popfx 1s cubic-bezier(.22,1,.36,1) both}
+.pg.on .sfx.pop.cpy{font-size:16px;white-space:nowrap}
+@keyframes popfx{
+  0%{opacity:0;transform:scale(2.4) rotate(var(--r))}
+  18%{opacity:1;transform:scale(.92) rotate(var(--r))}
+  30%{transform:scale(1) rotate(var(--r))}
+  80%{opacity:1;transform:scale(1) rotate(var(--r))}
+  100%{opacity:0;transform:translateY(-10px) scale(1) rotate(var(--r))}}
+.spk{position:absolute;z-index:0;font-style:normal;font-size:var(--s,14px);line-height:1;color:#fff;pointer-events:none;opacity:0;
+  animation:twk 3.4s ease-in-out infinite;animation-delay:var(--d,0s)}
+@keyframes twk{0%,100%{opacity:0;transform:scale(.3) rotate(0deg)}45%{opacity:.95;transform:scale(1) rotate(90deg)}70%{opacity:.2;transform:scale(.6) rotate(140deg)}}
+
+ 
+.cvstats,.sr{position:relative}
+.cvstats:before,.cmd:after{
+  --br:linear-gradient(#fff,#fff);content:"";position:absolute;pointer-events:none;
+  background:
+    var(--br) 0 0/var(--ar) var(--w) no-repeat,var(--br) 0 0/var(--w) var(--ar) no-repeat,
+    var(--br) 100% 0/var(--ar) var(--w) no-repeat,var(--br) 100% 0/var(--w) var(--ar) no-repeat,
+    var(--br) 0 100%/var(--ar) var(--w) no-repeat,var(--br) 0 100%/var(--w) var(--ar) no-repeat,
+    var(--br) 100% 100%/var(--ar) var(--w) no-repeat,var(--br) 100% 100%/var(--w) var(--ar) no-repeat}
+.cvstats:before{--ar:11px;--w:2px;left:-9px;top:-9px;right:-9px;bottom:-9px}
+
+ 
+.hw{background:
+  linear-gradient(to top right,transparent 50%,#fff 50%,#fff calc(50% + 2px),transparent calc(50% + 2px)) 100% 0/14px 14px no-repeat,
+  linear-gradient(to bottom left,transparent 50%,#fff 50%,#fff calc(50% + 2px),transparent calc(50% + 2px)) 0 100%/14px 14px no-repeat}
+.hero{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+.hero:before{background:
+  radial-gradient(ellipse 120% 160% at 50% 50%,transparent 55%,rgba(0,0,0,.75) 100%),
+  radial-gradient(ellipse 75% 130% at 100% 50%,rgba(0,0,0,.4),#000 70%),
+  repeating-conic-gradient(from 0deg at 100% 50%,rgba(255,255,255,.5) 0 .7deg,transparent .7deg 5deg)}
+.hero:after{content:"";position:absolute;top:-30%;bottom:-30%;left:-45%;width:34%;z-index:3;pointer-events:none;opacity:0;mix-blend-mode:difference;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.9) 50%,transparent);transform:skewX(-22deg)}
+.pg.on .hero:after{animation:shine 1s .5s cubic-bezier(.4,0,.2,1) both}
+@keyframes shine{0%{opacity:0;transform:translateX(0) skewX(-22deg)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(420%) skewX(-22deg)}}
+.pg.on .hero:before{transform-origin:100% 50%;animation:rpulse .9s .1s cubic-bezier(.2,.8,.3,1) backwards}
+@keyframes rpulse{from{opacity:0;transform:scale(1.7) rotate(8deg)}}
+.pg.on .big{animation:bigin .8s .25s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes bigin{from{opacity:0;transform:translateX(36px) scale(1.2)}}
+.hw:after{
+  --br:linear-gradient(#fff,#fff);content:"";position:absolute;left:-6px;top:-6px;right:-13px;bottom:-13px;pointer-events:none;z-index:2;opacity:.8;
+  background:var(--br) 0 0/12px 2px no-repeat,var(--br) 0 0/2px 12px no-repeat,var(--br) 100% 100%/12px 2px no-repeat,var(--br) 100% 100%/2px 12px no-repeat}
+
+ 
+.cmd>*{position:relative;z-index:1}
+.cmd:before{content:"";position:absolute;left:0;top:0;right:0;bottom:0;z-index:0;pointer-events:none;background:#fff;
+  transform:scaleX(0);transform-origin:left center;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.cmd b,.cmd small{transition:color .2s}
+ 
+.cmd:after{--ar:8px;--w:1.5px;left:-5px;top:-5px;right:-5px;bottom:-5px;z-index:2;display:none}
+.cmd.open:after,.cmd:focus-visible:after{display:block;animation:brk .25s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes brk{from{opacity:0;transform:scale(1.14)}}
+.cmd:not(.open):active:before{transform:scaleX(1);transition-duration:.12s}
+.cmd:not(.open):active b,.cmd:not(.open):active .sel{color:#000}
+.cmd:not(.open):active small{color:rgba(0,0,0,.7)}
+.cmd:not(.open):active .tag{border-color:#000}
+.cmd:not(.open):active .tag.a,.cmd:not(.open):active .tag.d{background:#000;color:#fff;outline-color:#000}
+@media (hover:hover){
+.cmd:not(.open):hover:before{transform:scaleX(1)}
+.cmd:not(.open):hover b,.cmd:not(.open):hover .sel{color:#000}
+.cmd:not(.open):hover small{color:rgba(0,0,0,.7)}
+.cmd:not(.open):hover .tag{border-color:#000}
+.cmd:not(.open):hover .tag.a,.cmd:not(.open):hover .tag.d{background:#000;color:#fff;outline-color:#000}
+.cmd:hover:after{display:block;animation:brk .25s cubic-bezier(.22,1,.36,1) backwards}
+}
+.pg.on .cmd.open .hint{animation:hintin .34s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes hintin{from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-6px)}to{clip-path:inset(0 0 0 0)}}
+.cmd>.sel{position:absolute;z-index:1;right:5px;top:5px;font:800 11px/1 var(--serif);padding:2px 3px;border:1px solid currentColor;
+  opacity:.5;transform:rotate(8deg);pointer-events:none;transition:color .2s,opacity .2s}
+.cmd.a b,.cmd.m b,.cmd.d b{padding-right:22px}
+
+ 
+.cpr,.chips{position:relative}
+.cp.ok{animation:cpok .45s cubic-bezier(.2,1.5,.4,1)}
+@keyframes cpok{0%{transform:scale(.9)}55%{transform:scale(1.04)}100%{transform:none}}
+.ln{position:absolute;width:9px;height:2px;margin:-1px 0 0 -4px;background:#fff;mix-blend-mode:difference;pointer-events:none;z-index:3;
+  animation:lnout .55s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes lnout{0%{opacity:1;transform:rotate(var(--a)) translateX(20px) scaleX(1)}100%{opacity:0;transform:rotate(var(--a)) translateX(46px) scaleX(.15)}}
+
+ 
+.te .dots{border-bottom:0;height:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.34) 0 2px,transparent 2px 4px);background-size:4px 2px}
+.te .ct:after{content:"\25B8";display:inline-block;width:0;overflow:hidden;vertical-align:bottom;opacity:0;transition:width .22s,opacity .22s}
+.te:active .dots{background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.6) 0 2px,transparent 2px 4px);animation:march .4s linear infinite}
+.te:active .ct:after{width:10px;opacity:1}
+@keyframes march{to{background-position:8px 0}}
+@media (hover:hover){
+.te:hover .dots{background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.6) 0 2px,transparent 2px 4px);animation:march .4s linear infinite}
+.te:hover .ct:after{width:10px;opacity:1}
+}
+.grp:after{height:7px;border-top:2px solid #fff;background:repeating-linear-gradient(135deg,#fff 0 1.5px,transparent 1.5px 5px)}
+
+ 
+.rule b:before{content:"\2726";display:inline-block;margin-right:8px;font-size:11px}
+.pg.on .rule b:before{animation:spin .8s .35s cubic-bezier(.3,1.5,.5,1) backwards}
+@keyframes spin{from{opacity:0;transform:rotate(-200deg) scale(.1)}}
+.pg.on .rule:before{transform-origin:100% 50%;animation:draw .7s .25s cubic-bezier(.22,1,.36,1) backwards}
+.pg.on .rule:after{transform-origin:0 50%;animation:draw .7s .25s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes draw{from{transform:scaleX(0)}}
+
+ 
+.sr:before{content:"";position:absolute;left:-7px;top:-7px;right:-7px;bottom:-7px;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:
+    linear-gradient(90deg,#fff 6px,transparent 6px) 0 0/12px 1.5px repeat-x,
+    linear-gradient(90deg,#fff 6px,transparent 6px) 0 100%/12px 1.5px repeat-x,
+    linear-gradient(0deg,#fff 6px,transparent 6px) 0 0/1.5px 12px repeat-y,
+    linear-gradient(0deg,#fff 6px,transparent 6px) 100% 0/1.5px 12px repeat-y}
+.sr:focus-within:before{opacity:.75;animation:ants .7s linear infinite}
+@keyframes ants{to{background-position:12px 0,-12px 100%,0 12px,100% -12px}}
+.res.fresh .row{animation:rise .34s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--k,0) * 26ms)}
+.res mark{animation:mkin .3s ease-out backwards}
+@keyframes mkin{from{background-color:transparent;color:#fff;outline:1px solid #fff}}
+
+ 
+.pg.on{animation:wipef .55s cubic-bezier(.22,1,.36,1) backwards}
+.idk.back .pg.on{animation-name:wipeb}
+@keyframes wipef{from{opacity:0;transform:translate3d(-18px,0,0)}}
+@keyframes wipeb{from{opacity:0;transform:translate3d(18px,0,0)}}
+
+ 
+.tab{transition:transform .12s,background .15s,color .15s}
+.tab:active{transform:scale(.93)}
+.tab.on:after{content:"";position:absolute;left:50%;bottom:-12px;width:2px;height:11px;margin-left:-1px;background:#fff;
+  transform-origin:top center;animation:stem .3s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes stem{from{transform:scaleY(0)}}
+.tab.on .e{animation:tabpop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes tabpop{from{transform:scale(.55) rotate(-14deg)}}
+
+ 
+.prog{position:absolute;left:68px;right:68px;bottom:calc(8px + env(safe-area-inset-bottom,0px));height:2px;pointer-events:none;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.3) 0 2px,transparent 2px 5px)}
+.prog i{position:absolute;left:0;top:0;right:0;bottom:0;background:#fff;transform-origin:left center;
+  transform:scaleX(var(--p,0));transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.prog b{position:absolute;top:-2px;left:calc(var(--p,0) * 100%);margin-left:-3px;width:6px;height:6px;background:#fff;
+  transform:rotate(45deg);transition:left .5s cubic-bezier(.22,1,.36,1)}
+
+ 
+.fxs{position:sticky;top:0;height:0;z-index:0;pointer-events:none}
+.fxs.f{z-index:7}
+.fxv{position:absolute;left:0;top:0;width:100%;height:var(--minh);overflow:hidden;contain:strict}
+.fxg{position:absolute;left:0;top:0;width:100%;height:100%;will-change:transform}
+.fxw{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:50% 42%}
+.fxw.bump{animation:fbump .8s cubic-bezier(.2,.9,.3,1)}
+@keyframes fbump{0%{transform:scale(1)}30%{transform:scale(1.35) rotate(3deg)}100%{transform:scale(1)}}
+.fxr,.fxr2{position:absolute;left:50%;top:42%;width:calc(var(--minh)*1.3);height:calc(var(--minh)*1.3);margin:calc(var(--minh)*-.65) 0 0 calc(var(--minh)*-.65);border-radius:50%;will-change:transform}
+.fxr{background:radial-gradient(circle closest-side,#000 0,#000 8%,rgba(0,0,0,0) 50%,rgba(0,0,0,0) 78%,#000 100%),repeating-conic-gradient(rgba(255,255,255,.11) 0 .5deg,transparent .5deg 5deg);animation:fspin 140s linear infinite}
+.fxr2{background:radial-gradient(circle closest-side,#000 0,#000 8%,rgba(0,0,0,0) 50%,rgba(0,0,0,0) 78%,#000 100%),repeating-conic-gradient(rgba(255,255,255,.07) 0 1.3deg,transparent 1.3deg 15deg);animation:fspin 220s linear infinite reverse}
+@keyframes fspin{to{transform:rotate(360deg)}}
+.fxm{position:absolute;right:-64px;top:11%;width:200px;height:200px;border-radius:50%;border:2px solid rgba(255,255,255,.42);
+  background:radial-gradient(circle at 33% 30%,rgba(255,255,255,.3),rgba(255,255,255,0) 62%),radial-gradient(circle,rgba(255,255,255,.28) 0 1.2px,transparent 1.8px) 0 0/9px 9px;
+  box-shadow:0 0 36px rgba(255,255,255,.14);animation:fmoon 9s ease-in-out infinite alternate;will-change:transform}
+.fxm:before{content:"";position:absolute;left:-38px;top:50%;width:276px;height:64px;margin-top:-32px;border:1px solid rgba(255,255,255,.4);border-radius:50%;animation:forb 50s linear infinite}
+@keyframes fmoon{to{transform:translate3d(-8px,16px,0) rotate(6deg)}}
+@keyframes forb{from{transform:rotate(-18deg)}to{transform:rotate(342deg)}}
+.fg{position:absolute;top:100%;font-family:var(--serif);font-weight:800;line-height:1;white-space:nowrap;color:rgba(255,255,255,.1);will-change:transform;animation:fgup var(--d,40s) linear var(--dl,0s) infinite}
+.g2 .fg{color:transparent;-webkit-text-stroke:1px rgba(255,255,255,.3)}
+.g3 .fg{color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.4)}
+@keyframes fgup{0%{transform:translate3d(0,0,0) rotate(-6deg)}50%{transform:translate3d(var(--sw,14px),calc(var(--minh)*-.6),0) rotate(6deg)}100%{transform:translate3d(0,calc(var(--minh)*-1.35),0) rotate(-6deg)}}
+.fp{position:absolute;top:-18px;width:var(--s,9px);height:var(--s,9px);background:rgba(255,255,255,.72);border-radius:100% 0 100% 0;will-change:transform;animation:fpfall var(--d,16s) linear var(--dl,0s) infinite}
+.g5 .fp{background:rgba(255,255,255,.55)}
+@keyframes fpfall{0%{transform:translate3d(0,0,0) rotate(0deg)}25%{transform:translate3d(var(--sw,26px),calc(var(--minh)*.26),0) rotate(120deg)}50%{transform:translate3d(calc(var(--sw,26px)*-.3),calc(var(--minh)*.52),0) rotate(250deg)}75%{transform:translate3d(var(--sw,26px),calc(var(--minh)*.78),0) rotate(380deg)}100%{transform:translate3d(0,calc(var(--minh)*1.1),0) rotate(520deg)}}
+.fk{position:absolute;color:#fff;line-height:1;opacity:0;animation:fktw var(--d,4s) ease-in-out var(--dl,0s) infinite}
+@keyframes fktw{0%,100%{opacity:0;transform:scale(.3) rotate(0deg)}50%{opacity:.85;transform:scale(1) rotate(90deg)}}
+.fs{position:absolute;left:var(--x,20%);top:var(--y,10%);width:130px;height:1.5px;background:linear-gradient(90deg,transparent,#fff);opacity:0;transform:rotate(24deg);animation:fshoot var(--d,9s) linear var(--dl,0s) infinite}
+@keyframes fshoot{0%{opacity:0;transform:translate3d(0,0,0) rotate(24deg)}3%{opacity:.9}14%{opacity:0;transform:translate3d(260px,116px,0) rotate(24deg)}100%{opacity:0;transform:translate3d(260px,116px,0) rotate(24deg)}}
+.fsl{position:absolute;left:0;top:-10%;width:34%;height:120%;background:#fff;opacity:0;transform:translate3d(-150%,0,0) skewX(-18deg)}
+.fsl.go{animation:fslash .5s cubic-bezier(.7,0,.3,1)}
+@keyframes fslash{0%{opacity:.55;transform:translate3d(-150%,0,0) skewX(-18deg)}100%{opacity:0;transform:translate3d(420%,0,0) skewX(-18deg)}}
+.fr{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid rgba(255,255,255,.8);border-radius:50%;animation:frip .8s cubic-bezier(.1,.7,.3,1) forwards}
+.fr.b{border-width:1px;animation-delay:.09s;opacity:0;animation-fill-mode:both}
+@keyframes frip{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(11)}}
+.idk.pz .fxs *{animation-play-state:paused!important}
+ 
+.idk.lite .g3,.idk.lite .g5,.idk.lite .fxr2,.idk.lite .fxm:before,.idk.lite .fs,.idk.lite .tone i:nth-child(2),.idk.lite .hero:after{display:none}
+ 
+.te,.cmd,.hero,.cvstats{background-color:rgba(0,0,0,.74)}
+ 
+.te,.cmd{contain:layout style}
+
+ 
+ 
+@supports (content-visibility:hidden){
+  .pg{display:block;content-visibility:hidden}
+  .pg.on{content-visibility:visible}
+  .idk.swap .pg.on{display:block;content-visibility:hidden}
+  .pg.warm{content-visibility:visible;position:absolute;left:0;right:0;top:0;visibility:hidden;pointer-events:none}
+}
+ 
+.idk.hold .pg.on *,.idk.hold .pg.on *:before,.idk.hold .pg.on *:after{animation-play-state:paused!important}
+.idk.hold .fxs.f{visibility:hidden}
+ 
+.intro .ld{position:absolute;left:50%;bottom:22%;width:min(220px,60%);margin-left:calc(min(220px,60%) / -2);z-index:1;text-align:center;animation:ldin .6s 1s ease-out backwards}
+@keyframes ldin{from{opacity:0}}
+.intro .ld i{display:block;position:relative;height:7px;border:1.5px solid #fff;overflow:hidden}
+.intro .ld i:before{content:"";position:absolute;left:0;top:0;bottom:0;right:0;background:#fff;transform:scaleX(var(--w,0));transform-origin:left center;transition:transform .25s ease-out}
+.intro .ld span{display:block;margin-top:8px;font:600 10px/1 var(--mono);letter-spacing:.3em;color:var(--dim)}
+</style>
+<div class="idk">
+  <div class="tone" aria-hidden="true"><i></i><i></i></div>
+  <div class="intro" aria-hidden="true"><i class="rays"></i><div class="logo">IDK<span>BOT</span></div><b class="sfx" lang="ja">ドン</b><b class="sfx b" lang="ja">ゴゴゴ</b><div class="itag">CENTRO DE AYUDA</div><div class="ld"><i></i><span>CARGANDO</span></div><i class="flash"></i></div>
+
+  <header class="hd" tabindex="-1">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="word">IDK<span>BOT</span></span></div>
+    <div class="hr"><div class="stats"><b>9</b> <span class="lg">secciones</span><span class="sm">sec</span> · <b>226</b> <span class="lg">comandos</span><span class="sm">cmds</span></div><button type="button" class="snd" aria-label="Efectos de sonido" title="Efectos de sonido" lang="ja">音</button></div>
+  </header>
+
+  <nav class="tabs" aria-label="Secciones">
+    <button type="button" class="tab home on" data-go="0" aria-label="Índice"><span class="e" lang="ja">目次</span><i>ÍNDICE</i></button>
+    <button type="button" class="tab" data-go="1" aria-label="INICIO, 8 comandos" title="INICIO · 8"><span class="e">🏠</span><i>01</i><b aria-hidden="true">8</b></button><button type="button" class="tab" data-go="2" aria-label="PERFIL, 4 comandos" title="PERFIL · 4"><span class="e">👤</span><i>02</i><b aria-hidden="true">4</b></button><button type="button" class="tab" data-go="3" aria-label="JUEGOS Y DIVERSIÓN, 12 comandos" title="JUEGOS Y DIVERSIÓN · 12"><span class="e">🎮</span><i>03</i><b aria-hidden="true">12</b></button><button type="button" class="tab" data-go="4" aria-label="REACCIONES, 71 comandos" title="REACCIONES · 71"><span class="e">🎭</span><i>04</i><b aria-hidden="true">71</b></button><button type="button" class="tab" data-go="5" aria-label="JUEGOS INTERACTIVOS, 18 comandos" title="JUEGOS INTERACTIVOS · 18"><span class="e">🕹️</span><i>05</i><b aria-hidden="true">18</b></button><button type="button" class="tab" data-go="6" aria-label="BÚSQUEDAS Y HERRAMIENTAS, 17 comandos" title="BÚSQUEDAS Y HERRAMIENTAS · 17"><span class="e">🔎</span><i>06</i><b aria-hidden="true">17</b></button><button type="button" class="tab" data-go="7" aria-label="MULTIMEDIA, 59 comandos" title="MULTIMEDIA · 59"><span class="e">🎬</span><i>07</i><b aria-hidden="true">59</b></button><button type="button" class="tab" data-go="8" aria-label="ECONOMÍA, 27 comandos" title="ECONOMÍA · 27"><span class="e">💰</span><i>08</i><b aria-hidden="true">27</b></button><button type="button" class="tab" data-go="9" aria-label="SOCIAL, 10 comandos" title="SOCIAL · 10"><span class="e">💞</span><i>09</i><b aria-hidden="true">10</b></button>
+  </nav>
+
+  <div class="stage">
+    <section class="pg on" data-i="0">
+      <div class="in">
+        <div class="cv">
+          <b class="sfx" lang="ja" aria-hidden="true">ドキ</b>
+          <span class="vert" lang="ja" aria-hidden="true">メニュー</span>
+          <i class="spk" style="left:7%;top:38%;--s:15px;--d:0s" aria-hidden="true">✦</i><i class="spk" style="left:80%;top:20%;--s:12px;--d:1.1s" aria-hidden="true">✦</i><i class="spk" style="left:17%;top:80%;--s:11px;--d:2s" aria-hidden="true">✦</i><i class="spk" style="left:86%;top:72%;--s:17px;--d:.6s" aria-hidden="true">✦</i>
+          <div class="logo">IDK<span>BOT</span></div>
+          <p class="tag-line">CENTRO DE AYUDA</p>
+          <div class="hi"><button type="button" class="hib"></button><div class="hif"><input type="text" class="hin" maxlength="60" placeholder="tu nombre…" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Tu nombre"><button type="button" class="hik" aria-label="Guardar nombre">OK</button></div></div>
+          <div class="cvstats"><div><b>9</b><span>SECCIONES</span></div><div><b>226</b><span>COMANDOS</span></div></div>
+        </div>
+
+        <div class="sr"><span aria-hidden="true">🔎</span><input type="text" class="q" placeholder="buscar comando…" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Buscar comando"><button type="button" class="qx" aria-label="Borrar búsqueda">✕</button></div>
+        <div class="res" aria-live="polite"></div>
+
+        <div class="toc-wrap">
+        <div class="rule"><b lang="ja">目次</b>ÍNDICE · TOCA UNA SECCIÓN</div>
+        <div class="toc">
+          <div class="grp">PARA TODOS</div><div class="te" data-go="1"><i class="n">01</i><span class="ic">🏠</span><span class="tt">INICIO</span><span class="dots"></span><span class="ct">8</span></div><div class="te" data-go="2"><i class="n">02</i><span class="ic">👤</span><span class="tt">PERFIL</span><span class="dots"></span><span class="ct">4</span></div><div class="te" data-go="3"><i class="n">03</i><span class="ic">🎮</span><span class="tt">JUEGOS Y DIVERSIÓN</span><span class="dots"></span><span class="ct">12</span></div><div class="te" data-go="4"><i class="n">04</i><span class="ic">🎭</span><span class="tt">REACCIONES</span><span class="dots"></span><span class="ct">71</span></div><div class="te" data-go="5"><i class="n">05</i><span class="ic">🕹️</span><span class="tt">JUEGOS INTERACTIVOS</span><span class="dots"></span><span class="ct">18</span></div><div class="te" data-go="6"><i class="n">06</i><span class="ic">🔎</span><span class="tt">BÚSQUEDAS Y HERRAMIENTAS</span><span class="dots"></span><span class="ct">17</span></div><div class="te" data-go="7"><i class="n">07</i><span class="ic">🎬</span><span class="tt">MULTIMEDIA</span><span class="dots"></span><span class="ct">59</span></div><div class="te" data-go="8"><i class="n">08</i><span class="ic">💰</span><span class="tt">ECONOMÍA</span><span class="dots"></span><span class="ct">27</span></div><div class="te" data-go="9"><i class="n">09</i><span class="ic">💞</span><span class="tt">SOCIAL</span><span class="dots"></span><span class="ct">10</span></div>
+        </div>
+
+        </div>
+        <div class="how">
+          <h4>CÓMO CONSULTAR</h4>
+          <b>.help &lt;sección&gt;</b> abre una sección completa<br>
+          <b>.help .comando</b> ficha de un comando<br>
+          <b>.help catalogo</b> lista de todos los comandos<br>
+          <b>.menu</b> vuelve a este índice<br>
+          Prefijos válidos: <b>.</b> <b>/</b> <b>#</b> <b>*</b> <b>!</b> · Si un uso lleva <b>@persona</b>, menciónala o responde a su mensaje.
+        </div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section>
+
+    <section class="pg" data-i="1" data-clave="inicio">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">01</span>
+          <div class="ico" aria-hidden="true">🏠</div>
+          <div class="ht">
+            <h2>INICIO</h2>
+            <p>Ayuda, estado y herramientas básicas del bot</p>
+            <div class="chips"><span class="chip inv">8 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.afk</b><small>[razón]</small><div class="hint"><p>Te marca como ausente hasta que vuelvas a escribir.</p><p class="al">alias: af</p>.help .afk</div></div><div class="cmd "><b>.code</b><small>[número]</small><div class="hint"><p>Genera un código para vincular un número con su subbot.</p><p class="al">alias: cd</p>.help .code</div></div><div class="cmd "><b>.help</b><small>[-n] [categoría | .comando | catalogo]</small><div class="hint"><p>Explica las categorías, el catálogo o un comando; usa -n para el menú clásico de texto e imagen.</p><p class="al">alias: h ayuda</p>.help .help</div></div><div class="cmd "><b>.hora</b><small>[prefijo]</small><div class="hint"><p>Muestra la hora y la fecha de tu país según el prefijo de tu número. También puedes pedir otro país: .hora &#43;57, .hora &#43;44.</p><p class="al">alias: time hr</p>.help .hora</div></div><div class="cmd "><b>.menu</b><small>[-n] [categoría | catalogo]</small><div class="hint"><p>Muestra el menú interactivo; usa -n para recibir el menú clásico de texto e imagen.</p><p class="al">alias: m</p>.help .menu</div></div><div class="cmd "><b>.menuweb</b><div class="hint"><p>Te da el enlace de la página web con todos los comandos del bot.</p><p class="al">alias: mw</p>.help .menuweb</div></div><div class="cmd "><b>.ping</b><div class="hint"><p>Comprueba que el bot esté vivo y muestra la latencia local.</p><p class="al">alias: pong p</p>.help .ping</div></div><div class="cmd "><b>.vence</b><div class="hint"><p>Dice si el bot está habilitado en este grupo y cuándo vence el plan.</p><p class="al">alias: expires vn</p>.help .vence</div></div></div>
+        <div class="more">Consultar: <b>.help inicio</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="2" data-clave="perfil">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">02</span>
+          <div class="ico" aria-hidden="true">👤</div>
+          <div class="ht">
+            <h2>PERFIL</h2>
+            <p>Tu ficha, datos personales y apariencia</p>
+            <div class="chips"><span class="chip inv">4 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.color</b><small>&lt;nombre|#hex|quitar&gt;</small><div class="hint"><p>Cambia el color de acento de tu tarjeta de perfil.</p><p class="al">alias: clr</p>.help .color</div></div><div class="cmd "><b>.perfil</b><small>[@persona | yo]</small><div class="hint"><p>Muestra tu ficha: bio, nivel, plata, pareja y harem.</p><p class="al">alias: profile ficha pf</p>.help .perfil</div></div><div class="cmd "><b>.pfp</b><small>[@persona | yo]</small><div class="hint"><p>Extrae la foto de perfil de alguien o del chat actual.</p><p class="al">alias: fotoperfil profilepic pp</p>.help .pfp</div></div><div class="cmd "><b>.set</b><small>&lt;campo&gt; &lt;valor&gt;</small><div class="hint"><p>Crea o borra campos libres de tu perfil (ej: .set edad 16).</p><p class="al">alias: perfilset setfield st</p>.help .set</div></div></div>
+        <div class="more">Consultar: <b>.help perfil</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="3" data-clave="juegos">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">03</span>
+          <div class="ico" aria-hidden="true">🎮</div>
+          <div class="ht">
+            <h2>JUEGOS Y DIVERSIÓN</h2>
+            <p>Juegos, retos y compatibilidad</p>
+            <div class="chips"><span class="chip inv">12 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.8ball</b><small>&lt;pregunta&gt;</small><div class="hint"><p>La bola 8 mágica responde al azar a tu pregunta.</p><p class="al">alias: bola8 eightball 8b</p>.help .8ball</div></div><div class="cmd "><b>.chiste</b><div class="hint"><p>Envía un chiste al azar de la lista del bot.</p><p class="al">alias: joke jk</p>.help .chiste</div></div><div class="cmd "><b>.dado</b><small>[caras]</small><div class="hint"><p>Tira un dado de 6 caras por defecto (acepta de 2 a 1000).</p><p class="al">alias: dice dd</p>.help .dado</div></div><div class="cmd "><b>.declaracion</b><small>@persona &lt;nombre&gt; f|m</small><div class="hint"><p>Envía una declaración romántica al azar.</p><p class="al">alias: declaración declaration dc</p>.help .declaracion</div></div><div class="cmd "><b>.frase</b><div class="hint"><p>Envía una frase inspiradora al azar.</p><p class="al">alias: quote fr</p>.help .frase</div></div><div class="cmd "><b>.mision</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Muestra la misión colectiva y el progreso del grupo.</p><p class="al">alias: misión mission mis</p>.help .mision</div></div><div class="cmd "><b>.mvp</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Muestra el ranking verificado de mensajes del grupo.</p><p class="al">alias: topchat mv</p>.help .mvp</div></div><div class="cmd "><b>.ship</b><small>@persona1 @persona2</small><div class="hint"><p>Calcula la compatibilidad de una pareja con una tarjeta (siempre da el mismo resultado).</p><p class="al">alias: sh</p>.help .ship</div></div><div class="cmd "><b>.shipimg</b><small>@persona1 @persona2</small><div class="hint"><p>Une dos fotos de perfil con un porcentaje de compatibilidad (imagen de OrbitX). Para la tarjeta del bot usa .ship.</p><p class="al">alias: shipx</p>.help .shipimg</div></div><div class="cmd "><b>.tetris</b><div class="hint"><p>Envía un Tetris interactivo al chat para jugar dentro de WhatsApp.</p><p class="al">alias: tet</p>.help .tetris</div></div><div class="cmd "><b>.trivia</b><div class="hint"><p>Lanza una pregunta de cultura general y revela la respuesta a los 20 segundos.</p><p class="al">alias: tvi</p>.help .trivia</div></div><div class="cmd "><b>.vor</b><small>[@persona]</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Asigna al azar una verdad y un reto a alguien del grupo.</p><p class="al">alias: truthordare tod</p>.help .vor</div></div></div>
+        <div class="more">Consultar: <b>.help juegos</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="4" data-clave="reacciones">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">04</span>
+          <div class="ico" aria-hidden="true">🎭</div>
+          <div class="ht">
+            <h2>REACCIONES</h2>
+            <p>Acciones animadas para usar con @persona o respondiendo a su mensaje</p>
+            <div class="chips"><span class="chip inv">71 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.airkiss</b><small>[@persona]</small><div class="hint"><p>Reacción «airkiss»: quien la usa le tiró un beso volado a la persona mencionada 😘💨. Etiqueta o responde a alguien.</p><p class="al">alias: ai</p>.help .airkiss</div></div><div class="cmd "><b>.angrystare</b><small>[@persona]</small><div class="hint"><p>Reacción «angrystare»: quien la usa le clavó una mirada de odio a la persona mencionada 😠. Etiqueta o responde a alguien.</p><p class="al">alias: an</p>.help .angrystare</div></div><div class="cmd "><b>.bite</b><small>[@persona]</small><div class="hint"><p>Reacción «bite»: quien la usa le dio una mordida a la persona mencionada 😬. Etiqueta o responde a alguien.</p><p class="al">alias: bi</p>.help .bite</div></div><div class="cmd "><b>.bleh</b><small>[@persona]</small><div class="hint"><p>Reacción «bleh»: quien la usa le sacó la lengua a la persona mencionada 😛. Etiqueta o responde a alguien.</p><p class="al">alias: bh</p>.help .bleh</div></div><div class="cmd "><b>.blush</b><small>[@persona]</small><div class="hint"><p>Reacción «blush»: quien la usa se sonrojó al ver a la persona mencionada 😳. Etiqueta o responde a alguien.</p><p class="al">alias: bs</p>.help .blush</div></div><div class="cmd "><b>.brofist</b><small>[@persona]</small><div class="hint"><p>Reacción «brofist»: quien la usa y la persona mencionada se chocaron el puño 👊. Etiqueta o responde a alguien.</p><p class="al">alias: bf</p>.help .brofist</div></div><div class="cmd "><b>.celebrate</b><small>[@persona]</small><div class="hint"><p>Reacción «celebrate»: quien la usa celebró junto a la persona mencionada 🎉. Etiqueta o responde a alguien.</p><p class="al">alias: ce</p>.help .celebrate</div></div><div class="cmd "><b>.cheers</b><small>[@persona]</small><div class="hint"><p>Reacción «cheers»: quien la usa brindó con la persona mencionada 🥂. Etiqueta o responde a alguien.</p><p class="al">alias: ch</p>.help .cheers</div></div><div class="cmd "><b>.clap</b><small>[@persona]</small><div class="hint"><p>Reacción «clap»: quien la usa le aplaudió a la persona mencionada 👏. Etiqueta o responde a alguien.</p><p class="al">alias: cla</p>.help .clap</div></div><div class="cmd "><b>.confused</b><small>[@persona]</small><div class="hint"><p>Reacción «confused»: quien la usa se quedó confundido mirando a la persona mencionada 😵‍💫. Etiqueta o responde a alguien.</p><p class="al">alias: co</p>.help .confused</div></div><div class="cmd "><b>.cool</b><small>[@persona]</small><div class="hint"><p>Reacción «cool»: quien la usa se puso lentes oscuros frente a la persona mencionada 😎. Etiqueta o responde a alguien.</p><p class="al">alias: coo</p>.help .cool</div></div><div class="cmd "><b>.cry</b><small>[@persona]</small><div class="hint"><p>Reacción «cry»: quien la usa se puso a llorar en el hombro de la persona mencionada 😭. Etiqueta o responde a alguien.</p><p class="al">alias: cy</p>.help .cry</div></div><div class="cmd "><b>.cuddle</b><small>[@persona]</small><div class="hint"><p>Reacción «cuddle»: quien la usa se acurrucó con la persona mencionada 🥰. Etiqueta o responde a alguien.</p><p class="al">alias: cu</p>.help .cuddle</div></div><div class="cmd "><b>.dance</b><small>[@persona]</small><div class="hint"><p>Reacción «dance»: quien la usa sacó pasos de baile junto a la persona mencionada 💃. Etiqueta o responde a alguien.</p><p class="al">alias: da</p>.help .dance</div></div><div class="cmd "><b>.drool</b><small>[@persona]</small><div class="hint"><p>Reacción «drool»: quien la usa se le cayó la baba viendo a la persona mencionada 🤤. Etiqueta o responde a alguien.</p><p class="al">alias: dro</p>.help .drool</div></div><div class="cmd "><b>.evillaugh</b><small>[@persona]</small><div class="hint"><p>Reacción «evillaugh»: quien la usa soltó una risa malvada frente a la persona mencionada 😈. Etiqueta o responde a alguien.</p><p class="al">alias: ev</p>.help .evillaugh</div></div><div class="cmd "><b>.facepalm</b><small>[@persona]</small><div class="hint"><p>Reacción «facepalm»: quien la usa se llevó la mano a la cara por culpa de la persona mencionada 🤦. Etiqueta o responde a alguien.</p><p class="al">alias: fa</p>.help .facepalm</div></div><div class="cmd "><b>.handhold</b><small>[@persona]</small><div class="hint"><p>Reacción «handhold»: quien la usa le tomó la mano a la persona mencionada 🤝💕. Etiqueta o responde a alguien.</p><p class="al">alias: hn</p>.help .handhold</div></div><div class="cmd "><b>.happy</b><small>[@persona]</small><div class="hint"><p>Reacción «happy»: quien la usa se puso feliz al ver a la persona mencionada 😄. Etiqueta o responde a alguien.</p><p class="al">alias: hp</p>.help .happy</div></div><div class="cmd "><b>.headbang</b><small>[@persona]</small><div class="hint"><p>Reacción «headbang»: quien la usa se puso a mover la cabeza al ritmo con la persona mencionada 🤘. Etiqueta o responde a alguien.</p><p class="al">alias: he</p>.help .headbang</div></div><div class="cmd "><b>.hug</b><small>[@persona]</small><div class="hint"><p>Reacción «hug»: quien la usa abrazó fuerte a la persona mencionada 🤗. Etiqueta o responde a alguien.</p><p class="al">alias: hu</p>.help .hug</div></div><div class="cmd "><b>.huh</b><small>[@persona]</small><div class="hint"><p>Reacción «huh»: quien la usa se quedó en shock con lo que hizo la persona mencionada 😐. Etiqueta o responde a alguien.</p><p class="al">alias: hh</p>.help .huh</div></div><div class="cmd "><b>.kiss</b><small>[@persona]</small><div class="hint"><p>Reacción «kiss»: quien la usa le robó un beso a la persona mencionada 💋. Etiqueta o responde a alguien.</p><p class="al">alias: ki</p>.help .kiss</div></div><div class="cmd "><b>.laugh</b><small>[@persona]</small><div class="hint"><p>Reacción «laugh»: quien la usa se rió a carcajadas con la persona mencionada 😂. Etiqueta o responde a alguien.</p><p class="al">alias: la</p>.help .laugh</div></div><div class="cmd "><b>.lick</b><small>[@persona]</small><div class="hint"><p>Reacción «lick»: quien la usa le dio una lamida a la persona mencionada 👅. Etiqueta o responde a alguien.</p><p class="al">alias: li</p>.help .lick</div></div><div class="cmd "><b>.love</b><small>[@persona]</small><div class="hint"><p>Reacción «love»: quien la usa le mandó todo su amor a la persona mencionada ❤️. Etiqueta o responde a alguien.</p><p class="al">alias: lo</p>.help .love</div></div><div class="cmd "><b>.mad</b><small>[@persona]</small><div class="hint"><p>Reacción «mad»: quien la usa se enojó muchísimo con la persona mencionada 😡. Etiqueta o responde a alguien.</p><p class="al">alias: ma</p>.help .mad</div></div><div class="cmd "><b>.nervous</b><small>[@persona]</small><div class="hint"><p>Reacción «nervous»: quien la usa se puso nervioso frente a la persona mencionada 😰. Etiqueta o responde a alguien.</p><p class="al">alias: ne</p>.help .nervous</div></div><div class="cmd "><b>.no</b><small>[@persona]</small><div class="hint"><p>Reacción «no»: quien la usa le dijo que no a la persona mencionada 🙅. Etiqueta o responde a alguien.</p>.help .no</div></div><div class="cmd "><b>.nom</b><small>[@persona]</small><div class="hint"><p>Reacción «nom»: quien la usa se comió todo frente a la persona mencionada 😋. Etiqueta o responde a alguien.</p><p class="al">alias: nm</p>.help .nom</div></div><div class="cmd "><b>.nosebleed</b><small>[@persona]</small><div class="hint"><p>Reacción «nosebleed»: quien la usa le sangró la nariz al ver a la persona mencionada 🩸. Etiqueta o responde a alguien.</p><p class="al">alias: ns</p>.help .nosebleed</div></div><div class="cmd "><b>.nuzzle</b><small>[@persona]</small><div class="hint"><p>Reacción «nuzzle»: quien la usa se acurrucó contra el cuello de la persona mencionada 🥹. Etiqueta o responde a alguien.</p><p class="al">alias: nu</p>.help .nuzzle</div></div><div class="cmd "><b>.nyah</b><small>[@persona]</small><div class="hint"><p>Reacción «nyah»: quien la usa le hizo &#34;nyah~&#34; a la persona mencionada 😸. Etiqueta o responde a alguien.</p><p class="al">alias: ny</p>.help .nyah</div></div><div class="cmd "><b>.pat</b><small>[@persona]</small><div class="hint"><p>Reacción «pat»: quien la usa le dio cariñitos a la persona mencionada 🖐️. Etiqueta o responde a alguien.</p><p class="al">alias: pa</p>.help .pat</div></div><div class="cmd "><b>.peek</b><small>[@persona]</small><div class="hint"><p>Reacción «peek»: quien la usa se asomó a espiar a la persona mencionada 👀. Etiqueta o responde a alguien.</p><p class="al">alias: pe</p>.help .peek</div></div><div class="cmd "><b>.pinch</b><small>[@persona]</small><div class="hint"><p>Reacción «pinch»: quien la usa le dio un pellizco a la persona mencionada 🤏. Etiqueta o responde a alguien.</p><p class="al">alias: pi</p>.help .pinch</div></div><div class="cmd "><b>.poke</b><small>[@persona]</small><div class="hint"><p>Reacción «poke»: quien la usa le picó el brazo a la persona mencionada 👉. Etiqueta o responde a alguien.</p><p class="al">alias: po</p>.help .poke</div></div><div class="cmd "><b>.pout</b><small>[@persona]</small><div class="hint"><p>Reacción «pout»: quien la usa hizo pucherito con la persona mencionada 😤. Etiqueta o responde a alguien.</p><p class="al">alias: pd</p>.help .pout</div></div><div class="cmd "><b>.punch</b><small>[@persona]</small><div class="hint"><p>Reacción «punch»: quien la usa le sacudió un puñetazo a la persona mencionada 👊💥. Etiqueta o responde a alguien.</p><p class="al">alias: pc</p>.help .punch</div></div><div class="cmd "><b>.reacciones</b><div class="hint"><p>Muestra las acciones de reacción disponibles.</p><p class="al">alias: reactions rx</p>.help .reacciones</div></div><div class="cmd "><b>.roll</b><small>[@persona]</small><div class="hint"><p>Reacción «roll»: quien la usa rodó por el piso de la risa con la persona mencionada 🙃. Etiqueta o responde a alguien.</p><p class="al">alias: ro</p>.help .roll</div></div><div class="cmd "><b>.run</b><small>[@persona]</small><div class="hint"><p>Reacción «run»: quien la usa salió corriendo lejos de la persona mencionada 🏃. Etiqueta o responde a alguien.</p><p class="al">alias: ru</p>.help .run</div></div><div class="cmd "><b>.sad</b><small>[@persona]</small><div class="hint"><p>Reacción «sad»: quien la usa se puso triste al lado de la persona mencionada 😢. Etiqueta o responde a alguien.</p>.help .sad</div></div><div class="cmd "><b>.scared</b><small>[@persona]</small><div class="hint"><p>Reacción «scared»: quien la usa se asustó muchísimo con la persona mencionada 😱. Etiqueta o responde a alguien.</p><p class="al">alias: sc</p>.help .scared</div></div><div class="cmd "><b>.shout</b><small>[@persona]</small><div class="hint"><p>Reacción «shout»: quien la usa le gritó fuerte a la persona mencionada 📣. Etiqueta o responde a alguien.</p><p class="al">alias: sho</p>.help .shout</div></div><div class="cmd "><b>.shrug</b><small>[@persona]</small><div class="hint"><p>Reacción «shrug»: quien la usa se encogió de hombros ante la persona mencionada 🤷. Etiqueta o responde a alguien.</p><p class="al">alias: sg</p>.help .shrug</div></div><div class="cmd "><b>.shy</b><small>[@persona]</small><div class="hint"><p>Reacción «shy»: quien la usa se puso tímido frente a la persona mencionada 🙈. Etiqueta o responde a alguien.</p>.help .shy</div></div><div class="cmd "><b>.sigh</b><small>[@persona]</small><div class="hint"><p>Reacción «sigh»: quien la usa soltó un suspiro larguísimo por la persona mencionada 😮‍💨. Etiqueta o responde a alguien.</p><p class="al">alias: si</p>.help .sigh</div></div><div class="cmd "><b>.sing</b><small>[@persona]</small><div class="hint"><p>Reacción «sing»: quien la usa le cantó una serenata a la persona mencionada 🎤. Etiqueta o responde a alguien.</p><p class="al">alias: sin</p>.help .sing</div></div><div class="cmd "><b>.sip</b><small>[@persona]</small><div class="hint"><p>Reacción «sip»: quien la usa le dio un sorbito a su bebida mirando a la persona mencionada ☕. Etiqueta o responde a alguien.</p>.help .sip</div></div><div class="cmd "><b>.slap</b><small>[@persona]</small><div class="hint"><p>Reacción «slap»: quien la usa le dio una cachetada a la persona mencionada ✋💥. Etiqueta o responde a alguien.</p><p class="al">alias: sl</p>.help .slap</div></div><div class="cmd "><b>.sleep</b><small>[@persona]</small><div class="hint"><p>Reacción «sleep»: quien la usa se quedó dormido al lado de la persona mencionada 😴. Etiqueta o responde a alguien.</p><p class="al">alias: sle</p>.help .sleep</div></div><div class="cmd "><b>.slowclap</b><small>[@persona]</small><div class="hint"><p>Reacción «slowclap»: quien la usa le dio un aplauso lento y sarcástico a la persona mencionada 👏🙄. Etiqueta o responde a alguien.</p><p class="al">alias: sw</p>.help .slowclap</div></div><div class="cmd "><b>.smack</b><small>[@persona]</small><div class="hint"><p>Reacción «smack»: quien la usa le dio un manotazo a la persona mencionada 🖐️💥. Etiqueta o responde a alguien.</p><p class="al">alias: sm</p>.help .smack</div></div><div class="cmd "><b>.smile</b><small>[@persona]</small><div class="hint"><p>Reacción «smile»: quien la usa le regaló una sonrisa a la persona mencionada 😊. Etiqueta o responde a alguien.</p><p class="al">alias: smi</p>.help .smile</div></div><div class="cmd "><b>.smug</b><small>[@persona]</small><div class="hint"><p>Reacción «smug»: quien la usa le puso cara de sobrado a la persona mencionada 😏. Etiqueta o responde a alguien.</p><p class="al">alias: smu</p>.help .smug</div></div><div class="cmd "><b>.sneeze</b><small>[@persona]</small><div class="hint"><p>Reacción «sneeze»: quien la usa estornudó justo al lado de la persona mencionada 🤧. Etiqueta o responde a alguien.</p><p class="al">alias: sz</p>.help .sneeze</div></div><div class="cmd "><b>.sorry</b><small>[@persona]</small><div class="hint"><p>Reacción «sorry»: quien la usa le pidió perdón a la persona mencionada 🙏. Etiqueta o responde a alguien.</p><p class="al">alias: so</p>.help .sorry</div></div><div class="cmd "><b>.stare</b><small>[@persona]</small><div class="hint"><p>Reacción «stare»: quien la usa se quedó mirando fijo a la persona mencionada 👀. Etiqueta o responde a alguien.</p><p class="al">alias: sta</p>.help .stare</div></div><div class="cmd "><b>.stop</b><small>[@persona]</small><div class="hint"><p>Reacción «stop»: quien la usa le dijo &#34;¡alto ahí!&#34; a la persona mencionada ✋. Etiqueta o responde a alguien.</p><p class="al">alias: sto</p>.help .stop</div></div><div class="cmd "><b>.surprised</b><small>[@persona]</small><div class="hint"><p>Reacción «surprised»: quien la usa se quedó en shock con la persona mencionada 😲. Etiqueta o responde a alguien.</p><p class="al">alias: sur</p>.help .surprised</div></div><div class="cmd "><b>.sweat</b><small>[@persona]</small><div class="hint"><p>Reacción «sweat»: quien la usa sudó frío por los nervios con la persona mencionada 😅. Etiqueta o responde a alguien.</p><p class="al">alias: swe</p>.help .sweat</div></div><div class="cmd "><b>.thumbsup</b><small>[@persona]</small><div class="hint"><p>Reacción «thumbsup»: quien la usa le dio el visto bueno a la persona mencionada 👍. Etiqueta o responde a alguien.</p><p class="al">alias: ts</p>.help .thumbsup</div></div><div class="cmd "><b>.tickle</b><small>[@persona]</small><div class="hint"><p>Reacción «tickle»: quien la usa le hizo cosquillas a la persona mencionada 🤣. Etiqueta o responde a alguien.</p><p class="al">alias: tc</p>.help .tickle</div></div><div class="cmd "><b>.tired</b><small>[@persona]</small><div class="hint"><p>Reacción «tired»: quien la usa quedó agotado después de aguantar a la persona mencionada 🥱. Etiqueta o responde a alguien.</p><p class="al">alias: tr</p>.help .tired</div></div><div class="cmd "><b>.wave</b><small>[@persona]</small><div class="hint"><p>Reacción «wave»: quien la usa le saludó con la mano a la persona mencionada 👋. Etiqueta o responde a alguien.</p><p class="al">alias: wv</p>.help .wave</div></div><div class="cmd "><b>.wink</b><small>[@persona]</small><div class="hint"><p>Reacción «wink»: quien la usa le guiñó el ojo a la persona mencionada 😉. Etiqueta o responde a alguien.</p><p class="al">alias: wi</p>.help .wink</div></div><div class="cmd "><b>.woah</b><small>[@persona]</small><div class="hint"><p>Reacción «woah»: quien la usa quedó boquiabierto con lo de la persona mencionada 😮. Etiqueta o responde a alguien.</p><p class="al">alias: wo</p>.help .woah</div></div><div class="cmd "><b>.yawn</b><small>[@persona]</small><div class="hint"><p>Reacción «yawn»: quien la usa bostezó de aburrimiento con la persona mencionada 🥱. Etiqueta o responde a alguien.</p><p class="al">alias: ya</p>.help .yawn</div></div><div class="cmd "><b>.yay</b><small>[@persona]</small><div class="hint"><p>Reacción «yay»: quien la usa celebró a gritos junto a la persona mencionada 🙌. Etiqueta o responde a alguien.</p><p class="al">alias: yy</p>.help .yay</div></div><div class="cmd "><b>.yes</b><small>[@persona]</small><div class="hint"><p>Reacción «yes»: quien la usa le dijo que sí a la persona mencionada sin dudarlo ✅. Etiqueta o responde a alguien.</p><p class="al">alias: ye</p>.help .yes</div></div></div>
+        <div class="more">Consultar: <b>.help reacciones</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="5" data-clave="interactivos">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">05</span>
+          <div class="ico" aria-hidden="true">🕹️</div>
+          <div class="ht">
+            <h2>JUEGOS INTERACTIVOS</h2>
+            <p>Juegos que se juegan dentro del chat, sin salir de WhatsApp</p>
+            <div class="chips"><span class="chip inv">18 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.ajedrez</b><div class="hint"><p>Envía un ajedrez contra una IA con 4 niveles de dificultad para jugar dentro de WhatsApp.</p><p class="al">alias: chess xadrez aj</p>.help .ajedrez</div></div><div class="cmd "><b>.arkanoid</b><div class="hint"><p>Envía un Arkanoid (rompe ladrillos con la nave y la pelota, con power-ups) para jugar dentro de WhatsApp.</p><p class="al">alias: nave breakout ladrillos ark</p>.help .arkanoid</div></div><div class="cmd "><b>.astajump</b><div class="hint"><p>Envía Asta Jump, un juego de plataformas, al chat para jugar dentro de WhatsApp.</p><p class="al">alias: asta-jump jump astajuego platformer asj</p>.help .astajump</div></div><div class="cmd "><b>.bomberman</b><div class="hint"><p>Envía Bomberman al chat para jugar dentro de WhatsApp (también con .bomber, .bomba o .bm).</p><p class="al">alias: bomber bm bomba</p>.help .bomberman</div></div><div class="cmd "><b>.colorrush</b><div class="hint"><p>Envía un juego de reflejos por colores, con racha y tiempo, para jugar dentro de WhatsApp.</p><p class="al">alias: colores reflejos crs</p>.help .colorrush</div></div><div class="cmd "><b>.dino</b><div class="hint"><p>Envía el Dino Runner al chat para jugar dentro de WhatsApp.</p><p class="al">alias: dinorunner dr</p>.help .dino</div></div><div class="cmd "><b>.flappy</b><div class="hint"><p>Envía Flappy Bird al chat para jugar dentro de WhatsApp.</p><p class="al">alias: flappybird flappy-bird fl</p>.help .flappy</div></div><div class="cmd "><b>.gato</b><div class="hint"><p>Envía el Gato (tres en raya) contra el bot, con varias dificultades, para jugar dentro de WhatsApp.</p><p class="al">alias: tictactoe tateti gt</p>.help .gato</div></div><div class="cmd "><b>.kartrush</b><div class="hint"><p>Envía carreras de karts: eliges dificultad, kart, tráfico y vueltas, y juegas dentro de WhatsApp.</p><p class="al">alias: kart carreras kr</p>.help .kartrush</div></div><div class="cmd "><b>.mario</b><div class="hint"><p>Envía Mario (emulador NES) al chat para jugar dentro de WhatsApp.</p><p class="al">alias: supermario smb nes mr</p>.help .mario</div></div><div class="cmd "><b>.memorama</b><div class="hint"><p>Envía un memorama (encontrar parejas) contra el bot para jugar dentro de WhatsApp.</p><p class="al">alias: memory memoria mm</p>.help .memorama</div></div><div class="cmd "><b>.minigolf</b><div class="hint"><p>Envía un mini golf de 18 hoyos, con modo aleatorio y circuito completo, para jugar dentro de WhatsApp.</p><p class="al">alias: golf golfito minigolfgame mgf</p>.help .minigolf</div></div><div class="cmd "><b>.neondodge</b><div class="hint"><p>Envía Neon Dodge, esquiva obstáculos con tu nave, para jugar dentro de WhatsApp.</p><p class="al">alias: neon dodge space nd</p>.help .neondodge</div></div><div class="cmd "><b>.pou</b><div class="hint"><p>Envía Pou Penales: eliges zona y dificultad e intentas meter todos los goles, dentro de WhatsApp.</p><p class="al">alias: penales poupenales pou-penales penalties pu</p>.help .pou</div></div><div class="cmd "><b>.salvapantallas</b><div class="hint"><p>Envía el salvapantallas de IDKBOT al chat: el logo rebota, invoca subbots y se duerme si lo dejas quieto.</p><p class="al">alias: saver screensaver logo sv</p>.help .salvapantallas</div></div><div class="cmd "><b>.snake</b><div class="hint"><p>Envía el juego de la serpiente al chat para jugar dentro de WhatsApp.</p><p class="al">alias: serpiente culebrita sn</p>.help .snake</div></div><div class="cmd "><b>.torres</b><div class="hint"><p>Envía un juego de defensa de torres (5 mapas, 20 oleadas) al chat para jugar dentro de WhatsApp.</p><p class="al">alias: td defensa towerdefense tower</p>.help .torres</div></div><div class="cmd "><b>.vibora</b><div class="hint"><p>Envía una víbora con frutas, dificultades, colores y modos, para jugar dentro de WhatsApp.</p><p class="al">alias: snakefruits frutas snakegame vb</p>.help .vibora</div></div></div>
+        <div class="more">Consultar: <b>.help interactivos</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="6" data-clave="busquedas">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">06</span>
+          <div class="ico" aria-hidden="true">🔎</div>
+          <div class="ht">
+            <h2>BÚSQUEDAS Y HERRAMIENTAS</h2>
+            <p>Búsquedas y consultas públicas</p>
+            <div class="chips"><span class="chip inv">17 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.acortar</b><small>&lt;URL&gt;</small><div class="hint"><p>Acorta un enlace largo.</p><p class="al">alias: short</p>.help .acortar</div></div><div class="cmd "><b>.claude</b><small>&lt;pregunta&gt;</small><div class="hint"><p>Consulta a un modelo tipo Claude.</p><p class="al">alias: aiclaude</p>.help .claude</div></div><div class="cmd "><b>.copilot</b><small>&lt;pregunta&gt;</small><div class="hint"><p>Consulta a Microsoft Copilot.</p><p class="al">alias: aicopilot</p>.help .copilot</div></div><div class="cmd "><b>.deepseek</b><small>&lt;pregunta&gt;</small><div class="hint"><p>Chat con DeepSeek, con memoria de los últimos mensajes.</p><p class="al">alias: ds</p>.help .deepseek</div></div><div class="cmd "><b>.gimg</b><small>&lt;texto&gt;</small><div class="hint"><p>Busca imágenes en Google y manda hasta 4.</p><p class="al">alias: imagen googleimg</p>.help .gimg</div></div><div class="cmd "><b>.google</b><small>&lt;texto&gt;</small><div class="hint"><p>Búsqueda web: título, enlace y descripción.</p><p class="al">alias: web</p>.help .google</div></div><div class="cmd "><b>.ia</b><small>&lt;pregunta&gt;</small><div class="hint"><p>Chat con IA (Llama 3.3 70B vía Groq). Recuerda la conversación anterior.</p><p class="al">alias: ai groq</p>.help .ia</div></div><div class="cmd "><b>.igstalk</b><small>&lt;usuario&gt;</small><div class="hint"><p>Datos públicos de una cuenta de Instagram.</p><p class="al">alias: instagramstalk</p>.help .igstalk</div></div><div class="cmd "><b>.kona</b><small>[tags] | .kona on|off</small><div class="hint"><p>Imagen al azar de Konachan (máx. 4 tags en inglés, con _ entre palabras o separados por coma). En grupos un admin lo activa con .kona on.</p><p class="al">alias: konachan kn</p>.help .kona</div></div><div class="cmd "><b>.letra</b><small>&lt;canción&gt; [artista]</small><div class="hint"><p>Busca la letra de una canción.</p><p class="al">alias: lyrics letras</p>.help .letra</div></div><div class="cmd "><b>.pais</b><small>&lt;número con prefijo&gt;</small><div class="hint"><p>Detecta el país y la bandera de un número de teléfono.</p><p class="al">alias: country</p>.help .pais</div></div><div class="cmd "><b>.pinimg</b><small>&lt;tema&gt;</small><div class="hint"><p>Busca imágenes en Pinterest y manda hasta 4.</p><p class="al">alias: pinterestimg</p>.help .pinimg</div></div><div class="cmd "><b>.spbuscar</b><small>&lt;texto&gt;</small><div class="hint"><p>Busca canciones en Spotify por nombre o artista.</p><p class="al">alias: spotifysearch spsearch</p>.help .spbuscar</div></div><div class="cmd "><b>.ttbuscar</b><small>&lt;texto&gt;</small><div class="hint"><p>Busca videos en TikTok por palabra clave.</p><p class="al">alias: tiktoksearch ttsearch</p>.help .ttbuscar</div></div><div class="cmd "><b>.ttstalk</b><small>&lt;usuario&gt;</small><div class="hint"><p>Datos públicos de una cuenta de TikTok.</p><p class="al">alias: tiktokstalk</p>.help .ttstalk</div></div><div class="cmd "><b>.ytbuscar</b><small>&lt;texto&gt;</small><div class="hint"><p>Busca videos en YouTube y lista título, canal, duración y enlace.</p><p class="al">alias: youtubesearch ytb</p>.help .ytbuscar</div></div><div class="cmd "><b>.ytmusicsearch</b><small>&lt;canción o artista&gt;</small><div class="hint"><p>Busca canciones en YouTube Music.</p><p class="al">alias: ytmsearch ytsearch ytmusic ytm</p>.help .ytmusicsearch</div></div></div>
+        <div class="more">Consultar: <b>.help busquedas</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="7" data-clave="multimedia">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">07</span>
+          <div class="ico" aria-hidden="true">🎬</div>
+          <div class="ht">
+            <h2>MULTIMEDIA</h2>
+            <p>Stickers, imágenes, audio y vídeo</p>
+            <div class="chips"><span class="chip inv">59 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.8d</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>🎧 Audio 8D (usa auriculares).</p>.help .8d</div></div><div class="cmd "><b>.addmusic</b><small>(respondiendo a una foto, video o audio)</small><div class="hint"><p>Combina una foto o video cercano con un audio cercano.</p><p class="al">alias: am</p>.help .addmusic</div></div><div class="cmd "><b>.apk</b><small>&lt;nombre de la app&gt;</small><div class="hint"><p>Busca una app en Aptoide y envía el APK (o su enlace si pesa mucho).</p><p class="al">alias: aptoide</p>.help .apk</div></div><div class="cmd "><b>.bboost</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Realza los graves del audio citado.</p><p class="al">alias: bassboost bb</p>.help .bboost</div></div><div class="cmd "><b>.brat</b><small>&lt;texto&gt;</small><div class="hint"><p>Convierte un texto en un sticker estático 512×512: minúsculas, letras ajustables y fondo blanco.</p><p class="al">alias: br</p>.help .brat</div></div><div class="cmd "><b>.bratimg</b><small>&lt;texto&gt;</small><div class="hint"><p>Genera la imagen estilo brat (PNG) con OrbitX. Para sticker usa .brat.</p><p class="al">alias: bratpng</p>.help .bratimg</div></div><div class="cmd "><b>.bratvid</b><small>&lt;texto&gt;</small><div class="hint"><p>Genera un video animado estilo brat, palabra por palabra.</p><p class="al">alias: bratvideo</p>.help .bratvid</div></div><div class="cmd "><b>.chipmunk</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>🐿️ Voz chipmunk.</p><p class="al">alias: chm</p>.help .chipmunk</div></div><div class="cmd "><b>.comprimir</b><small>(respondiendo a un video)</small><div class="hint"><p>Reduce el peso de un video.</p><p class="al">alias: compress cmp</p>.help .comprimir</div></div><div class="cmd "><b>.convertir</b><small>&lt;mp4|webm|gif|mp3|ogg|wav|mov&gt;</small><div class="hint"><p>Convierte un audio o video al formato indicado.</p><p class="al">alias: convert cv</p>.help .convertir</div></div><div class="cmd "><b>.d</b><small>&lt;URL&gt;</small><div class="hint"><p>Descarga un medio público con el servidor propio (yt-dlp); OrbitX y Hikari quedan de respaldo. Usa solo contenido que tengas derecho a descargar.</p><p class="al">alias: descargar download</p>.help .d</div></div><div class="cmd "><b>.distorsion</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>📻 Distorsionado.</p><p class="al">alias: distort dst</p>.help .distorsion</div></div><div class="cmd "><b>.eaudio</b><small>(respondiendo a un video)</small><div class="hint"><p>Extrae el audio de un video y lo envía como MP3.</p><p class="al">alias: extraeraudio extractaudio ea</p>.help .eaudio</div></div><div class="cmd "><b>.eco</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>🔁 Eco aplicado.</p><p class="al">alias: echo ech</p>.help .eco</div></div><div class="cmd "><b>.fadein</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>📈 Fade in aplicado.</p><p class="al">alias: fi</p>.help .fadein</div></div><div class="cmd "><b>.fadeout</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Baja suavemente el volumen al final.</p><p class="al">alias: fo</p>.help .fadeout</div></div><div class="cmd "><b>.fb</b><small>&lt;URL&gt;</small><div class="hint"><p>Descarga un video público de Facebook (HD o SD) con OrbitX.</p><p class="al">alias: facebook fbdl</p>.help .fb</div></div><div class="cmd "><b>.fx</b><small>&lt;filtro1&#43;filtro2&gt;</small><div class="hint"><p>Aplica varios filtros de audio en una sola pasada.</p><p class="al">alias: effects</p>.help .fx</div></div><div class="cmd "><b>.gaypfp</b><small>[@persona] (o responde a una imagen, o pasa una URL)</small><div class="hint"><p>Aplica el filtro de bandera del orgullo a una foto de perfil o imagen. Sin nada usa tu foto de perfil.</p><p class="al">alias: pride orgullo</p>.help .gaypfp</div></div><div class="cmd "><b>.grave</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>👹 Voz grave.</p><p class="al">alias: deep gv</p>.help .grave</div></div><div class="cmd "><b>.hd</b><small>(responde a una imagen o pasa una URL)</small><div class="hint"><p>Aumenta la resolución y nitidez de una imagen.</p><p class="al">alias: mejorar</p>.help .hd</div></div><div class="cmd "><b>.ig</b><small>&lt;URL&gt;</small><div class="hint"><p>Descarga posts, reels e historias públicas de Instagram (hasta 5 medios).</p><p class="al">alias: instagram igdl</p>.help .ig</div></div><div class="cmd "><b>.invertir</b><small>(respondiendo a un audio)</small><div class="hint"><p>Reproduce un audio al revés.</p><p class="al">alias: reverse rv</p>.help .invertir</div></div><div class="cmd "><b>.karaoke</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Intenta quitar la voz principal (resultado aproximado).</p><p class="al">alias: kar</p>.help .karaoke</div></div><div class="cmd "><b>.linkaudio</b><small>(respondiendo a un audio, nota de voz, video o archivo de audio)</small><div class="hint"><p>Genera un enlace temporal de descarga para el audio citado.</p><p class="al">alias: enlaceaudio linkmp3</p>.help .linkaudio</div></div><div class="cmd "><b>.mediafire</b><small>&lt;URL&gt;</small><div class="hint"><p>Descarga un archivo de MediaFire; si pesa demasiado manda el enlace directo.</p><p class="al">alias: mf</p>.help .mediafire</div></div><div class="cmd "><b>.mezclar</b><small>(respondiendo a un audio)</small><div class="hint"><p>Mezcla el audio citado con otro audio cercano.</p><p class="al">alias: mix mx</p>.help .mezclar</div></div><div class="cmd "><b>.mono</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Convierte el audio a un solo canal.</p><p class="al">alias: mn</p>.help .mono</div></div><div class="cmd "><b>.mute</b><small>(respondiendo a un video)</small><div class="hint"><p>Devuelve un video sin audio.</p><p class="al">alias: mu</p>.help .mute</div></div><div class="cmd "><b>.nightcore</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Acelera el audio y eleva su tono; conserva el video si existe.</p><p class="al">alias: nc</p>.help .nightcore</div></div><div class="cmd "><b>.normalizar</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Normaliza el volumen del audio citado.</p><p class="al">alias: normalize nrm</p>.help .normalizar</div></div><div class="cmd "><b>.pint</b><small>&lt;tema o URL&gt;</small><div class="hint"><p>Busca y envía hasta cuatro imágenes de Pinterest (o descarga un pin por URL) con OrbitX; Hikari queda de respaldo.</p><p class="al">alias: pinterest pin pt</p>.help .pint</div></div><div class="cmd "><b>.play</b><small>&lt;canción, artista o URL de YouTube&gt;</small><div class="hint"><p>Busca en YouTube y envía el audio; acepta también un enlace de YouTube. Se usa primero el servidor propio (yt-dlp); OrbitX y Hikari quedan de respaldo.</p><p class="al">alias: play py</p>.help .play</div></div><div class="cmd "><b>.portada</b><small>[título] (respondiendo a un audio o una foto)</small><div class="hint"><p>Pone una foto cercana como portada de un audio y lo envía como MP3.</p><p class="al">alias: miniatura caratula cover cvr</p>.help .portada</div></div><div class="cmd "><b>.recortar</b><small>&lt;inicio&gt; &lt;fin&gt;</small><div class="hint"><p>Recorta un fragmento de un audio o video.</p><p class="al">alias: trim tm</p>.help .recortar</div></div><div class="cmd "><b>.removebg</b><small>(responde a una imagen o pasa una URL)</small><div class="hint"><p>Quita el fondo de una imagen y devuelve un PNG transparente.</p><p class="al">alias: rmbg sinfondo</p>.help .removebg</div></div><div class="cmd "><b>.repetir</b><small>&lt;veces&gt;</small><div class="hint"><p>Repite un audio o video varias veces.</p><p class="al">alias: repeat rpt</p>.help .repetir</div></div><div class="cmd "><b>.reverb</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>🌀 Reverb aplicado.</p><p class="al">alias: rvb</p>.help .reverb</div></div><div class="cmd "><b>.robot</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>🤖 Voz robot.</p><p class="al">alias: rbt</p>.help .robot</div></div><div class="cmd "><b>.s</b><small>[texto] (respondiendo a una imagen, video, gif o sticker; o justo después de mandarlo)</small><div class="hint"><p>Convierte imágenes en stickers y videos en stickers animados de hasta 9 segundos cada uno; optimiza el peso priorizando la calidad y admite un banner de texto. Si el servidor multimedia está caído avisa y hace un sticker básico (solo imágenes, sin texto).</p><p class="al">alias: sticker</p>.help .s</div></div><div class="cmd "><b>.silenciartramo</b><small>&lt;inicio&gt; &lt;fin&gt;</small><div class="hint"><p>Silencia solo un fragmento de un audio o video.</p><p class="al">alias: mutesection mts</p>.help .silenciartramo</div></div><div class="cmd "><b>.spotify</b><small>&lt;URL o nombre de la canción&gt;</small><div class="hint"><p>Descarga una canción de Spotify por enlace o por nombre; prueba tres métodos.</p><p class="al">alias: spdl spotifydl</p>.help .spotify</div></div><div class="cmd "><b>.spremiun</b><div class="hint"><p>Envía un sticker animado premium (Lottie). Es un sticker fijo ya subido a WhatsApp, no convierte los tuyos; deja de funcionar cuando vence su enlace.</p><p class="al">alias: spremium spm</p>.help .spremiun</div></div><div class="cmd "><b>.sreac</b><small>[cantidad] (respondiendo a un mensaje). Ej: .sreac 5</small><div class="hint"><p>Reacciona al mensaje citado con stickers al azar (de 1 a 10) tomados de los que el bot va guardando de los grupos, en una carpeta compartida por todos los bots.</p><p class="al">alias: sreact</p>.help .sreac</div></div><div class="cmd "><b>.ssvid</b><small>&lt;URL&gt; [segundos] [movil] [sinscroll]</small><div class="hint"><p>Graba un video de una página web haciendo scroll (3 a 30 s, 10 por defecto).</p><p class="al">alias: videoweb</p>.help .ssvid</div></div><div class="cmd "><b>.ssweb</b><small>&lt;URL&gt; [full] [movil]</small><div class="hint"><p>Captura de pantalla de una página web (full = página entera, movil = simular móvil).</p><p class="al">alias: ss captura</p>.help .ssweb</div></div><div class="cmd "><b>.susurro</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>🤫 Susurro.</p><p class="al">alias: whisper wsp</p>.help .susurro</div></div><div class="cmd "><b>.telefono</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>📞 Efecto teléfono.</p><p class="al">alias: phone tel</p>.help .telefono</div></div><div class="cmd "><b>.togif</b><small>(respondiendo a un sticker animado)</small><div class="hint"><p>Convierte un sticker animado citado en GIF. El dueño, los superusuarios y los admins pueden convertir cualquier sticker animado citado.</p><p class="al">alias: stickertogif tg</p>.help .togif</div></div><div class="cmd "><b>.toimg</b><small>(respondiendo a un sticker o imagen)</small><div class="hint"><p>Convierte stickers estáticos en imágenes y animados en GIF; también acepta imágenes. El dueño, los superusuarios y los admins pueden convertir cualquier sticker o imagen citada.</p><p class="al">alias: stickerimg toimage ti</p>.help .toimg</div></div><div class="cmd "><b>.tt</b><small>&lt;URL&gt;</small><div class="hint"><p>Descarga un video público de TikTok con el servidor propio (yt-dlp); OrbitX y Hikari quedan de respaldo.</p><p class="al">alias: tiktok</p>.help .tt</div></div><div class="cmd "><b>.twitter</b><small>&lt;URL&gt;</small><div class="hint"><p>Obtiene los medios públicos de una publicación de X/Twitter con el servidor propio (yt-dlp); OrbitX y Hikari quedan de respaldo.</p><p class="al">alias: xdownload tw</p>.help .twitter</div></div><div class="cmd "><b>.unir</b><small>(respondiendo a un audio)</small><div class="hint"><p>Une varios audios cercanos en el orden que elijas.</p><p class="al">alias: concat un</p>.help .unir</div></div><div class="cmd "><b>.vaporwave</b><small>(respondiendo a un audio o video)</small><div class="hint"><p>Aplica el efecto vaporwave (más lento y grave).</p><p class="al">alias: vw</p>.help .vaporwave</div></div><div class="cmd "><b>.velocidad</b><small>&lt;factor&gt;</small><div class="hint"><p>Cambia la velocidad de un audio o video sin alterar el tono.</p><p class="al">alias: speed spd</p>.help .velocidad</div></div><div class="cmd "><b>.vfx</b><small>&lt;filtros&gt;</small><div class="hint"><p>Aplica filtros de color y efectos visuales a una foto o video.</p><p class="al">alias: visualfx vf</p>.help .vfx</div></div><div class="cmd "><b>.volumen</b><small>&lt;factor&gt;</small><div class="hint"><p>Sube o baja el volumen de un audio o video.</p><p class="al">alias: volume vol</p>.help .volumen</div></div><div class="cmd "><b>.ytmp3</b><small>&lt;URL de YouTube&gt;</small><div class="hint"><p>Descarga el audio de un video de YouTube en MP3.</p><p class="al">alias: yta</p>.help .ytmp3</div></div><div class="cmd "><b>.ytmp4</b><small>&lt;URL de YouTube&gt; [calidad]</small><div class="hint"><p>Descarga un video de YouTube en MP4; la calidad (360, 720...) es opcional.</p><p class="al">alias: ytv</p>.help .ytmp4</div></div></div>
+        <div class="more">Consultar: <b>.help multimedia</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="8" data-clave="economia">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">08</span>
+          <div class="ico" aria-hidden="true">💰</div>
+          <div class="ht">
+            <h2>ECONOMÍA</h2>
+            <p>Cartera, banco, tienda, tarjetas y negocios</p>
+            <div class="chips"><span class="chip inv">27 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.apostar</b><small>&lt;cantidad|todo&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Apuesta plata de tu cartera: 47% de ganar el doble.</p><p class="al">alias: bet ap</p>.help .apostar</div></div><div class="cmd "><b>.bote</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Muestra el estado del bote del grupo.</p><p class="al">alias: pot bo</p>.help .bote</div></div><div class="cmd "><b>.cobrar</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Cobra las ganancias acumuladas de tus negocios.</p><p class="al">alias: collect cb</p>.help .cobrar</div></div><div class="cmd "><b>.comprar</b><small>&lt;ítem|negocio|tarjeta&gt; [cantidad]</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Compra un ítem, un negocio o una tarjeta del banco.</p><p class="al">alias: buy cp</p>.help .comprar</div></div><div class="cmd "><b>.crimen</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Intenta un crimen: puedes ganar plata o pagar una multa.</p><p class="al">alias: crime cr</p>.help .crimen</div></div><div class="cmd "><b>.depositar</b><small>&lt;cantidad|todo&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Guarda plata en el banco, donde no se puede robar.</p><p class="al">alias: dep deposit dp</p>.help .depositar</div></div><div class="cmd "><b>.deuda</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Muestra cuánto debes y cuándo vence el préstamo.</p><p class="al">alias: debt db</p>.help .deuda</div></div><div class="cmd "><b>.diario</b><div class="hint"><p>Cobra tu recompensa diaria. La racha aumenta el premio.</p><p class="al">alias: daily dy</p>.help .diario</div></div><div class="cmd "><b>.donar</b><small>&lt;monto|todo&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Aporta al bote del grupo; al llegar a la meta se sortea.</p><p class="al">alias: donate dt</p>.help .donar</div></div><div class="cmd "><b>.economia</b><div class="hint"><p>Resumen de cómo funciona la plata, el banco y las tarjetas.</p><p class="al">alias: infoeconomia economy ec</p>.help .economia</div></div><div class="cmd "><b>.inventario</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Muestra tus consumibles, herramientas, efectos, temas y negocios.</p><p class="al">alias: inv mochila inventory iv</p>.help .inventario</div></div><div class="cmd "><b>.mendigar</b><div class="hint"><p>Haz una actividad para ganar plata (tiene espera).</p><p class="al">alias: limosna beg bgr</p>.help .mendigar</div></div><div class="cmd "><b>.minar</b><div class="hint"><p>Haz una actividad para ganar plata (tiene espera).</p><p class="al">alias: mine mi</p>.help .minar</div></div><div class="cmd "><b>.negocios</b><small>[comprar &lt;nombre&gt;]</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Lista o compra negocios que producen plata cada día.</p><p class="al">alias: negocio business bz</p>.help .negocios</div></div><div class="cmd "><b>.pagar</b><small>@persona &lt;cantidad&gt;</small><div class="hint"><p>Le transfiere plata de tu cartera a otra persona (con comisión).</p><p class="al">alias: transferir pay pg</p>.help .pagar</div></div><div class="cmd "><b>.pagarprestamo</b><small>&lt;monto|todo&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Paga tu deuda con el banco desde la cartera.</p><p class="al">alias: repayloan rpl</p>.help .pagarprestamo</div></div><div class="cmd "><b>.pescar</b><div class="hint"><p>Haz una actividad para ganar plata (tiene espera).</p><p class="al">alias: fish fs</p>.help .pescar</div></div><div class="cmd "><b>.prestamo</b><small>&lt;monto&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Pide un préstamo al banco (máximo tu patrimonio y tu tarjeta).</p><p class="al">alias: loan ln</p>.help .prestamo</div></div><div class="cmd "><b>.retirar</b><small>&lt;cantidad|todo&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Saca plata del banco a la cartera para poder usarla.</p><p class="al">alias: ret withdraw wd</p>.help .retirar</div></div><div class="cmd "><b>.robar</b><small>@persona</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Intenta robarle plata de la cartera a otra persona.</p><p class="al">alias: rob steal rb</p>.help .robar</div></div><div class="cmd "><b>.saldo</b><small>[@persona]</small><div class="hint"><p>Muestra tu cartera, banco, tarjeta y rango (o los de otra persona).</p><p class="al">alias: bal balance cartera dinero plata banco sd</p>.help .saldo</div></div><div class="cmd "><b>.tema</b><small>[nombre|siguiente|ninguno]</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Equipa o cambia el tema de tus tarjetas.</p><p class="al">alias: theme th</p>.help .tema</div></div><div class="cmd "><b>.tienda</b><small>[categoría|tarjetas]</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Muestra la tienda, sus categorías y las tarjetas del banco.</p><p class="al">alias: shop store tn</p>.help .tienda</div></div><div class="cmd "><b>.titulo</b><small>&lt;texto|quitar&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Ponte un título que sale en tu tarjeta, .top y .perfil.</p><p class="al">alias: title tl</p>.help .titulo</div></div><div class="cmd "><b>.top</b><small>dinero | .top count</small><div class="hint"><p>Ranking de patrimonio o de mensajes de los miembros de este grupo.</p><p class="al">alias: topcount tp</p>.help .top</div></div><div class="cmd "><b>.trabajar</b><div class="hint"><p>Haz una actividad para ganar plata (tiene espera).</p><p class="al">alias: work chamba wk</p>.help .trabajar</div></div><div class="cmd "><b>.usar</b><small>&lt;pocion|elixir|candado|luna&gt; [personaje]</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Usa un objeto que no se gasta solo.</p><p class="al">alias: use ua</p>.help .usar</div></div></div>
+        <div class="more">Consultar: <b>.help economia</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section><section class="pg" data-i="9" data-clave="social">
+      <div class="in">
+        <div class="hw"><div class="hero">
+          <b class="sfx" lang="ja" aria-hidden="true"></b>
+          <span class="big" aria-hidden="true">09</span>
+          <div class="ico" aria-hidden="true">💞</div>
+          <div class="ht">
+            <h2>SOCIAL</h2>
+            <p>Personajes, harem, relaciones y dedicatorias</p>
+            <div class="chips"><span class="chip inv">10 COMANDOS</span></div>
+          </div>
+        </div></div>
+        <div class="grid"><div class="cmd "><b>.dedicar</b><small>@persona &lt;mensaje&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Envía una dedicatoria con tarjeta a otra persona.</p><p class="al">alias: dedicatoria dedicate ded</p>.help .dedicar</div></div><div class="cmd "><b>.divorce</b><small>[@persona] [--no confirm]</small><div class="hint"><p>Pide el divorcio; tu pareja lo confirma con .divorce (o paga $10.000 con --no confirm).</p><p class="al">alias: dv</p>.help .divorce</div></div><div class="cmd "><b>.gambling</b><small>&lt;nombre|posición|todos&gt;</small><div class="hint"><p>Le tira la timba al poder de tus personajes: sube o baja 1–37%.</p><p class="al">alias: g gamble</p>.help .gambling</div></div><div class="cmd "><b>.harem</b><small>[@persona]</small><div class="hint"><p>Muestra tu harem (o el de otra persona) con poder y valor.</p><p class="al">alias: hm</p>.help .harem</div></div><div class="cmd "><b>.marry</b><small>[@persona]</small><div class="hint"><p>Propone matrimonio (necesitas un anillo) o acepta la propuesta pendiente.</p><p class="al">alias: mg</p>.help .marry</div></div><div class="cmd "><b>.reclamar</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Reclama el personaje pendiente de este grupo (responde a su ficha para elegir uno).</p><p class="al">alias: c claim</p>.help .reclamar</div></div><div class="cmd "><b>.regalar</b><small>@persona &lt;personaje&gt;</small><div class="hint"><p>Le regala un personaje de tu harem por nombre (con un número regala plata). Para elegirlo por posición, usa .regalarp.</p><p class="al">alias: gift gf</p>.help .regalar</div></div><div class="cmd "><b>.regalarp</b><small>@persona &lt;posición&gt;</small><div class="hint"><p>Le regala el personaje de tu harem indicado por posición (1 = el más valioso).</p><p class="al">alias: giftpos gfp</p>.help .regalarp</div></div><div class="cmd "><b>.rw</b><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Saca un personaje al azar para reclamarlo (cuesta $1.000; boleto o tarjeta pueden cubrirlo).</p><p class="al">alias: rollchar</p>.help .rw</div></div><div class="cmd "><b>.vender</b><small>&lt;nombre|1|1 3 5|1-4|todos&gt;</small><div class="meta"><span class="tag g">GRUPO</span></div><div class="hint"><p>Vende personajes de tu harem por el 75% de su precio.</p><p class="al">alias: sell vd</p>.help .vender</div></div></div>
+        <div class="more">Consultar: <b>.help social</b></div>
+        <div class="leg"><span class="tag a">ADMIN</span>administradores<span class="tag m">MOD</span>moderadores<span class="tag d">DUEÑO</span>solo dueño<span class="tag g">GRUPO</span>solo en grupos<span>· toca un comando para ver su ficha</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="nav">
+    <button type="button" class="nb up" aria-label="Sección anterior">◀</button>
+    <div class="mid"></div>
+    <button type="button" class="nb down" aria-label="Sección siguiente">▶</button>
+    <i class="prog" aria-hidden="true"><i></i><b></b></i>
+  </div>
+</div>
+<script>(function(){
+var R=document.querySelector(".idk");if(!R)return;
+var P=[].slice.call(R.querySelectorAll(".pg")),T=[].slice.call(R.querySelectorAll(".tab"));
+var stage=R.querySelector(".stage"),strip=R.querySelector(".tabs"),mid=R.querySelector(".mid");
+var upBtn=R.querySelector(".up"),downBtn=R.querySelector(".down"),progEl=R.querySelector(".prog");
+var SFX=["ドン","ババッ","ズバッ","ゴゴゴ","キラ","ドキ","パッ","ガーン"];
+P.forEach(function(p,k){var s=k>0&&p.querySelector(".hero .sfx");if(s)s.textContent=SFX[(k-1)%SFX.length]});
+var cur=0,ensureCp=function(){},skipPag=false;
+
+
+var AC=null,master=null,noiseBuf=null,FX=null,mute=false,lastT=0,ready=false;
+try{mute=localStorage.getItem("idkbot_sonido")==="0"}catch(e){}
+function mkNoise(c){var n=Math.floor(c.sampleRate*.5),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(var i=0;i<n;i++)d[i]=Math.random()*2-1;return b}
+ 
+var TOQUE="pf/A/9//AAAmAFMAgwCwANYA6wDxAOYAyQCgAHEAQQAIANL/pP94/1z/Uv9S/2//nf/S/w4ASAB2AJQAowChAJEAdABTADQAFAD4/+D/zf+8/7D/rP+t/7T/v//E/8z/1P/N/8z/0v/P/83/1//d/+D/4v/k/+j/8v8DABsAKAAzADQAJgAWAAQA9P/v/+//8v/8/wgAGAAsAEAATgBUAFYAWABWAFEARgAuAA4A4P+o/3//aP9n/3//uv9ZAPsBnwVXDJAWniPCMYo+pUejSzdKJkS5Og4vjSG2Eaj++ue7zqq1SqDukc6MR5HQnaavp8Nw17Hp9Pk8CIcUkB7rJRcqzSofKHoiqhqgER4Ihf7w9I/r4eLM22bXaNbQ2OzdjOSG6xTyDPjC/ZsDmwlMD+kTwBadF9YWBBW/EmMQBA51C5sIdQUqAgj/Y/xv+kz59PhM+Tb6jPsp/e3+sQBiAvADVAWRBpkHUQipCI4IAwgpBx8G9QTEA5oCcwFYAFD/b/7K/Wj9Sv1m/aL98P1d/uj+j/9LABYB2QF+AvcCSgN3A38DbQNCA/8CqAJKAuABdQETAcAAcwAzAAMA1f+s/4X/XP8//y//JP8k/y3/Pf9X/23/hf+n/8j/7P8TACwAPgBJAEgARABGAEYARgBAAC4AFgD4/9z/yv+//7f/uP/A/8//4P/6/xMAKAA7AEQARAA8ACwAGQAEAOz/1f/H/8D/x//X/+//EAArAEAASQBTAFQATABJAEEAMwApACYAHgAWABgAGQAeACkAMwA2ADkAQwBJAEkAUQBWAFQAUABIADgAIwADAOT/z//E/73/uP+v/6T/nf+c/5//pf+y/8T/3P/3/xAALABMAGYAeQCIAIkAgQBxAFkAQwAuABEA9//i/8//vf+v/6T/nf+c/53/ov+q/7T/xP/X/+f/+v8OACAAMwBIAFQAWQBgAFwATgBDADEAGwAJAPr/6v/g/9r/0P/N/9D/0v/X/93/4v/l/+f/7f/3/wEACwATABQAGAAZABYAEwARABEAEAAMAAkACQAIAAMABAAEAAMAAwADAAEAAQAEAAYAAQD9/wAAAQABAP//AAABAAAA/f///wEAAQAAAP3///8BAAAA//8AAAAAAAD/////AQABAP////8AAAAAAQD///z/AAABAP///////wAAAAD//wAAAAD//wAAAAD//wEAAQAAAAAAAAAAAP///f8AAAAA/////wAAAQABAP////8BAAAAAAAAAAAAAAAAAP//AAABAAAAAAADAAAAAAABAAQAAwD///3/AAAAAAAAAQABAAAA/////wEAAwABAAAAAAABAAMAAwAAAAEAAwADAP//AAADAAAA//8BAAMAAQAAAAEAAwABAAMABgAEAAEAAQAAAAAAAQD//wAAAQD/////AwADAAEABAABAAAAAwABAP//AQD/////AwAAAP3/AAAAAAEAAwADAAMAAwADAAEAAAABAAQAAwADAAEA//8BAAMAAAAAAAEAAQAAAAAA//8AAAQAAQAAAAMAAAD9////AAABAAEA//8AAAAA//8BAAQAAQD9/wAAAwD///z/AQABAAAAAQABAAAA///6//3/AwADAAEAAQABAAEAAAD//wAAAQABAAAA/P/9/////////wEAAAD/////AAABAAEAAAD//wAAAQD/////AAABAAAAAAD9//z/AAADAP///f8BAAMAAQADAAAAAAABAP3///8DAP////8DAP///P/9////AAAAAAAA/////wEAAAAAAAQAAwABAAQAAQD//wQAAwABAAMAAAACAAUAAAD//wEA//8AAAIAAQAAAAEABAAEAAEAAQACAAEAAgACAAAAAAD//wAAAgAAAAEAAwAAAP///v/8////AgD9//3/AAD/////AQD////////9/wAAAAAAAAAAAgAAAAEAAAD//wAAAAD//wAAAAD+/wAA//8AAAIAAQAAAP//AAAAAAAAAAD/////AAAAAP///////wAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+function toqueBuf(c){
+  if(c._toq!==undefined)return c._toq;
+  try{
+    var bin=atob(TOQUE),n=bin.length>>1,b=c.createBuffer(1,n,48000),d=b.getChannelData(0);
+    for(var i=0;i<n;i++){var v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>32767)v-=65536;d[i]=v/32768}
+    c._toq=b;
+  }catch(e){c._toq=null}
+  return c._toq;
+}
+function mk(c,out,nb){
+  
+
+  var bus=c.createGain(),dry=c.createGain(),wet=c.createGain(),lp=c.createBiquadFilter(),room=null;
+  lp.type="lowpass";lp.frequency.value=9500;lp.Q.value=.5;dry.gain.value=1;wet.gain.value=.16;
+  bus.connect(dry);dry.connect(lp);lp.connect(out);
+  try{
+    var n=Math.floor(c.sampleRate*.28),ir=c.createBuffer(2,n,c.sampleRate);
+    for(var ch=0;ch<2;ch++){var d=ir.getChannelData(ch);for(var i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3.2)}
+    room=c.createConvolver();room.buffer=ir;bus.connect(wet);wet.connect(room);room.connect(lp);
+  }catch(e){}
+  function env(g,t,a,v,d){g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d)}
+  function r(x,p){return x*(1-(p||.05)+Math.random()*2*(p||.05))}
+   
+  function sine(t,f,dur,vol,dest,att){
+    var o=c.createOscillator(),g=c.createGain(),a=att||.002;
+    o.type="sine";o.frequency.setValueAtTime(f,t);env(g,t,a,vol,dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+a+dur+.03);
+  }
+   
+  function thump(t,f0,f1,dur,vol,dest){
+    var o=c.createOscillator(),g=c.createGain();
+    o.type="sine";o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur*.6);
+    env(g,t,.004,vol,dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+.05);
+  }
+   
+  function campana(t,f,vol,dest){
+    var PR=[1,2.76,5.4,8.93],VO=[1,.5,.22,.1],DU=[.55,.32,.18,.1],i;
+    for(i=0;i<PR.length;i++)sine(t,f*PR[i],DU[i],vol*VO[i],dest,.0015);
+  }
+  function pan(){
+    var v=Math.random()*.5-.25;
+    if(c.createStereoPanner){var p=c.createStereoPanner();p.pan.value=v;p.connect(bus);return p}
+    return bus;
+  }
+  function src(t,dur,dest,vol,att){
+    var s=c.createBufferSource(),g=c.createGain();s.buffer=nb;s.loop=true;
+    env(g,t,att||.001,vol,dur);s.connect(g);g.connect(dest);s.start(t,Math.random()*.3);s.stop(t+dur+(att||.001)+.02);
+  }
+  function res(t,f,q,vol,dest){
+    var b=c.createBiquadFilter(),g=c.createGain();
+    b.type="bandpass";b.frequency.value=f;b.Q.value=q;g.gain.value=vol;
+    b.connect(g);g.connect(dest);src(t,.005,b,1,.0006);
+  }
+   
+  function papel(t,dur,vol,up,dest){
+    var s=c.createBufferSource(),bp=c.createBiquadFilter(),hp=c.createBiquadFilter(),g=c.createGain(),pasos=Math.max(4,Math.round(dur*45)),i;
+    s.buffer=nb;s.loop=true;
+    bp.type="bandpass";bp.Q.value=.7;bp.frequency.setValueAtTime(up?1400:3000,t);bp.frequency.exponentialRampToValueAtTime(up?3600:1300,t+dur);
+    hp.type="highpass";hp.frequency.value=900;
+    g.gain.setValueAtTime(.0001,t);
+    for(i=1;i<pasos;i++){var k=i/pasos,forma=Math.sin(Math.PI*k);g.gain.linearRampToValueAtTime(Math.max(.0001,vol*forma*(.35+Math.random()*.65)),t+dur*k)}
+    g.gain.linearRampToValueAtTime(.0001,t+dur);
+    s.connect(bp);bp.connect(hp);hp.connect(g);g.connect(dest);s.start(t,Math.random()*.3);s.stop(t+dur+.02);
+    var cr=2+Math.floor(dur*18);
+    for(i=0;i<cr;i++){
+      var tc=t+Math.random()*dur,hf=c.createBiquadFilter();hf.type="highpass";hf.frequency.value=4500;hf.connect(dest);
+      src(tc,.003,hf,vol*(.5+Math.random()*.6),.0005);
+    }
+  }
+  var F={
+     
+    tok:function(t,k,a){
+      k=k||1;a=a||1;
+      var tb=toqueBuf(c);
+      if(tb){
+        var s=c.createBufferSource(),g=c.createGain(),pn=null;
+        s.buffer=tb;s.playbackRate.value=r(k,.04);g.gain.value=.55*a*(.92+Math.random()*.16);
+        s.connect(g);
+        if(c.createStereoPanner){pn=c.createStereoPanner();pn.pan.value=Math.random()*.4-.2;g.connect(pn);pn.connect(lp)}else g.connect(lp);
+        s.start(t);
+        thump(t,r(260*k,.05),r(120*k,.05),.09,.1*a,bus);
+        return;
+      }
+      var p=pan(),f=r(640*k,.04);
+      res(t,f,80,40*a,p);res(t,f*2.4,90,22*a,p);res(t,f*4.3,100,10*a,p);
+      var lp2=c.createBiquadFilter();lp2.type="lowpass";lp2.frequency.value=380;lp2.connect(p);src(t,.03,lp2,2.6*a,.001);
+    },
+     
+    tik:function(t,a){
+      a=a||1;var p=pan();
+      res(t,r(3700,.05),55,6*a,p);res(t,r(5600,.05),65,3*a,p);
+      res(t+.011,r(4300,.05),60,3.5*a,p);res(t+.011,r(6400,.05),70,1.8*a,p);
+    },
+     
+    swish:function(t,up){papel(t,.15,.7,up,pan())},
+     
+    don:function(t){
+      var p=pan(),lp2=c.createBiquadFilter();lp2.type="lowpass";lp2.frequency.value=220;lp2.connect(p);
+      src(t,.16,lp2,7,.002);res(t,62,10,110,p);res(t,118,12,70,p);res(t,190,14,35,p);
+      papel(t+.005,.18,.35,false,p);
+      thump(t,125,40,.42,.5,p);
+      F.tok(t+.004,.55,.6);
+    },
+     
+    rumble:function(t){
+      var p=pan(),lp2=c.createBiquadFilter(),s2=c.createBufferSource(),g=c.createGain();
+      lp2.type="lowpass";lp2.frequency.value=170;lp2.connect(p);
+      s2.buffer=nb;s2.loop=true;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(5,t+.34);g.gain.exponentialRampToValueAtTime(.0001,t+.85);
+      s2.connect(g);g.connect(lp2);s2.start(t,Math.random()*.3);s2.stop(t+.9);
+      res(t+.02,58,9,30,p);res(t+.02,84,10,18,p);
+      sine(t,52,.9,.26,p,.28);sine(t,78,.7,.12,p,.3);
+    },
+     
+    pon:function(t){F.tok(t,1,1);F.tok(t+.095,1.45,.9);campana(t+.1,1568,.03,bus)}
+  };
+   
+  F.pag=function(t,up,k){k=k||1;
+    papel(t,.24,.55,up,pan());F.tok(t+.02,(up?.85:.95)*k,.4);
+    thump(t+.16,(up?150:190)*k,(up?90:120)*k,.12,.07,bus);
+  };
+   
+  F.abre=function(t,lv){F.tok(t,1.15,.8);papel(t+.012,.09,.35,true,pan());campana(t+.03,2093,.012,bus);if(lv)F.sello(t+.02,lv)};
+   
+  F.sello=function(t,lv){thump(t,170-lv*28,52,.16+lv*.04,.1+lv*.03,bus);F.tok(t,.55,.35);if(lv>2)campana(t+.05,880,.02,bus)};
+   
+  F.dado=function(t){var i,n=7;for(i=0;i<n;i++)F.tok(t+i*.038+Math.random()*.01,.85+Math.random()*.5,.26+.12*i/n);
+    papel(t,.2,.25,true,pan());F.tok(t+.3,.75,.85);thump(t+.3,140,70,.14,.1,bus);campana(t+.31,2093,.022,bus);campana(t+.4,2793,.016,bus)};
+   
+  F.tecla=function(t,del){if(del)F.tok(t,1.9,.16);else F.tik(t,.3+Math.random()*.15)};
+   
+  F.busca=function(t){papel(t,.1,.22,true,pan());F.tik(t+.05,.5)};
+  F.nada=function(t){F.tok(t,.62,.5);F.tok(t+.11,.5,.4);thump(t+.11,110,60,.16,.08,bus)};
+   
+  F.filtro=function(t,i){F.tok(t,.95+(i||0)*.1,.6);F.tik(t+.02,.35)};
+  F.limpia=function(t){papel(t,.1,.3,false,pan());F.tik(t+.06,.6)};
+   
+  F.hit=function(t){F.tok(t,1.35,.35);campana(t,2349,.016,bus)};
+  F.cierra=function(t){papel(t,.08,.3,false,pan());F.tok(t+.01,.7,.7)};
+   
+  F.chis=function(t,k){k=k||1;F.tik(t,1);F.tok(t+.045,1.6*k,.5);campana(t+.03,2637*k,.02,bus)};
+   
+  F.golpe=function(t){F.don(t);campana(t+.05,1760,.03,bus);campana(t+.12,2349,.025,bus)};
+   
+  F.kira=function(t){var n=[1318.5,1760,2349.3,3136],i;for(i=0;i<n.length;i++)campana(t+i*.065,n[i],.055-i*.005,bus)};
+  return F;
+}
+
+
+var CASC_GAP=.03;
+function cascadaBuf(c,m){
+  var tb=toqueBuf(c);if(!tb)return null;
+  var sr=48000,len=Math.ceil((m*CASC_GAP+.04)*sr),buf=c.createBuffer(2,len,sr),L=buf.getChannelData(0),Rt=buf.getChannelData(1),src=tb.getChannelData(0),k,i;
+  for(k=0;k<m;k++){
+    var pos=Math.max(0,Math.round((k*CASC_GAP+(Math.random()-.5)*.004)*sr)),rate=.9+.3*(k/Math.max(1,m-1))+(Math.random()-.5)*.05,
+        g=(.17+.13*Math.random())*(k===m-1?1.25:1),pn=(Math.random()-.5)*.6,gl=g*Math.cos((pn+1)*Math.PI/4),gr=g*Math.sin((pn+1)*Math.PI/4);
+    for(i=0;;i++){
+      var x=i*rate,i0=Math.floor(x),f=x-i0;if(i0+1>=src.length||pos+i>=len)break;
+      var v=src[i0]*(1-f)+src[i0+1]*f;L[pos+i]+=v*gl;Rt[pos+i]+=v*gr;
+    }
+  }
+  return buf;
+}
+function cascada(n,base){
+  if(mute||n<2)return;
+  try{
+    if(!sInit())return;
+    var b=cascadaBuf(AC,Math.min(n,17));if(!b)return;
+    var s=AC.createBufferSource();s.buffer=b;s.connect(master);s.start(AC.currentTime+Math.max(.005,base||.09));
+  }catch(e){}
+}
+
+
+var T0=Date.now();
+function introSnd(){
+  if(mute)return;
+  var c=sInit();if(!c||!FX)return;
+  function agenda(){
+    if(c.state!=="running"||!intro)return;
+    var el=(Date.now()-T0)/1000,j;
+    function at(ts,fn){var d=ts-el;if(d>-.05)fn(c.currentTime+Math.max(.005,d),Math.max(.005,d))}
+    at(.30,function(t){FX.don(t)});
+    at(.80,function(t){FX.tok(t,.7,1)});
+    at(1.00,function(t){FX.rumble(t)});
+  }
+  var pr=c.resume&&c.resume();
+  if(pr&&pr.then)pr.then(agenda,function(){});else agenda();
+}
+
+
+function salidaSnd(){
+  if(mute)return;
+  try{
+    var c=AC;if(!c||!FX||c.state!=="running")return;
+    var t=c.currentTime,j;
+    FX.swish(t+.01,true);
+    for(j=0;j<8;j++)FX.tik(t+.25+j*.085,.6);
+    cascada(P[0].querySelectorAll(".te").length,.29);
+    FX.kira(t+.55);
+  }catch(e){}
+}
+function sInit(){
+  if(AC){if(AC.state==="suspended"){try{AC.resume()}catch(e){}}return AC}
+  try{
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
+    AC=new C();var comp=AC.createDynamicsCompressor();try{comp.threshold.value=-20;comp.knee.value=22;comp.ratio.value=5;comp.attack.value=.004;comp.release.value=.16}catch(e){}master=AC.createGain();master.gain.value=.7;
+    master.connect(comp);comp.connect(AC.destination);noiseBuf=mkNoise(AC);FX=mk(AC,master,noiseBuf);
+    if(AC.state==="suspended"){try{AC.resume()}catch(e){}}
+  }catch(e){AC=null;FX=null}
+  return AC;
+}
+var NOTHR={don:1,pag:1,dado:1,chis:1,golpe:1,busca:1,nada:1};
+function play(name,a,b){
+  if(mute)return;
+  try{
+    if(!sInit()||!FX)return;
+    var now=Date.now();if(now-lastT<28&&!NOTHR[name])return;lastT=now;
+    FX[name](AC.currentTime+.005,a,b);
+  }catch(e){}
+}
+["pointerdown","touchstart","click","keydown"].forEach(function(ev){R.addEventListener(ev,function(){sInit()},{capture:true,passive:true})});
+var sndBtn=R.querySelector(".snd");
+if(sndBtn){
+  sndBtn.classList.toggle("off",mute);sndBtn.setAttribute("aria-pressed",mute?"false":"true");
+  sndBtn.addEventListener("click",function(e){
+    e.stopPropagation();mute=!mute;sndBtn.classList.toggle("off",mute);sndBtn.setAttribute("aria-pressed",mute?"false":"true");
+    try{localStorage.setItem("idkbot_sonido",mute?"0":"1")}catch(x){}
+    if(!mute)play("pon")
+  });
+}
+document.addEventListener("visibilitychange",function(){
+  if(!AC)return;
+  try{if(document.hidden)AC.suspend();else AC.resume()}catch(e){}
+});
+ 
+R.addEventListener("click",function(e){
+  var t=e.target;if(!t||!t.closest||t.closest(".snd")||t.closest(".hint"))return;
+  var c=t.closest(".cmd");
+  if(c){var cl=c.classList;play(cl.contains("open")?"cierra":"abre",cl.contains("d")?3:cl.contains("m")?2:cl.contains("a")?1:0);return}
+  if(t.closest(".qx,.hx"))return play("limpia");
+  if(t.closest(".dado"))return;
+  var fb=t.closest(".flt .fc");if(fb)return play("filtro",[].indexOf.call(fb.parentNode.children,fb));
+  if(t.closest(".fc,.hib"))return play("tik");
+  if(t.closest(".hik"))return play("pon");
+},true);
+ 
+var lastSH=0;
+function fit(){var sh=(window.screen&&screen.height)||0;if(!sh||sh===lastSH)return;lastSH=sh;if(sh>400)R.style.setProperty("--minh",Math.round(sh*.875)+"px")}
+function goTop(){
+  try{window.scrollTo({top:0,left:0,behavior:"instant"})}catch(e){try{window.scrollTo(0,0)}catch(x){}}
+  try{
+    var se=document.scrollingElement;if(se)se.scrollTop=0;
+    document.documentElement.scrollTop=0;if(document.body)document.body.scrollTop=0;
+    for(var n=R.parentNode;n;n=n.parentNode||n.host)if(n.nodeType===1&&n.scrollTop)n.scrollTop=0;
+  }catch(e){}
+}
+fit();window.addEventListener("resize",fit);
+function pad(n){return n<10?"0"+n:""+n}
+
+
+
+
+function vib(p){try{if(navigator.vibrate)return navigator.vibrate(p)}catch(e){}}
+var vibPend=0;
+function vibIni(p){
+  if(vib(p)===false&&!vibPend){vibPend=p;R.addEventListener("pointerup",function f(){R.removeEventListener("pointerup",f,true);var q=vibPend;vibPend=0;if(q)vib(q)},true)}
+}
+var SWAP_MS=200,swapT=0,after=null,rt=[];
+ 
+function rep(l){rt.forEach(clearTimeout);rt=l.map(function(ms){return setTimeout(goTop,ms)})}
+function subir(){
+  goTop();
+  try{var h=R.querySelector(".hd");if(h)h.focus({preventScroll:false})}catch(e){}
+  try{R.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"})}catch(e){try{R.scrollIntoView(true)}catch(x){}}
+}
+function aplicar(){
+  swapT=0;
+  P.forEach(function(p,k){p.classList.toggle("on",k===cur)});
+  R.classList.remove("swap");
+  subir();
+  var f=after;after=null;
+  if(f)f();else rep([0,70,180])
+}
+function show(i,fn){
+  var prev=cur;cur=(i+P.length)%P.length;if(ready)R.classList.toggle("back",i<prev);
+  if(ready){fxWarp(3);if(skipPag)skipPag=false;else play("pag",cur<prev,P.length>1?.9+.3*cur/(P.length-1):1);cascada(P[cur].querySelectorAll(cur===0?".te":".cmd:not(.off)").length,.09+SWAP_MS/1000)}
+  T.forEach(function(t,k){t.classList.toggle("on",k===cur);if(k===cur)t.setAttribute("aria-current","page");else t.removeAttribute("aria-current")});
+  if(ready){vib(15);R.classList.add("swap");subir();rep([40,90,140]);clearTimeout(swapT);after=fn||null;swapT=setTimeout(aplicar,SWAP_MS)}
+  else{P.forEach(function(p,k){p.classList.toggle("on",k===cur)});goTop()}
+  var t=T[cur];if(t&&strip.scrollTo)strip.scrollTo({left:t.offsetLeft-(strip.clientWidth-t.offsetWidth)/2,behavior:"smooth"});
+  mid.textContent="";
+  var a=document.createElement("b"),b=document.createElement("span");
+  if(cur===0){a.textContent="目次";a.lang="ja";b.textContent="toca una sección"}
+  else{a.textContent=pad(cur)+"/"+pad(P.length-1);b.textContent=".help "+(P[cur].getAttribute("data-clave")||"")}
+  mid.appendChild(a);mid.appendChild(b);
+   
+  if(progEl)progEl.style.setProperty("--p",P.length>1?(cur/(P.length-1)).toFixed(4):0);
+  if(ready&&cur===0&&!intro)contar(260)
+}
+R.addEventListener("click",function(e){
+  var g=e.target.closest("[data-go]");
+  if(g){show(parseInt(g.getAttribute("data-go"),10)||0);return}
+  if(e.target.closest(".hint"))return;
+  var c=e.target.closest(".cmd");if(c){c.classList.toggle("open");if(c.classList.contains("open"))ensureCp(c);c.setAttribute("aria-expanded",c.classList.contains("open")?"true":"false")}
+});
+
+ 
+[].forEach.call(R.querySelectorAll(".te,.cmd"),function(el){el.setAttribute("role","button");el.tabIndex=0;if(el.classList.contains("cmd"))el.setAttribute("aria-expanded","false")});
+R.addEventListener("keydown",function(e){
+  var t=e.target;if(!t||t.getAttribute("role")!=="button")return;
+  if(e.key==="Enter"||e.key===" "){e.preventDefault();t.click()}
+});
+
+ 
+upBtn.addEventListener("click",function(){show(cur-1)});
+downBtn.addEventListener("click",function(){show(cur+1)});
+
+
+
+var x0=0,y0=0;
+stage.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x0=t.clientX;y0=t.clientY},{passive:true});
+stage.addEventListener("touchend",function(e){var t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;
+  if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.6)show(dx<0?cur+1:cur-1)},{passive:true});
+
+
+
+function norm(t){t=(t||"").toLowerCase();return t.normalize?t.normalize("NFD").replace(/[\u0300-\u036f]/g,""):t}
+var IDX=null,PRE=/^[.\/#*!]/;
+function idx(){
+  if(IDX)return IDX;
+  IDX=[];
+  P.forEach(function(p,k){if(!k)return;var em=(T[k].querySelector(".e")||{}).textContent||"",st=(p.querySelector("h2")||{}).textContent||"";
+    [].forEach.call(p.querySelectorAll(".cmd"),function(c){
+      var n=c.querySelector("b"),u=c.querySelector("small"),h=c.querySelector(".hint"),dp=h&&h.querySelector("p:not(.al)"),al=h&&h.querySelector("p.al"),
+          nm=n?n.textContent:"",us=u?u.textContent:"",ds=dp?dp.textContent:"",as=al?al.textContent.replace(/^\s*alias:\s*/i,""):"";
+      IDX.push({el:c,sec:k,em:em,i:IDX.length,name:nm,uso:us,desc:ds,nk:norm(nm).replace(PRE,""),ak:norm(as),
+        aw:norm(as).split(/[\s,;|]+/).map(function(w){return w.replace(PRE,"")}).filter(Boolean),
+        key:norm(nm+" "+us+" "+ds+" "+as+" "+st)})})});
+  return IDX;
+}
+ 
+function dist(a,b,max){
+  var la=a.length,lb=b.length,p2=null,p1=[],c,i,j,mn,v,cost;
+  if(Math.abs(la-lb)>max)return max+1;
+  for(j=0;j<=lb;j++)p1[j]=j;
+  for(i=1;i<=la;i++){
+    c=[i];mn=i;
+    for(j=1;j<=lb;j++){
+      cost=a.charCodeAt(i-1)===b.charCodeAt(j-1)?0:1;
+      v=Math.min(p1[j]+1,c[j-1]+1,p1[j-1]+cost);
+      if(i>1&&j>1&&a.charCodeAt(i-1)===b.charCodeAt(j-2)&&a.charCodeAt(i-2)===b.charCodeAt(j-1))v=Math.min(v,p2[j-2]+1);
+      c[j]=v;if(v<mn)mn=v;
+    }
+    if(mn>max)return max+1;
+    p2=p1;p1=c;
+  }
+  return p1[lb];
+}
+function parecido(r,v,md){
+  var d=dist(v,r.nk,md),w=r.nk.length>v.length?dist(v,r.nk.slice(0,v.length),md):md+1,k,y;
+  if(w<d)d=w;
+  for(k=0;k<r.aw.length&&d>0;k++){y=dist(v,r.aw[k],md);if(y<d)d=y}
+  return d;
+}
+function rank(r,v){var n=r.nk;return n===v?0:n.indexOf(v)===0?1:n.indexOf(v)>=0?2:r.ak.indexOf(v)>=0?3:4}
+ 
+function marcar(el,t,tk){
+  var nt=norm(t),rg=[],k,x,p,m,last=0,out=[];
+  if(!t||nt.length!==t.length){el.textContent=t||"";return}
+  for(k=0;k<tk.length;k++){x=tk[k];if(!x)continue;p=nt.indexOf(x);while(p>=0){rg.push([p,p+x.length]);p=nt.indexOf(x,p+x.length)}}
+  if(!rg.length){el.textContent=t;return}
+  rg.sort(function(a,b){return a[0]-b[0]||b[1]-a[1]});
+  rg.forEach(function(g){if(out.length&&g[0]<=out[out.length-1][1]){if(g[1]>out[out.length-1][1])out[out.length-1][1]=g[1]}else out.push([g[0],g[1]])});
+  el.textContent="";
+  out.forEach(function(g){
+    if(g[0]>last)el.appendChild(document.createTextNode(t.slice(last,g[0])));
+    m=document.createElement("mark");m.textContent=t.slice(g[0],g[1]);el.appendChild(m);last=g[1]});
+  if(last<t.length)el.appendChild(document.createTextNode(t.slice(last)));
+}
+var sr=R.querySelector(".sr"),q=R.querySelector(".q"),qx=R.querySelector(".qx"),res=R.querySelector(".res"),wrap=R.querySelector(".toc-wrap"),sug=document.createElement("div"),pend=0;
+sug.className="sug";sr.parentNode.insertBefore(sug,res);
+var nada=false;
+function buscar(){
+  if(pend){try{cancelAnimationFrame(pend)}catch(e){}pend=0}
+  var raw=q.value,v=norm(raw.trim().replace(PRE,"")).replace(/\s+/g," "),found=[],fz=false,tk,L,r,i,j,ok,md,d,fr,h,n,z;
+  var was=res.classList.contains("on");
+  sr.classList.toggle("has",!!raw);
+  res.textContent="";
+  if(!v){nada=false;res.classList.remove("on");wrap.style.display="";sug.style.display="";return}
+  wrap.style.display="none";sug.style.display="none";res.classList.add("on");res.classList.toggle("fresh",!was);
+  L=idx();tk=v.split(" ");
+  for(i=0;i<L.length;i++){
+    r=L[i];ok=true;
+    for(j=0;j<tk.length;j++)if(r.key.indexOf(tk[j])<0){ok=false;break}
+    if(ok){r.s=rank(r,v);found.push(r)}
+  }
+  if(!found.length&&v.length>=3){
+    md=v.length<=5?1:v.length<=8?2:3;
+    for(i=0;i<L.length;i++){r=L[i];d=parecido(r,v,md);if(d<=md){r.s=d;found.push(r)}}
+    fz=found.length>0;
+  }
+  found.sort(function(a,b){return (a.s-b.s)||(a.i-b.i)});
+  n=found.length;fr=document.createDocumentFragment();
+  h=document.createElement("div");h.className="cnt";
+  h.textContent=fz?"¿QUISISTE DECIR…? · "+n:n+(n===1?" RESULTADO":" RESULTADOS");fr.appendChild(h);
+  if(!n){z=document.createElement("div");z.className="none";z.textContent="nada con \""+raw.trim()+"\" · prueba con otra palabra";fr.appendChild(z)}
+  found.slice(0,40).forEach(function(r,ri){
+    var row=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small"),em=document.createElement("i"),
+        sub=r.uso||(r.desc.length>90?r.desc.slice(0,88)+"…":r.desc);
+    row.className="row";row.style.setProperty("--k",Math.min(ri,12));row.setAttribute("role","button");row.tabIndex=0;row.setAttribute("data-k",r.i);
+    marcar(b,r.name,fz?[]:tk);marcar(sm,sub,fz?[]:tk);em.textContent=r.em;
+    row.appendChild(b);row.appendChild(sm);row.appendChild(em);fr.appendChild(row)});
+  if(n>40){var m=document.createElement("div");m.className="cnt";m.textContent="… AFINA LA BÚSQUEDA PARA VER MÁS";fr.appendChild(m)}
+  res.appendChild(fr);
+  if(!n){if(!nada)play("nada");nada=true}else{if(nada||!was)play("busca");nada=false}
+}
+ 
+function irA(r){
+  if(P[r.sec]._set)P[r.sec]._set("all");
+  r.el.classList.add("open");ensureCp(r.el);r.el.setAttribute("aria-expanded","true");
+  show(r.sec,function(){
+    r.el.classList.remove("hit");void r.el.offsetWidth;r.el.classList.add("hit");play("hit");setTimeout(function(){var bb=r.el.getBoundingClientRect();fxRip(bb.left+bb.width/2,bb.top+bb.height/2)},60);
+    var y=Math.max(0,r.el.getBoundingClientRect().top+(window.pageYOffset||document.documentElement.scrollTop||0)-80);
+    try{window.scrollTo({top:y,left:0,behavior:"instant"})}catch(e){try{window.scrollTo(0,y)}catch(x){}}})
+}
+ 
+ 
+var CAN=false;
+try{localStorage.setItem("idkbot_t","1");CAN=localStorage.getItem("idkbot_t")==="1";localStorage.removeItem("idkbot_t")}catch(e){}
+var HK="idkbot_busquedas",hist=[],lastRnd=-1;
+try{hist=JSON.parse(localStorage.getItem(HK)||"[]");if(!Array.isArray(hist))hist=[]}catch(e){hist=[]}
+hist=hist.filter(function(x){return typeof x==="string"&&x}).slice(0,5);
+function guardaHist(t){
+  t=(t||"").trim().slice(0,30);if(!CAN||t.length<2)return;
+  hist=[t].concat(hist.filter(function(x){return x!==t})).slice(0,5);
+  try{localStorage.setItem(HK,JSON.stringify(hist))}catch(e){}
+  pintaSug()
+}
+function pintaSug(){
+  var d=document.createElement("button"),e=document.createElement("span"),x;
+  sug.textContent="";
+  d.type="button";d.className="fc dado";e.textContent="🎲";d.appendChild(e);d.appendChild(document.createTextNode("SORPRÉNDEME"));sug.appendChild(d);
+  if(CAN)hist.forEach(function(t){var b=document.createElement("button");b.type="button";b.className="fc hs";b.setAttribute("data-q",t);b.textContent="↺ "+t;sug.appendChild(b)});
+  if(CAN&&hist.length){x=document.createElement("button");x.type="button";x.className="fc hx";x.setAttribute("aria-label","Borrar búsquedas recientes");x.textContent="✕";sug.appendChild(x)}
+}
+function sorprende(){
+  var L=idx(),pub=L.filter(function(r){var c=r.el.classList;return !(c.contains("a")||c.contains("m")||c.contains("d"))}),pool=pub.length>1?pub:L,r,t=0;
+  if(!pool.length)return;
+  do{r=pool[Math.floor(Math.random()*pool.length)]}while(pool.length>1&&r.i===lastRnd&&++t<6);
+  lastRnd=r.i;skipPag=true;play("dado");irA(r)
+}
+sug.addEventListener("click",function(e){
+  var t=e.target.closest&&e.target.closest("button");if(!t)return;
+  if(t.classList.contains("dado"))sorprende();
+  else if(t.classList.contains("hs")){q.value=t.getAttribute("data-q")||"";buscar()}
+  else if(t.classList.contains("hx")){hist=[];try{localStorage.removeItem(HK)}catch(x){}pintaSug()}
+});
+pintaSug();
+res.addEventListener("click",function(e){
+  var row=e.target.closest&&e.target.closest(".row"),r=row&&IDX&&IDX[parseInt(row.getAttribute("data-k"),10)];
+  if(!r)return;
+  guardaHist(q.value);irA(r)
+});
+q.addEventListener("focus",function(){idx()},{once:true});
+q.addEventListener("input",function(e){play("tecla",/^delete/.test((e&&e.inputType)||""));if(!pend)pend=requestAnimationFrame(buscar)});
+q.addEventListener("keydown",function(e){
+  if(e.key==="Enter"){if(pend)buscar();var f=res.querySelector(".row");if(f){e.preventDefault();q.blur();f.click()}}
+  else if(e.key==="Escape"&&q.value){q.value="";buscar()}
+});
+qx.addEventListener("click",function(){q.value="";buscar();q.focus()});
+document.addEventListener("keydown",function(e){if(e.target&&e.target.tagName==="INPUT")return;if(e.key==="ArrowLeft")show(cur-1);else if(e.key==="ArrowRight")show(cur+1)});
+ 
+[].forEach.call(R.querySelectorAll(".toc .te"),function(e,i){if(i>16)e.classList.add("na");else e.style.setProperty("--k",i)});
+P.forEach(function(p){[].forEach.call(p.querySelectorAll(".grid .cmd"),function(e,i){if(i>=14)e.classList.add("na");else e.style.setProperty("--k",i)})});
+ 
+P.forEach(function(p,k){
+  if(!k)return;
+  var cs=[].slice.call(p.querySelectorAll(".cmd")),grid=p.querySelector(".grid");if(!grid||cs.length<2)return;
+  function kind(c){return c.classList.contains("d")?"d":c.classList.contains("m")?"m":c.classList.contains("a")?"a":"p"}
+  var n={p:0,a:0,m:0,d:0,g:0};
+  cs.forEach(function(c){n[kind(c)]++;if(c.querySelector(".tag.g"))n.g++});
+  var tipos=["p","a","m","d"].filter(function(t){return n[t]>0});
+  if(tipos.length<2&&!(n.g>0&&n.g<cs.length))return;
+  var L={all:"TODOS",p:"PÚBLICOS",a:"ADMIN",m:"MOD",d:"DUEÑO",g:"GRUPO"},keys=["all"].concat(tipos);
+  if(n.g>0&&n.g<cs.length)keys.push("g");
+  var box=document.createElement("div");box.className="flt";
+  function set(f){
+    cs.forEach(function(c){var ok=f==="all"||(f==="g"?!!c.querySelector(".tag.g"):kind(c)===f);c.classList.toggle("off",!ok)});
+    [].forEach.call(box.children,function(b){b.classList.toggle("on",b.getAttribute("data-f")===f)})
+  }
+  keys.forEach(function(f){
+    var b=document.createElement("button"),i=document.createElement("i");
+    b.type="button";b.className="fc";b.setAttribute("data-f",f);
+    b.appendChild(document.createTextNode(L[f]));i.textContent=f==="all"?cs.length:n[f];b.appendChild(i);
+    b.addEventListener("click",function(){set(f)});
+    box.appendChild(b)});
+  grid.parentNode.insertBefore(box,grid);set("all");p._set=set;
+});
+
+
+
+(function(){
+  function viejo(t){
+    var ta=document.createElement("textarea"),ok=false;
+    ta.value=t;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;left:-9999px;top:0;opacity:0";
+    R.appendChild(ta);
+    try{ta.select();ta.setSelectionRange(0,t.length);ok=document.execCommand("copy")}catch(e){}
+    R.removeChild(ta);return ok
+  }
+  function marca(btn,ok,t){
+    btn.classList.toggle("ok",ok);btn.textContent=ok?"✓ COPIADO":"NO SE PUDO · COPIA: "+t;
+    clearTimeout(btn._t);btn._t=setTimeout(function(){btn.classList.remove("ok");btn.textContent=btn._l||"COPIAR"},ok?1300:3500);
+    if(ok){var bb=btn.getBoundingClientRect();fxRip(bb.left+bb.width/2,bb.top+bb.height/2);play("chis",btn.classList.contains("cps")?.9:btn._l==="COPIAR USO"?1.12:1);chispa(btn)}
+  }
+  function mkb(txt,lab){var b=document.createElement("button");b.type="button";b.className="cp";b.textContent=b._l=lab;b.setAttribute("data-t",txt);return b}
+  ensureCp=function(c){
+    var h=c.querySelector(".hint");if(!h||h.querySelector(".cpr"))return;
+    var n=c.querySelector("b"),u=c.querySelector("small"),nm=n?n.textContent.trim():"",us=u?u.textContent.trim():"",row=document.createElement("div");
+    if(!nm)return;
+    row.className="cpr";row.appendChild(mkb(nm,"COPIAR"));
+    if(us)row.appendChild(mkb(us.indexOf(nm)===0?us:nm+" "+us,"COPIAR USO"));
+    h.appendChild(row)
+  };
+  P.forEach(function(p,k){
+    if(!k)return;
+    var ch=p.querySelector(".chips"),cl=p.getAttribute("data-clave");if(!ch||!cl)return;
+    var b=document.createElement("button");b.type="button";b.className="chip cps";b.textContent=b._l="⧉ .help "+cl;
+    b.setAttribute("data-t",".help "+cl);b.setAttribute("aria-label","Copiar .help "+cl);ch.appendChild(b)
+  });
+  R.addEventListener("click",function(e){
+    var btn=e.target.closest&&e.target.closest(".cp,.cps");if(!btn)return;
+    e.stopPropagation();
+    var t=(btn.getAttribute("data-t")||"").trim();if(!t)return;
+    try{
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(t).then(function(){marca(btn,true,t)},function(){marca(btn,viejo(t),t)});return}
+    }catch(x){}
+    marca(btn,viejo(t),t)
+  });
+})();
+
+
+
+(function(){
+  var box=R.querySelector(".hi");if(!box)return;
+  var btn=box.querySelector(".hib"),inp=box.querySelector(".hin"),ok=box.querySelector(".hik"),KEY="idkbot_nombre",nombre="";
+  try{nombre=localStorage.getItem(KEY)||""}catch(e){}
+  function limpiar(t){
+    t=(t||"").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").replace(/\s+/g," ").trim();
+    var g;try{g=window.Intl&&Intl.Segmenter?Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(t),function(x){return x.segment}):Array.from(t)}catch(e){g=Array.from(t)}
+    return g.slice(0,24).join("")
+  }
+  function pintar(){
+    btn.textContent="";
+    if(!nombre){btn.textContent="👋 ¿cómo te llamas? · toca aquí";return}
+    var h=new Date().getHours(),s=h>=5&&h<12?"Buenos días":h>=12&&h<19?"Buenas tardes":"Buenas noches";
+    var b=document.createElement("bdi");b.textContent=nombre;
+    btn.appendChild(document.createTextNode(s+", "));btn.appendChild(b);btn.appendChild(document.createTextNode(" ✦"))
+  }
+  function guardar(){
+    nombre=limpiar(inp.value);
+    try{if(nombre)localStorage.setItem(KEY,nombre);else localStorage.removeItem(KEY)}catch(e){}
+    box.classList.remove("edit");pintar()
+  }
+  btn.addEventListener("click",function(){inp.value=nombre;box.classList.add("edit");inp.focus()});
+  ok.addEventListener("click",guardar);
+  inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();guardar()}});
+  pintar()
+})();
+
+
+
+var RM=false;try{RM=!!(window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches)}catch(e){}
+var cvb=[].slice.call(R.querySelectorAll(".cvstats b")),cntT=0,cntId=0;
+cvb.forEach(function(b){b._n=parseInt(b.textContent,10)||0});
+function contar(delay){
+  clearTimeout(cntT);var id=++cntId;
+  if(RM)return;
+  cvb.forEach(function(b){b.textContent="0"});
+  cntT=setTimeout(function(){
+    var t0=Date.now();
+    (function f(){
+      if(id!==cntId)return;
+      var k=Math.min(1,(Date.now()-t0)/700),e=1-Math.pow(1-k,3);
+      cvb.forEach(function(b){b.textContent=Math.round(b._n*e)});
+      if(k<1)requestAnimationFrame(f)
+    })()
+  },delay)
+}
+var cvLogo=R.querySelector(".cv .logo");
+function golpe(){
+  var cv=cvLogo&&cvLogo.parentNode;if(!cv)return;
+  vib(22);play("golpe");fxWarp(2.5);
+  if(RM)return;
+  cvLogo.classList.remove("hit");void cvLogo.offsetWidth;cvLogo.classList.add("hit");
+  var b=document.createElement("i");b.className="burst";b.setAttribute("aria-hidden","true");cv.appendChild(b);
+  setTimeout(function(){if(b.parentNode)b.parentNode.removeChild(b)},700);
+  if(cv.querySelectorAll(".sfx.pop").length<3){
+    var s=document.createElement("b");s.className="sfx pop";s.lang="ja";s.setAttribute("aria-hidden","true");
+    s.textContent=SFX[Math.floor(Math.random()*SFX.length)];
+    s.style.left=(6+Math.random()*62)+"%";s.style.top=Math.round(Math.random()*40)+"px";
+    s.style.setProperty("--r",Math.round(Math.random()*30-15)+"deg");
+    cv.appendChild(s);setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s)},1100)
+  }
+}
+if(cvLogo)cvLogo.addEventListener("click",golpe);
+ 
+var KJ={a:"管",m:"監",d:"主"};
+[].forEach.call(R.querySelectorAll(".cmd.a,.cmd.m,.cmd.d"),function(c){
+  var k=c.classList.contains("d")?"d":c.classList.contains("m")?"m":"a",s=document.createElement("i");
+  s.className="sel";s.lang="ja";s.setAttribute("aria-hidden","true");s.textContent=KJ[k];c.appendChild(s)
+});
+ 
+function chispa(btn){
+  var p=btn&&btn.parentNode;if(!p||RM)return;
+  var cx=btn.offsetLeft+btn.offsetWidth/2,i,l,s;
+  for(i=0;i<8;i++){
+    l=document.createElement("i");l.className="ln";l.setAttribute("aria-hidden","true");
+    l.style.left=cx+"px";l.style.top=(btn.offsetTop+btn.offsetHeight/2)+"px";l.style.setProperty("--a",(i*45)+"deg");
+    p.appendChild(l);(function(l){setTimeout(function(){if(l.parentNode)l.parentNode.removeChild(l)},650)})(l)
+  }
+  s=document.createElement("b");s.className="sfx pop cpy";s.lang="ja";s.setAttribute("aria-hidden","true");s.textContent="コピー!";
+  s.style.right="auto";s.style.left=Math.max(0,Math.min(cx-36,p.clientWidth-84))+"px";s.style.top=Math.max(0,btn.offsetTop-22)+"px";
+  s.style.setProperty("--r","-6deg");p.appendChild(s);setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s)},1000)
+}
+
+
+
+var fxB=null,fxF=null,fxG=[],fxAn=[],fxRaf=0,fxLastY=0,fxVel=0,fxTx=0,fxTg=0,fxWv=0,fxRate=1;
+function fxKick(){if(fxB&&!fxRaf)fxRaf=requestAnimationFrame(fxTick)}
+function fxTick(){
+  fxRaf=0;
+  var y=-R.getBoundingClientRect().top,i,g,a,r;
+  fxVel=Math.max(-20,Math.min(20,fxVel*.86+(y-fxLastY)*.14));fxLastY=y;
+  fxTx+=(fxTg-fxTx)*.09;fxWv*=.93;
+  a=Math.abs(fxVel);if(a<.04)fxVel=0;if(fxWv<.02)fxWv=0;
+  for(i=0;i<fxG.length;i++){g=fxG[i];g.el.style.transform="translate3d("+(fxTx*g.k).toFixed(1)+"px,"+(-fxVel*g.k*2.2).toFixed(1)+"px,0)"}
+  r=1+Math.min(a*.3,4)+fxWv;r=Math.round(r*2)/2;
+  if(r!==fxRate){fxRate=r;for(i=0;i<fxAn.length;i++){try{fxAn[i].playbackRate=r}catch(e){}}}
+  if(fxVel||fxWv||Math.abs(fxTg-fxTx)>.2)fxRaf=requestAnimationFrame(fxTick);
+  else if(fxRate!==1){fxRate=1;for(i=0;i<fxAn.length;i++){try{fxAn[i].playbackRate=1}catch(e){}}}
+}
+function fxWarp(p){
+  if(!fxB)return;
+  fxWv=Math.max(fxWv,p||3);
+  var s=fxB.querySelector(".fsl"),w=fxB.querySelector(".fxw");
+  if(s){s.classList.remove("go");void s.offsetWidth;s.classList.add("go")}
+  if(w){w.classList.remove("bump");void w.offsetWidth;w.classList.add("bump")}
+  fxKick();
+}
+function fxRip(cx,cy){
+  if(!fxF||fxF.querySelectorAll(".fr").length>9)return;
+  var r=fxF.getBoundingClientRect(),i,e;
+  for(i=0;i<2;i++){
+    e=document.createElement("i");e.className="fr"+(i?" b":"");e.style.left=(cx-r.left)+"px";e.style.top=(cy-r.top)+"px";fxF.appendChild(e);
+    (function(e){setTimeout(function(){if(e.parentNode)e.parentNode.removeChild(e)},1000)})(e)
+  }
+}
+function fxBuild(){
+  var lite=false,GL=["音","夢","風","影","桜","月","力","魂","闘","星","雷","炎","ド","ゴ","ズ","バ","ン","♪"],tone=R.querySelector(".tone"),back,front;
+  try{lite=(navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||4)<=2}catch(e){}
+  function rn(a,b){return a+Math.random()*(b-a)}
+  function f1(n){return n.toFixed(1)}
+  function glifos(n,smin,smax,dmin,dmax){
+    var o="",k,d;
+    for(k=0;k<n;k++){d=rn(dmin,dmax);o+='<b class="fg" lang="ja" style="left:'+f1(rn(2,90))+'%;font-size:'+Math.round(rn(smin,smax))+'px;--d:'+f1(d)+'s;--dl:-'+f1(rn(0,d))+'s;--sw:'+Math.round(rn(-26,26))+'px">'+GL[Math.floor(Math.random()*GL.length)]+'</b>'}
+    return o
+  }
+  function petalos(n,smin,smax){
+    var o="",k,d;
+    for(k=0;k<n;k++){d=rn(13,22);o+='<i class="fp" style="left:'+f1(rn(2,96))+'%;--s:'+Math.round(rn(smin,smax))+'px;--d:'+f1(d)+'s;--dl:-'+f1(rn(0,d))+'s;--sw:'+Math.round(rn(18,40)*(Math.random()<.5?-1:1))+'px"></i>'}
+    return o
+  }
+  function chispas(n){
+    var o="",k,d;
+    for(k=0;k<n;k++){d=rn(3,6.5);o+='<i class="fk" style="left:'+f1(rn(3,94))+'%;top:'+f1(rn(4,92))+'%;font-size:'+Math.round(rn(9,18))+'px;--d:'+f1(d)+'s;--dl:-'+f1(rn(0,d))+'s">✦</i>'}
+    return o
+  }
+  function estrellas(n){
+    var o="",k,d;
+    for(k=0;k<n;k++){d=rn(7,12);o+='<i class="fs" style="--x:'+f1(rn(2,50))+'%;--y:'+f1(rn(2,60))+'%;--d:'+f1(d)+'s;--dl:-'+f1(rn(0,d))+'s"></i>'}
+    return o
+  }
+  back=document.createElement("div");back.className="fxs";back.setAttribute("aria-hidden","true");
+  back.innerHTML='<div class="fxv">'
+    +'<div class="fxg g0"><i class="fxw"><i class="fxr"></i><i class="fxr2"></i></i></div>'
+    +'<div class="fxg g1"><i class="fxm"></i>'+glifos(lite?4:7,24,40,44,66)+chispas(lite?4:8)+'</div>'
+    +'<div class="fxg g2">'+glifos(lite?3:5,46,78,30,46)+petalos(lite?4:7,6,10)+'</div>'
+    +'<div class="fxg g3">'+glifos(lite?1:3,100,150,22,30)+petalos(lite?3:5,9,15)+'</div>'
+    +'<div class="fxg g4">'+estrellas(lite?2:4)+'<i class="fsl"></i></div>'
+    +'</div>';
+  front=document.createElement("div");front.className="fxs f";front.setAttribute("aria-hidden","true");
+  front.innerHTML='<div class="fxv"><div class="fxg g5">'+petalos(lite?2:3,10,16)+'</div></div>';
+  R.insertBefore(back,tone?tone.nextSibling:R.firstChild);R.insertBefore(front,back.nextSibling);
+  fxB=back.firstChild;fxF=front.firstChild;
+  fxG=[{el:fxB.querySelector(".g0"),k:.15},{el:fxB.querySelector(".g1"),k:.35},{el:fxB.querySelector(".g2"),k:.7},{el:fxB.querySelector(".g3"),k:1.3},{el:fxF.querySelector(".g5"),k:1.9}];
+  fxLastY=-R.getBoundingClientRect().top;
+  requestAnimationFrame(function(){
+    [].forEach.call(R.querySelectorAll(".fxs .fg,.fxs .fp"),function(el){try{var an=el.getAnimations();if(an&&an.length)fxAn.push(an[0])}catch(e){}})
+  });
+  window.addEventListener("scroll",fxKick,{capture:true,passive:true});
+  R.addEventListener("pointerdown",function(e){if(e.button>0)return;fxRip(e.clientX,e.clientY)},{capture:true,passive:true});
+  R.addEventListener("pointermove",function(e){if(e.pointerType!=="mouse")return;fxTg=(e.clientX/(window.innerWidth||400)-.5)*-30;fxKick()},{passive:true});
+  window.addEventListener("deviceorientation",function(e){var g=e.gamma;if(g==null||R.classList.contains("lite"))return;g=Math.max(-25,Math.min(25,g))*-.9;if(Math.abs(g-fxTg)>1.5){fxTg=g;fxKick()}},{passive:true});
+  document.addEventListener("visibilitychange",function(){R.classList.toggle("pz",document.hidden)});
+}
+ 
+function medir(cb){var n=0,t0=performance.now();(function f(t){if(++n<40)return requestAnimationFrame(f);cb((t-t0)/n)})(t0)}
+var fxOn=false;
+function arranca(){
+  if(fxOn)return;fxOn=true;
+  try{if(!RM)fxBuild()}catch(e){fxB=null}
+}
+ 
+var liteOK=false;
+function liteCheck(){
+  if(liteOK)return;liteOK=true;
+  try{setTimeout(function(){medir(function(ms){if(ms>24)R.classList.add("lite")})},600)}catch(e){}
+}
+
+
+function precalentar(paso,fin,delay){
+  var cola=[],k=0,n,ok=false;
+  try{ok=!!(window.CSS&&CSS.supports&&CSS.supports("content-visibility","hidden"))}catch(e){}
+  if(ok)P.forEach(function(p,i){
+    if(!i)return;
+    cola.push(function(){
+      if(p.classList.contains("on"))return;
+      p.classList.add("warm");void p.offsetHeight;p.classList.remove("warm")
+    })
+  });
+  cola.push(function(){idx()});
+  cola.push(function(){arranca()});
+  n=cola.length;
+  function sig(){
+    try{cola[k]()}catch(e){}
+    k++;paso(k,n);
+    if(k>=n){fin();return}
+    if(window.requestIdleCallback)requestIdleCallback(sig,{timeout:120});else setTimeout(sig,24)
+  }
+  setTimeout(sig,delay||0)
+}
+
+
+
+var intro=R.querySelector(".intro");
+var INTRO_MIN=1800,INTRO_MAX=7000,minOK=false,warmOK=false,introOut=0,ldI=null,ldS=null;
+function endIntro(){clearTimeout(introOut);if(intro&&intro.parentNode)intro.parentNode.removeChild(intro);intro=null;R.classList.remove("hold")}
+function soltar(rapido){
+  if(!intro||introOut)return;
+  if(rapido){
+    vib(34);play("don");cascada(P[0].querySelectorAll(".te").length,.09);
+    P[0].style.setProperty("--base","0s");endIntro();contar(150);
+    setTimeout(function(){P[0].style.removeProperty("--base")},1800);setTimeout(liteCheck,900);
+    return
+  }
+  P[0].style.setProperty("--base",".29s");
+  R.classList.remove("hold");intro.classList.add("out");
+  introOut=setTimeout(endIntro,650);
+  salidaSnd();contar(250);
+  setTimeout(function(){P[0].style.removeProperty("--base")},1900);setTimeout(liteCheck,1200)
+}
+function chequea(){if(minOK&&warmOK)soltar()}
+function paso(k,n){
+  if(!intro)return;
+  if(ldI)ldI.style.setProperty("--w",(k/n).toFixed(3));
+  if(ldS)ldS.textContent=k>=n?"LISTO":"CARGANDO "+k+"/"+n
+}
+var INTRO_HORAS=6,reciente=false;
+try{var ts=parseInt(localStorage.getItem("idkbot_intro")||"0",10)||0;reciente=ts>0&&Date.now()-ts<INTRO_HORAS*3600000;if(!reciente)localStorage.setItem("idkbot_intro",""+Date.now())}catch(e){}
+if(intro){
+  if(reciente||(window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches))endIntro();
+  else{
+    ldI=intro.querySelector(".ld i");ldS=intro.querySelector(".ld span");
+    R.classList.add("hold");
+    introSnd();
+    intro.addEventListener("click",function(){soltar(true)});
+    setTimeout(function(){minOK=true;chequea()},INTRO_MIN);
+    setTimeout(function(){soltar()},INTRO_MAX)
+  }
+}
+show(0);ready=true;
+if(intro)precalentar(paso,function(){warmOK=true;chequea()},400);
+else{precalentar(function(){},liteCheck,0);contar(300)}
+if(intro){setTimeout(function(){if(intro)vibIni(34)},300);setTimeout(function(){if(intro)vibIni([60,40,60])},1000)}else vibIni(22);
+})();</script>

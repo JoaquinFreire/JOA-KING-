@@ -119,6 +119,8 @@ let txt = `
 > 𓃦 Responde a una nota de voz para aplicarle un efecto local.
  ✿  *#ejecutar* + [HTML] o respondiendo a un mensaje con HTML
 > 𓃦 Enviar una mini-app interactiva para WhatsApp Android.
+ ✿  *#ejecutar2* + [HTML] o respondiendo a un mensaje con HTML
+> Enviar una mini-app con la presentación AIRich de los juegos.
  ✿  *%codi* {respondiendo a un mensaje}
 > 𓃦 Extraer el codigo de un mensaje citado.
  ✿  *%intcode <nombre> + <seccion> + <descripcion>* {owner; respondiendo a HTML o .txt}
@@ -187,14 +189,36 @@ let txt = `
 > 𓃦 Realizar búsquedas por Google.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
+╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('GAMES')}✰*.:｡✧*.｡:｡*.｡✱ ───
+> ✿ Juegos para jugar directo desde el chat.
+ ✿  *%arkanoid • %arkanoid2*
+> Rompé los bloques en Arkanoid o probá su segunda versión.
+ ✿  *%flappy • %flappy2*
+> Volá entre obstáculos en Flappy Bird o su segunda versión.
+ ✿  *%ajedrez • %bomberman • %tateti • %tatetipro*
+> Elegí entre ajedrez, Bomberman y dos versiones de tatetí.
+ ✿  *%astajump • %dinorunner • %mario*
+> Saltá con Asta, corré con Dino Runner o jugá la aventura de Mario.
+ ✿  *%colorrush • %neondodge • %kartrush*
+> Poné a prueba tus reflejos, esquivá obstáculos y corré en Kart Rush.
+ ✿  *%golfito • %poupenales • %torresalien*
+> Jugá al golf, pateá penales o defendé las torres.
+ ✿  *%memoria • %memorama • %snake • %viborita*
+> Encontrá las parejas o jugá las dos versiones de la viborita.
+ ✿  *%topgames [juego]*
+> Consultá quién tiene el récord y las medallas Top 1.
+ ✿  *%salvapantallas*
+> Abrí una pausa animada con frases y diseño de JOA-KING.
+ ✿  *%akinator*
+> Jugá Akinator en español respondiendo sus preguntas.
+ ✿  *%geocapi • %geomundi*
+> Adiviná capitales o países y ganá aura.
+╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
+
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('FUN')}✰*.:｡✧*.｡:｡*.｡✱ ───
-> ✿ Juegos y comandos para divertirse.
+> ✿ Comandos para divertirse.
  ✿  *.screenw • .screenwsp*
 > 𓃦 Recrear una vista aproximada del grupo con los mensajes recientes que recibió el bot.
- ✿  *%arkanoid*
-> 𓃦 Jugar Arkanoid: rompe los bloques y supera 10 niveles.
- ✿  *%flappy*
-> 𓃦 Jugar Flappy Bird: toca o pulsa espacio para volar.
  ✿  *%topt [tema] • %top3 • %top5 • %top10 • %top20 [tema]*
 > 𓃦 Armar un top aleatorio mencionando a integrantes del grupo.
  ✿  *%misexo hombre|mujer*
@@ -213,20 +237,8 @@ let txt = `
 > 𓃦 Probar compatibilidad entre usuarios.
  ✿  *%pregunta • %preguntar <pregunta>*
 > 𓃦 Consultar al oráculo y recibir una respuesta aleatoria.
- ✿  *%akinator*
-> Jugar Akinator en español respondiendo sus preguntas.
- ✿  *%geocapi*
-> 𓃦 Adivinar la capital de un país o provincia argentina; quien acierte primero gana 1000 de aura.
- ✿  *%geomundi*
-> 𓃦 Adivinar el país resaltado en el mapa y ganar 2000 de aura.
  ✿  *%parejavotada*
 > 𓃦 Votar por una pareja formada con integrantes que registraron su género; hasta 12 opciones por el límite de WhatsApp. Requiere que el bot sea administrador.
- ✿  *%casinom <cantidad>*
-> 𓃦 Apostar hasta 500 de la moneda configurada en Mudae: podés duplicarla o perder la apuesta.
- ✿  *%retom <apuesta> • %retom <apuesta> entrar*
-> 𓃦 Abrir o unirse a un reto con la moneda de Mudae; todos apuestan lo mismo y eligen del 1 al 10.
- ✿  *%retom iniciar • %retom número <1-10>*
-> 𓃦 Quien creó el reto inicia la ronda; se reparte el pozo entre quienes acierten.
  ✿  *%reinicio parejavotada*
 > 𓃦 Reiniciar los tiempos y cancelar la ronda actual para pruebas (solo owner principal).
  ✿  *%formarpnormal [cantidad]*
@@ -409,6 +421,12 @@ let txt = `
 > ✿ Coleccioná personajes en este grupo.
  ✿  *%menumudae*
 > 𓃦 Ver comandos e instrucciones de Mudae.
+ ✿  *%casinom <cantidad>*
+> Apostar hasta 500 de la moneda configurada en Mudae: podés duplicarla o perder la apuesta.
+ ✿  *%retom <apuesta> • %retom <apuesta> entrar*
+> Abrir o unirse a un reto con la moneda de Mudae; todos apuestan lo mismo y eligen del 1 al 10.
+ ✿  *%retom iniciar • %retom número <1-10>*
+> Quien creó el reto inicia la ronda; se reparte el pozo entre quienes acierten.
  ✿  *%list mudae hechizos*
 > Ver las diez cartas temporales, sus efectos y quien las tiene.
  ✿  *%rw • %quitarpj • %regalarpj • %suertepj*
@@ -592,6 +610,8 @@ tools: 'UTILITIES',
 fun: 'FUN',
 diversion: 'FUN',
 diversiones: 'FUN',
+game: 'GAMES',
+games: 'GAMES',
 perfil: 'PROFILES',
 perfiles: 'PROFILES',
 profile: 'PROFILES',
@@ -606,7 +626,7 @@ const sectionName = sectionAliases[requestedSection]
 if (!sectionName) {
 return conn.reply(
   m.chat,
-  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sockets*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor* o *${usedPrefix}menu mudae*.`,
+  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor* o *${usedPrefix}menu mudae*.`,
   m
 )
 }

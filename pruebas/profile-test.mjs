@@ -140,5 +140,25 @@ await profileHandler(message(sender), {
 })
 assert.match(sent.at(-1).content.caption, /🌎 País: \*Perú\*/, 'el modo automático debe detectar el prefijo peruano')
 
+global.db.data.gameLeaderboard = {
+  records: {
+    flappy2: {
+      game: 'flappy2',
+      name: 'Alice',
+      score: 250,
+      jid: sender,
+      chat: '120363000000000001@g.us',
+      updatedAt: Date.now(),
+    },
+  },
+  sessions: {},
+}
+await profileHandler(message(sender), {
+  conn,
+  participants: [{ id: sender, phoneNumber: '5191111111111' }],
+  usedPrefix: '%',
+})
+assert.match(sent.at(-1).content.caption, /🏅 Flappy 2/, 'el perfil debe mostrar una medalla por cada récord vigente')
+
 console.log('Todos los tests de perfil pasaron')
 await fs.rm(mudaeDataDirectory, { recursive: true, force: true })

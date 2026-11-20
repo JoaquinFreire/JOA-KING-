@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>Tres en línea — Duelo táctico</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#19263b;--line:#34445d;--text:#edf3ff;--muted:#9aabc4;--blue:#65b7ff;--pink:#ff7799;--green:#70dfb0;--gold:#ffd479}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#20395b 0,transparent 55%),var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;padding:22px}
+.wrap{max-width:1000px;margin:auto}.top{text-align:center;margin:6px 0 22px}.eyebrow{color:var(--blue);font-size:.75rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase}.top h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.05;margin:8px 0}.top p{color:var(--muted);margin:8px auto;max-width:600px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px;align-items:start}.panel{background:linear-gradient(160deg,#17243a,#101a2b);border:1px solid #2b3c55;border-radius:20px;padding:18px;box-shadow:0 16px 45px #0004}
+.boardpanel{min-width:0}.status{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:15px}.phase{font-weight:800}.hint{color:var(--muted);font-size:.9rem}.turn{display:flex;align-items:center;gap:8px;font-weight:750}.dot{width:12px;height:12px;border-radius:50%;display:inline-block}.dot.x{background:var(--blue);box-shadow:0 0 14px #65b7ff88}.dot.o{background:var(--pink);box-shadow:0 0 14px #ff779988}
+.board{--n:3;position:relative;width:min(100%,620px);aspect-ratio:1;margin:0 auto;display:grid;grid-template-columns:repeat(var(--n),1fr);grid-template-rows:repeat(var(--n),1fr);padding:8px}
+.edge-layer{position:absolute;inset:8px;pointer-events:none;width:calc(100% - 16px);height:calc(100% - 16px);overflow:visible}
+.cell{position:relative;z-index:1;display:grid;place-items:center;min-width:0;min-height:0;border:0;background:transparent;padding:0;cursor:pointer;border-radius:50%;-webkit-tap-highlight-color:transparent}
+.cell:focus-visible{outline:3px solid var(--gold);outline-offset:-5px}
+.node{width:clamp(30px,7.2vw,58px);height:clamp(30px,7.2vw,58px);border-radius:50%;display:grid;place-items:center;background:#263750;border:2px solid #7185a2;box-shadow:0 3px 10px #0005;transition:.15s}
+.cell:hover .node{border-color:#c2d9f7;transform:scale(1.08)}.cell.selected .node{outline:4px solid var(--gold);outline-offset:3px}.cell.valid .node{border-color:var(--green);box-shadow:0 0 0 5px #70dfb022}.cell.last .node{box-shadow:0 0 0 4px #ffd47955}
+.piece{width:76%;height:76%;border-radius:50%;display:grid;place-items:center;font-size:clamp(16px,3.6vw,30px);font-weight:900;color:#091321;box-shadow:inset 0 2px 5px #fff7,0 4px 10px #0005}
+.piece.x{background:linear-gradient(145deg,#a6dcff,#4daaff)}.piece.o{background:linear-gradient(145deg,#ffb0c2,#ff668e)}
+.board.won .cell.winline .node{outline:4px solid var(--gold);outline-offset:3px}
+.score{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}.scorebox{background:#0c1626;border:1px solid #293b54;border-radius:13px;padding:11px 13px}.scorebox strong{display:block;font-size:1.3rem}.scorebox small{color:var(--muted)}
+.side{display:grid;gap:14px}.section-title{font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:850;margin:0 0 10px}
+.field{display:grid;gap:6px;margin:11px 0}.field label{font-size:.9rem;color:#c8d5e8}.field select{width:100%;background:#0b1627;color:var(--text);border:1px solid #3a4d68;border-radius:10px;padding:11px;font:inherit}
+button{font:inherit}.btn{border:1px solid #3a4d68;background:#20314a;color:var(--text);border-radius:11px;padding:10px 13px;font-weight:750;cursor:pointer;transition:.15s}.btn:hover{filter:brightness(1.15);transform:translateY(-1px)}.btn.primary{background:linear-gradient(135deg,#2388d8,#426fe0);border:0}.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:13px}.actions .primary{grid-column:1/-1}
+.message{background:#0c1626;border:1px solid #2c405c;border-radius:13px;padding:12px;color:#d9e6f8;font-size:.92rem;min-height:62px}.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:.83rem;margin-top:12px}.legend span{display:flex;align-items:center;gap:6px}
+.rules{color:var(--muted);font-size:.87rem;margin:0;padding-left:18px}.rules li{margin:6px 0}.tag{display:inline-block;color:var(--green);background:#70dfb015;border:1px solid #70dfb044;border-radius:7px;padding:2px 7px;font-size:.75rem;font-weight:800}
+.footer{text-align:center;color:#71839e;font-size:.78rem;margin:18px 0 4px}
+@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}.side{grid-template-columns:1fr 1fr}.side .panel:first-child{grid-column:1/-1}.board{width:min(100%,560px)}}
+@media(max-width:440px){.side{grid-template-columns:1fr}.side .panel:first-child{grid-column:auto}.panel{padding:14px}.status{align-items:flex-start}.node{width:clamp(27px,8vw,43px);height:clamp(27px,8vw,43px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div class="eyebrow">Duelo táctico · 1 jugador vs IA</div><h1>Tres en línea</h1><p>Colocá tus fichas, después movelas por el tablero. No gana quien llega primero: gana quien piensa mejor.</p></header>
+<div class="layout">
+<main class="panel boardpanel">
+  <div class="status"><div><div class="phase" id="phase">Fase 1 · Colocación</div><div class="hint" id="subphase">Colocá todas tus fichas en puntos vacíos.</div></div><div class="turn" id="turn"><i class="dot x"></i><span>Tu turno</span></div></div>
+  <div class="board" id="board" aria-label="Tablero de juego"></div>
+  <div class="score">
+    <div class="scorebox"><small><span style="color:var(--blue)">●</span> Tus fichas</small><strong id="playerCount">0 / 3</strong></div>
+    <div class="scorebox"><small><span style="color:var(--pink)">●</span> Fichas IA</small><strong id="aiCount">0 / 3</strong></div>
+  </div>
+  <div class="legend"><span><i class="dot x"></i> Vos</span><span><i class="dot o"></i> IA</span><span>🟡 Seleccionada</span><span>🟢 Movimiento posible</span></div>
+</main>
+<aside class="side">
+ <section class="panel">
+  <h2 class="section-title">Configuración</h2>
+  <div class="field"><label for="size">Tamaño del tablero</label><select id="size"><option value="3">3 × 3 · formar 3</option><option value="4">4 × 4 · formar 4</option><option value="5">5 × 5 · formar 5</option></select></div>
+  <div class="field"><label for="mode">Regla de movimiento</label><select id="mode"><option value="connected">Conectado · líneas del tablero</option><option value="free">Libre · cualquier punto vacío</option></select></div>
+  <div class="field"><label for="difficulty">Dificultad de la IA</label><select id="difficulty"><option value="easy">Fácil · comete errores</option><option value="normal" selected>Normal · piensa y bloquea</option><option value="hard">Difícil · estrategia avanzada</option></select></div>
+  <div class="field"><label for="starter">Quién comienza</label><select id="starter"><option value="random" selected>Al azar</option><option value="human">Yo</option><option value="ai">La IA</option></select></div>
+  <div class="actions"><button class="btn primary" id="newGame">Nueva partida</button><button class="btn" id="undo">Deshacer</button><button class="btn" id="resetScore">Reiniciar marcador</button></div>
+ </section>
+ <section class="panel">
+  <h2 class="section-title">Qué tenés que hacer</h2>
+  <ol class="rules"><li><b>Colocación:</b> cada uno pone N fichas, donde N es el tamaño del tablero.</li><li><b>Movimiento:</b> cuando están todas, seleccioná una ficha tuya y luego un punto vacío.</li><li><b>Conectado:</b> podés ir arriba, abajo, izquierda o derecha, si existe ese punto.</li><li><b>Libre:</b> podés saltar a cualquier punto vacío.</li><li><b>Victoria:</b> alineá N fichas en horizontal, vertical o en cualquiera de las dos diagonales largas.</li></ol>
+ </section>
+ <section class="panel"><h2 class="section-title">Estado de la partida</h2><div class="message" id="message" aria-live="polite">Preparando el tablero…</div></section>
+</aside>
+</div>
+<div class="footer">Hecho para jugar · La partida no termina en empate: las fichas siguen moviéndose hasta que alguien gane.</div>
+</div>
+<script>
+(() => {
+const $=id=>document.getElementById(id);
+let N=3, board=[], phase='place', turn='h', selected=null, valid=[], gameOver=false, history=[], wins={h:0,a:0}, lastMove=null, aiTimer=null, moveNo=0;
+const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+function diagonalNeighbors(i){
+ let [r,c]=rc(i), center=Math.floor(N/2);
+ // The special diagonal links connect the four corners with the central point.
+ // On even-sized boards there is no single center point, so diagonals are omitted.
+ if(N%2===0)return [];
+ const mid=idx(center,center), corners=[idx(0,0),idx(0,N-1),idx(N-1,0),idx(N-1,N-1)];
+ if(i===mid)return corners;
+ if(corners.includes(i))return [mid];
+ return [];
+}
+const idx=(r,c)=>r*N+c, rc=i=>[Math.floor(i/N),i%N];
+function neighbors(i){
+ let [r,c]=rc(i);
+ const straight=dirs.map(([dr,dc])=>[r+dr,c+dc]).filter(([y,x])=>y>=0&&x>=0&&y<N&&x<N).map(([y,x])=>idx(y,x));
+ return [...new Set([...straight,...diagonalNeighbors(i)])];
+}
+function lines(){
+ let out=[];
+ for(let r=0;r<N;r++)out.push(Array.from({length:N},(_,c)=>idx(r,c)));
+ for(let c=0;c<N;c++)out.push(Array.from({length:N},(_,r)=>idx(r,c)));
+ out.push(Array.from({length:N},(_,i)=>idx(i,i)));
+ out.push(Array.from({length:N},(_,i)=>idx(i,N-1-i)));
+ return out;
+}
+function count(p){return board.filter(x=>x===p).length}
+function winner(b=board){for(const line of lines()){if(b[line[0]] && line.every(i=>b[i]===b[line[0]]))return b[line[0]]}return null}
+function snapshot(){return {board:[...board],phase,turn,selected,gameOver,lastMove,moveNo}}
+function save(){history.push(snapshot());if(history.length>80)history.shift()}
+function restore(s){board=[...s.board];phase=s.phase;turn=s.turn;selected=s.selected;gameOver=s.gameOver;lastMove=s.lastMove;moveNo=s.moveNo;valid=[];render()}
+function say(t){$('message').textContent=t}
+function render(){
+ const el=$('board');el.style.setProperty('--n',N);el.innerHTML='';el.classList.toggle('won',!!winner());
+ const ns=Array.from({length:N*N},(_,i)=>neighbors(i));
+ // Draw the grid connections behind the points.
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','edge-layer');svg.setAttribute('viewBox',`0 0 ${N} ${N}`);svg.setAttribute('preserveAspectRatio','none');
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(c<N-1){let l=document.createElementNS(svg.namespaceURI,'line');l.setAttribute('x1',c+.5);l.setAttribute('y1',r+.5);l.setAttribute('x2',c+1.5);l.setAttribute('y2',r+.5);svg.appendChild(l)}if(r<N-1){let l=document.createElementNS(svg.namespaceURI,'line');l.setAttribute('x1',c+.5);l.setAttribute('y1',r+.5);l.setAttribute('x2',c+.5);l.setAttribute('y2',r+1.5);svg.appendChild(l)}if(N%2===1){let mid=Math.floor(N/2),isCenter=r===mid&&c===mid;if(isCenter){for(const [rr,cc] of [[0,0],[0,N-1],[N-1,0],[N-1,N-1]]){let l=document.createElementNS(svg.namespaceURI,'line');l.setAttribute('x1',c+.5);l.setAttribute('y1',r+.5);l.setAttribute('x2',cc+.5);l.setAttribute('y2',rr+.5);svg.appendChild(l)}}}}
+ svg.querySelectorAll('line').forEach(l=>{l.setAttribute('stroke','#526985');l.setAttribute('stroke-width',N===5?'.025':'.035');l.setAttribute('stroke-linecap','round')});el.appendChild(svg);
+ for(let i=0;i<N*N;i++){let b=document.createElement('button');b.className='cell';b.type='button';b.setAttribute('aria-label',`Fila ${rc(i)[0]+1}, columna ${rc(i)[1]+1}${board[i]?' ocupada por '+(board[i]==='h'?'vos':'la IA'):' vacía'}`);
+ if(selected===i)b.classList.add('selected');if(valid.includes(i))b.classList.add('valid');if(lastMove===i)b.classList.add('last');
+ if(winner()&&lines().some(l=>l.every(j=>board[j]===winner())&&l.includes(i)))b.classList.add('winline');
+ let node=document.createElement('span');node.className='node';if(board[i]){let p=document.createElement('span');p.className='piece '+(board[i]==='h'?'x':'o');p.textContent=board[i]==='h'?'×':'●';node.appendChild(p)}b.appendChild(node);b.addEventListener('click',()=>clickCell(i));el.appendChild(b)}
+ $('phase').textContent=phase==='place'?'Fase 1 · Colocación':'Fase 2 · Movimiento';
+ $('subphase').textContent=phase==='place'?`Cada jugador debe colocar ${N} fichas.`:(selected===null?'Elegí una ficha tuya para moverla.':'Ahora elegí un punto vacío iluminado en verde.');
+ $('turn').innerHTML=`<i class="dot ${turn==='h'?'x':'o'}"></i><span>${gameOver?(winner()==='h'?'¡Ganaste!':'Ganó la IA'):turn==='h'?'Tu turno':'Turno de la IA'}</span>`;
+ $('playerCount').textContent=`${count('h')} / ${N}`;$('aiCount').textContent=`${count('a')} / ${N}`;
+ $('undo').disabled=history.length===0||gameOver;
+}
+function clickCell(i){
+ if(gameOver||turn!=='h')return;
+ save();
+ if(phase==='place'){
+  if(board[i]){history.pop();return}
+  board[i]='h';lastMove=i;moveNo++;
+  if(checkWin('h'))return finish('h');
+  if(count('h')===N&&count('a')===N){phase='move';say('¡Todas las fichas están en juego! Ahora seleccioná una ficha y movela.')}
+  turn='a';selected=null;render();scheduleAI();return;
+ }
+ if(selected===null){if(board[i]==='h'){selected=i;valid=destinations(i);say('Ficha seleccionada. Elegí uno de los puntos verdes.')}else{history.pop();say('Primero seleccioná una de tus fichas.')}render();return}
+ if(i===selected){selected=null;valid=[];history.pop();say('Selección cancelada.');render();return}
+ if(valid.includes(i)){board[i]='h';board[selected]=null;lastMove=i;moveNo++;selected=null;valid=[];if(checkWin('h'))return finish('h');turn='a';render();scheduleAI();return}
+ if(board[i]==='h'){selected=i;valid=destinations(i);history.pop();say('Seleccionaste otra ficha.');render();return}
+ history.pop();say('Ese punto no es un destino permitido.');render();
+}
+function destinations(i){let list=$('mode').value==='free'?Array.from({length:N*N},(_,j)=>j):neighbors(i);return list.filter(j=>!board[j])}
+function checkWin(p){return winner()===p}
+function finish(p){gameOver=true;wins[p]++;say(p==='h'?'¡Ganaste! Formaste la línea completa.':'La IA consiguió la línea. ¡Probá otra vez!');render();$('message').textContent+=( ` Marcador: vos ${wins.h} · IA ${wins.a}.`);return true}
+function scheduleAI(){clearTimeout(aiTimer);render();aiTimer=setTimeout(aiMove,360)}
+function aiMove(){
+ if(gameOver||turn!=='a')return;
+ save();
+ let move=phase==='place'?choosePlacement():chooseMovement();
+ if(!move){say('La IA está calculando…');return}
+ if(phase==='place'){
+  if(count('a')>=N){turn='h';render();say('La IA ya colocó todas sus fichas.');return}
+  board[move.to]='a';lastMove=move.to;moveNo++;
+  if(checkWin('a'))return finish('a');
+  if(count('h')===N&&count('a')===N){phase='move';say('Comienza la fase de movimiento.')}
+ }
+ else{
+  // Safety check: never overwrite or take a human piece.
+  if(move.from===undefined||board[move.from]!=='a'||board[move.to]!==null){
+   const safeMoves=allMoves(board,'a','move').filter(m=>m.from!==undefined&&board[m.from]==='a'&&board[m.to]===null);
+   move=safeMoves[0];
+  }
+  if(!move){turn='h';render();say('La IA no encontró un movimiento válido. Es tu turno.');return}
+  board[move.from]=null;board[move.to]='a';lastMove=move.to;moveNo++;
+  if(checkWin('a'))return finish('a');
+ }
+ turn='h';selected=null;valid=[];render();say(phase==='place'?'La IA colocó una ficha. Es tu turno.':'La IA movió una ficha. Es tu turno.');
+}
+function choosePlacement(){
+ if(count('a')>=N)return null;
+ let empties=board.map((v,i)=>v?null:i).filter(x=>x!==null), diff=$('difficulty').value;
+ if(diff==='easy'&&Math.random()<.28)return {to:empties[Math.floor(Math.random()*empties.length)]};
+ // Take a win, then prevent an immediate human win.
+ for(const p of ['a','h'])for(const i of empties){let b=[...board];b[i]=p;if(winner(b)===p)return {to:i}}
+ let scored=empties.map(i=>{let b=[...board];b[i]='a';return {to:i,s:staticEval(b,'a')+centerBonus(i)*.35+Math.random()*.08}}).sort((a,b)=>b.s-a.s);
+ return scored[0];
+}
+function centerBonus(i){let [r,c]=rc(i),mid=(N-1)/2;return N-Math.abs(r-mid)-Math.abs(c-mid)}
+function staticEval(b,me){
+ let opp=me==='a'?'h':'a',score=0;
+ for(const l of lines()){let x=0,o=0;for(const i of l){if(b[i]===me)x++;else if(b[i]===opp)o++}
+  if(!o)score+=Math.pow(x,2.7)*3;if(!x)score-=Math.pow(o,2.7)*3;
+  if(x===N)score+=100000;if(o===N)score-=100000;
+ }
+ return score;
+}
+function allMoves(b,p,phaseNow){
+ if(phaseNow==='place'){let out=[];for(let i=0;i<b.length;i++)if(!b[i])out.push({to:i});return out}
+ let out=[];for(let i=0;i<b.length;i++)if(b[i]===p){let dest=$('mode').value==='free'?Array.from({length:b.length},(_,j)=>j):neighbors(i);for(const j of dest)if(!b[j])out.push({from:i,to:j})}return out;
+}
+function apply(b,m,p){let x=[...b];if(m.from!==undefined)x[m.from]=null;x[m.to]=p;return x}
+function immediateMove(b,p,ph){for(const m of allMoves(b,p,ph)){if(winner(apply(b,m,p))===p)return m}return null}
+function chooseMovement(){
+ const diff=$('difficulty').value;
+ if(diff==='easy'&&Math.random()<.22){let ms=allMoves(board,'a','move');return ms[Math.floor(Math.random()*ms.length)]}
+ const win=immediateMove(board,'a','move');if(win)return win;
+ let depth=diff==='hard'?(N===3?5:N===4?3:2):(N===3?3:2);
+ // The AI must block threats with one of its own moves, never copy a human move.
+ let moves=allMoves(board,'a','move')
+   .filter(m=>m.from!==undefined&&board[m.from]==='a'&&board[m.to]===null)
+   .map(m=>{
+     const next=apply(board,m,'a');
+     const humanCanWin=immediateMove(next,'h','move')!==null;
+     return {m,s:moveOrder(board,m,'a')-(humanCanWin?50000:0)};
+   }).sort((x,y)=>y.s-x.s);
+ let best=moves[0]?.m,bestScore=-Infinity,alpha=-Infinity,beta=Infinity;
+ for(const {m} of moves.slice(0,diff==='hard'?24:16)){
+  let b=apply(board,m,'a'),s=minimax(b,depth-1,alpha,beta,'h',1);
+  if(s>bestScore){bestScore=s;best=m}alpha=Math.max(alpha,bestScore)
+ }
+ return best;
+}
+function moveOrder(b,m,p){let x=apply(b,m,p);return staticEval(x,p)+centerBonus(m.to)*.5+(m.from!==undefined?centerBonus(m.from)*-.15:0)}
+const cache=new Map();
+function minimax(b,depth,alpha,beta,p,ply){
+ let w=winner(b);if(w)return w==='a'?100000-ply:-100000+ply;
+ if(depth<=0)return staticEval(b,'a');
+ let key=b.join('')+p+depth+$('mode').value,hit=cache.get(key);if(hit!==undefined)return hit;
+ let ms=allMoves(b,p,'move');if(!ms.length)return staticEval(b,'a');
+ ms.sort((m1,m2)=>moveOrder(b,m2,p)-moveOrder(b,m1,p));
+ let maximizing=p==='a',val=maximizing?-Infinity:Infinity;
+ for(const m of ms.slice(0, N===3?30:12)){
+  let s=minimax(apply(b,m,p),depth-1,alpha,beta,maximizing?'h':'a',ply+1);
+  if(maximizing){val=Math.max(val,s);alpha=Math.max(alpha,val)}else{val=Math.min(val,s);beta=Math.min(beta,val)}
+  if(beta<=alpha)break;
+ }
+ if(cache.size>12000)cache.clear();cache.set(key,val);return val;
+}
+function newGame(){
+ clearTimeout(aiTimer);N=+$('size').value;board=Array(N*N).fill(null);phase='place';selected=null;valid=[];gameOver=false;history=[];lastMove=null;moveNo=0;cache.clear();
+ let s=$('starter').value;turn=s==='random'?(Math.random()<.5?'h':'a'):s==='human'?'h':'a';
+ say(turn==='h'?'¡Empezás vos! Colocá tu primera ficha.':'La IA comienza. Observá su primera jugada.');render();if(turn==='a')scheduleAI();
+}
+$('newGame').addEventListener('click',newGame);
+$('undo').addEventListener('click',()=>{clearTimeout(aiTimer);if(!history.length)return;let steps=turn==='h'?2:1;while(steps--&&history.length)restore(history.pop());say('Se deshizo la última jugada.');render()});
+$('resetScore').addEventListener('click',()=>{wins={h:0,a:0};say('Marcador reiniciado.');newGame()});
+$('size').addEventListener('change',newGame);$('mode').addEventListener('change',newGame);$('difficulty').addEventListener('change',()=>{cache.clear();say('Dificultad actualizada. Se aplica desde los próximos movimientos.')});$('starter').addEventListener('change',newGame);
+newGame();
+})();
+</script>
+</body>
+</html>

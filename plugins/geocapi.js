@@ -230,7 +230,7 @@ handler.init = (conn) => {
 }
 
 handler.help = ['geocapi', 'geomundi']
-handler.tags = ['fun']
+handler.tags = ['games']
 handler.command = ['geocapi', 'geomundi']
 handler.group = true
 

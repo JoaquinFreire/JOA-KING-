@@ -1,0 +1,285 @@
+```
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+body{margin:0;background:transparent;font-family:Arial,sans-serif;color:#eee;touch-action:manipulation}
+*{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;box-sizing:border-box}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes popIcon{0%{transform:scale(.4) rotateY(180deg);opacity:0}100%{transform:scale(1) rotateY(180deg);opacity:1}}
+@keyframes glowPulse{0%{box-shadow:0 0 0 rgba(255,255,255,0)}40%{box-shadow:0 0 22px var(--accent)}100%{box-shadow:0 0 0 rgba(255,255,255,0)}}
+@keyframes shakeCard{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+@keyframes borderSpin{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes popIn{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes confettiFall{0%{transform:translateY(-20px) rotate(0deg);opacity:1}100%{transform:translateY(220px) rotate(360deg);opacity:0}}
+@keyframes badgePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.iconBtn{cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;width:34px;height:34px;border-radius:50%;font-size:15px;display:flex;align-items:center;justify-content:center;transition:transform .15s,background .2s}
+.iconBtn:active{transform:scale(.88)}
+.diffBtn{cursor:pointer;padding:13px 18px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#fff;font-size:13px;font-weight:bold;transition:transform .15s,box-shadow .2s,border-color .2s}
+.diffBtn:active{transform:scale(.93)}
+.card{aspect-ratio:1;cursor:pointer}
+.card-inner{position:relative;width:100%;height:100%;animation:popIn .3s both}
+.card-front,.card-back{position:absolute;inset:0;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:26px;transition:opacity .22s ease,transform .22s ease}
+.card-front{background:linear-gradient(135deg,rgba(108,92,231,.28),rgba(255,255,255,.05));border:1px solid var(--accent);color:var(--accent);font-weight:bold;font-size:18px;animation:breathe 2.4s ease-in-out infinite}
+.card-back{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);opacity:0;transform:scale(.55)}
+.card-inner.flipped .card-front{opacity:0;transform:scale(.55)}
+.card-inner.flipped .card-back{opacity:1;transform:scale(1)}
+.card.matched .card-back{opacity:.55;border-color:var(--accent)}
+.card.matched .card-inner{animation:glowPulse .7s ease}
+.card.wrong .card-inner{animation:shakeCard .35s ease}
+#turnBadge.active{animation:badgePulse 1.1s ease-in-out infinite}
+.confetti{position:absolute;width:6px;height:10px;top:0;border-radius:2px;animation:confettiFall 1s ease-in forwards}
+</style>
+
+<div style="width:100%;max-width:620px;margin:auto;padding:16px;box-sizing:border-box">
+<div id="panel" style="--accent:#6c5ce7;position:relative;background:rgba(15,15,25,.92);border:1px solid rgba(255,255,255,.15);border-radius:16px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.35)">
+<div style="padding:18px 20px;border-bottom:1px solid rgba(255,255,255,.12);display:flex;justify-content:space-between;align-items:center">
+<div><div style="font-size:11px;letter-spacing:1.5px;color:rgba(255,255,255,.45)">JOA-KING</div><div style="font-size:21px;font-weight:bold;background:linear-gradient(90deg,#fff,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent">Memorama</div></div>
+<div style="display:flex;align-items:center;gap:8px">
+<button id="musicBtn" class="iconBtn">🔇</button>
+<div id="turnBadge" style="font-size:11px;padding:6px 12px;border-radius:20px;background:rgba(108,92,231,.25);border:1px solid rgba(108,92,231,.5);color:#c9c2ff;font-weight:bold">TU TURNO</div>
+</div>
+</div>
+<div style="padding:18px;position:relative" id="content">
+
+<div id="scores" style="display:flex;justify-content:space-between;margin-bottom:14px">
+<div style="text-align:center;flex:1"><div style="font-size:10px;letter-spacing:1px;color:rgba(255,255,255,.45)">TÚ</div><div id="pScore" style="font-size:22px;font-weight:bold;color:#fff;transition:transform .15s">0</div></div>
+<div style="text-align:center;flex:1;border-left:1px solid rgba(255,255,255,.12);border-right:1px solid rgba(255,255,255,.12)"><div style="font-size:10px;letter-spacing:1px;color:rgba(255,255,255,.45)">DIFICULTAD</div><div id="diffLabel" style="font-size:14px;font-weight:bold;color:var(--accent);margin-top:4px">—</div></div>
+<div style="text-align:center;flex:1"><div style="font-size:10px;letter-spacing:1px;color:rgba(255,255,255,.45)">BOT</div><div id="bScore" style="font-size:22px;font-weight:bold;color:#fff;transition:transform .15s">0</div></div>
+</div>
+
+<div id="menu" style="text-align:center">
+<div style="font-size:13px;color:rgba(255,255,255,.6);margin-bottom:12px">Elige una dificultad para empezar</div>
+<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+<button data-d="easy" class="diffBtn">Fácil</button>
+<button data-d="medium" class="diffBtn">Medio</button>
+<button data-d="hard" class="diffBtn">Difícil</button>
+</div>
+</div>
+
+<div id="board" style="display:none;grid-gap:8px;position:relative"></div>
+<div id="status" style="display:none;text-align:center;margin-top:12px;font-size:12px;color:rgba(255,255,255,.55)"></div>
+
+</div></div></div>
+<script>
+const panel=document.getElementById('panel'),menu=document.getElementById('menu'),board=document.getElementById('board'),statusEl=document.getElementById('status'),turnBadge=document.getElementById('turnBadge'),pScoreEl=document.getElementById('pScore'),bScoreEl=document.getElementById('bScore'),diffLabel=document.getElementById('diffLabel'),musicBtn=document.getElementById('musicBtn'),content=document.getElementById('content');
+const ICONS=['🍎','🍌','🍇','🍉','🍓','🥝','🍒','🍑','🍍','🥥'];
+const CFG={
+easy:{pairs:6,cols:3,remember:.3,delay:650,label:'Fácil',accent:'#2ecc71'},
+medium:{pairs:8,cols:4,remember:.65,delay:500,label:'Medio',accent:'#f5a623'},
+hard:{pairs:10,cols:5,remember:.95,delay:380,label:'Difícil',accent:'#ff4d6d'}
+};
+let cfg,cards,flipped,locked,pScore,bScore,botMemory,turn,matchedCount,busy;
+
+let actx=null,musicTimer=null,musicOn=false,beatIndex=0;
+const SCALE=[261.63,293.66,329.63,392.00,440.00,523.25];
+const PATTERN=[0,2,4,2,5,4,2,0];
+function ensureAudio(){
+if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
+if(actx.state==='suspended')actx.resume();
+}
+function tone(freq,dur,type,vol){
+ensureAudio();
+let o=actx.createOscillator(),g=actx.createGain();
+o.type=type||'sine';o.frequency.value=freq;
+g.gain.value=0;
+o.connect(g);g.connect(actx.destination);
+let now=actx.currentTime;
+g.gain.linearRampToValueAtTime(vol||.06,now+.015);
+g.gain.exponentialRampToValueAtTime(.0001,now+dur);
+o.start(now);o.stop(now+dur+.05)
+}
+function startMusic(){
+if(musicTimer)return;
+ensureAudio();
+musicOn=true;
+musicBtn.textContent='🔊';
+musicTimer=setInterval(()=>{
+let note=SCALE[PATTERN[beatIndex%PATTERN.length]];
+tone(note,.3,'triangle',.04);
+if(beatIndex%4===0)tone(note/2,.35,'sine',.03);
+beatIndex++
+},340)
+}
+function stopMusic(){
+if(musicTimer){clearInterval(musicTimer);musicTimer=null}
+musicOn=false;
+musicBtn.textContent='🔇';
+if(actx&&actx.state==='running')actx.suspend()
+}
+musicBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();musicOn?stopMusic():startMusic()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic()});
+window.addEventListener('pagehide',stopMusic);
+window.addEventListener('beforeunload',stopMusic);
+function sfxFlip(){tone(520,.08,'square',.035)}
+function sfxMatch(){tone(660,.12,'triangle',.06);setTimeout(()=>tone(880,.16,'triangle',.06),90)}
+function sfxWrong(){tone(160,.25,'sawtooth',.04)}
+function sfxWin(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.22,'triangle',.07),i*130))}
+function sfxLose(){[392,349,294,220].forEach((f,i)=>setTimeout(()=>tone(f,.25,'sawtooth',.05),i*140))}
+
+function bump(el){el.style.transform='scale(1.35)';setTimeout(()=>el.style.transform='scale(1)',150)}
+
+function buildDeck(n){
+let icons=ICONS.slice(0,n);
+let deck=[...icons,...icons];
+for(let i=deck.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+return deck.map((icon,i)=>({id:i,icon,matched:false}))
+}
+
+function start(diff){
+cfg=CFG[diff];
+panel.style.setProperty('--accent',cfg.accent);
+diffLabel.textContent=cfg.label;
+cards=buildDeck(cfg.pairs);
+flipped=[];locked=false;pScore=0;bScore=0;botMemory={};turn='player';matchedCount=0;busy=false;
+pScoreEl.textContent='0';bScoreEl.textContent='0';
+menu.style.display='none';
+board.style.display='grid';
+board.style.gridTemplateColumns='repeat('+cfg.cols+',1fr)';
+statusEl.style.display='block';
+renderBoard();
+setTurn('player');
+startMusic()
+}
+
+function renderBoard(){
+board.innerHTML='';
+cards.forEach(c=>{
+let el=document.createElement('div');
+el.className='card';
+el.dataset.id=c.id;
+el.innerHTML='<div class="card-inner"><div class="card-front">?</div><div class="card-back"></div></div>';
+el.addEventListener('click',()=>onCardClick(c.id));
+board.appendChild(el)
+})
+}
+
+function paintCard(el,c){
+let inner=el.querySelector('.card-inner');
+let back=el.querySelector('.card-back');
+let isFlipped=c.matched||!!flipped.find(f=>f.id===c.id);
+if(isFlipped)back.textContent=c.icon;
+inner.classList.toggle('flipped',isFlipped);
+el.classList.toggle('matched',!!c.matched);
+}
+
+function setTurn(t){
+turn=t;
+turnBadge.textContent=t==='player'?'TU TURNO':'TURNO BOT';
+turnBadge.classList.add('active');
+turnBadge.style.background=t==='player'?'rgba(108,92,231,.25)':'rgba(225,122,122,.22)';
+turnBadge.style.borderColor=t==='player'?'rgba(108,92,231,.5)':'rgba(225,122,122,.5)';
+turnBadge.style.color=t==='player'?'#c9c2ff':'#f0b8b8';
+statusEl.textContent=t==='player'?'Encuentra dos cartas iguales':'El bot está pensando...';
+if(t==='bot')setTimeout(botTurn,cfg.delay)
+}
+
+function onCardClick(id){
+if(turn!=='player'||busy||locked)return;
+let c=cards.find(x=>x.id===id);
+if(c.matched||flipped.find(f=>f.id===id))return;
+flipCard(c);
+if(flipped.length===2){
+locked=true;
+evaluate('player')
+}
+}
+
+function flipCard(c){
+flipped.push(c);
+learnCard(c);
+let el=board.querySelector('[data-id="'+c.id+'"]');
+paintCard(el,c);
+sfxFlip()
+}
+
+function learnCard(c){
+if(Math.random()<cfg.remember)botMemory[c.id]=c.icon;
+else delete botMemory[c.id]
+}
+
+function evaluate(who){
+busy=true;
+let [a,b]=flipped;
+let match=a.icon===b.icon;
+let elA=board.querySelector('[data-id="'+a.id+'"]'),elB=board.querySelector('[data-id="'+b.id+'"]');
+if(!match){elA.classList.add('wrong');elB.classList.add('wrong');sfxWrong()}
+let delay=match?650:2000;
+setTimeout(()=>{
+elA.classList.remove('wrong');elB.classList.remove('wrong');
+if(match){
+a.matched=true;b.matched=true;
+delete botMemory[a.id];delete botMemory[b.id];
+matchedCount++;
+sfxMatch();
+if(who==='player'){pScore++;pScoreEl.textContent=pScore;bump(pScoreEl)}
+else{bScore++;bScoreEl.textContent=bScore;bump(bScoreEl)}
+[a,b].forEach(c=>paintCard(board.querySelector('[data-id="'+c.id+'"]'),c));
+flipped=[];locked=false;busy=false;
+if(matchedCount===cfg.pairs){finish();return}
+setTurn(who)
+}else{
+flipped=[];
+[a,b].forEach(c=>paintCard(board.querySelector('[data-id="'+c.id+'"]'),c));
+locked=false;busy=false;
+setTurn(who==='player'?'bot':'player')
+}
+},delay)
+}
+
+function botTurn(){
+if(matchedCount===cfg.pairs)return;
+let known=Object.entries(botMemory).filter(([id])=>!cards.find(c=>c.id==id).matched);
+let byIcon={};
+known.forEach(([id,icon])=>{byIcon[icon]=byIcon[icon]||[];byIcon[icon].push(id)});
+let pairId=Object.values(byIcon).find(arr=>arr.length>=2);
+let first,second;
+if(pairId){
+first=cards.find(c=>c.id==pairId[0]);
+second=cards.find(c=>c.id==pairId[1]);
+}else{
+let available=cards.filter(c=>!c.matched);
+first=available[Math.floor(Math.random()*available.length)];
+flipCard(first);
+setTimeout(()=>{
+let remembered=Object.entries(botMemory).find(([id,icon])=>id!=first.id&&icon===first.icon&&!cards.find(c=>c.id==id).matched);
+let choices=cards.filter(c=>!c.matched&&c.id!==first.id);
+second=remembered?cards.find(c=>c.id==remembered[0]):choices[Math.floor(Math.random()*choices.length)];
+flipCard(second);
+evaluate('bot')
+},480);
+return
+}
+flipCard(first);
+setTimeout(()=>{flipCard(second);evaluate('bot')},480)
+}
+
+function confettiBurst(){
+let colors=['#6c5ce7','#2ecc71','#f5a623','#ff4d6d','#4fd1ff'];
+for(let i=0;i<26;i++){
+let d=document.createElement('div');
+d.className='confetti';
+d.style.left=Math.random()*100+'%';
+d.style.background=colors[Math.floor(Math.random()*colors.length)];
+d.style.animationDelay=(Math.random()*.3)+'s';
+content.appendChild(d);
+setTimeout(()=>d.remove(),1300)
+}
+}
+
+function finish(){
+turnBadge.classList.remove('active');
+if(pScore>bScore){statusEl.textContent='¡Ganaste! '+pScore+' - '+bScore;sfxWin();confettiBurst()}
+else if(pScore<bScore){statusEl.textContent='Ganó el bot '+bScore+' - '+pScore;sfxLose()}
+else{statusEl.textContent='Empate '+pScore+' - '+bScore;sfxWrong()}
+setTimeout(()=>{
+board.style.display='none';
+statusEl.style.display='none';
+menu.style.display='block';
+},2800)
+}
+
+document.querySelectorAll('.diffBtn').forEach(btn=>{
+btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();panel.style.setProperty('--accent',CFG[btn.dataset.d].accent);start(btn.dataset.d)})
+});
+</script>
+<style>html{background:#0b0f1a}</style>
+```

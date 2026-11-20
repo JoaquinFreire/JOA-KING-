@@ -56,8 +56,8 @@ const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
     group: 'groups',
     tool: 'tools',
     utilities: 'tools',
-    game: 'fun',
-    games: 'fun',
+    game: 'games',
+    games: 'games',
     profile: 'profiles',
     download: 'downloads',
   }
@@ -165,8 +165,8 @@ const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {
   }
 }
 
-handler.help = ['menupro']
+handler.help = ['menupro', 'menup']
 handler.tags = ['main']
-handler.command = ['menupro']
+handler.command = ['menupro', 'menup']
 
 export default handler

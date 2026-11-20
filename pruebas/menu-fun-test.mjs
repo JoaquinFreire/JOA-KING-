@@ -16,6 +16,18 @@ global.conn = { user: { jid: '5493513117202@s.whatsapp.net' } }
 const { default: menuHandler } = await import('../plugins/main-menu.js')
 const { default: ownerHandler } = await import('../plugins/main-owner.js')
 const { default: funHandler } = await import('../plugins/fun-fun.js')
+const { default: menuProHandler } = await import('../plugins/tools-menupro.js')
+const { default: htmlGamesHandler } = await import('../plugins/games-html.js')
+assert.ok(menuProHandler.command.includes('menup'), 'menupro debe aceptar el alias menup')
+assert.ok(htmlGamesHandler.command.includes('arkanoid2'))
+assert.ok(htmlGamesHandler.command.includes('flappy2'))
+assert.ok(htmlGamesHandler.command.includes('memoria'))
+assert.ok(htmlGamesHandler.command.includes('memorama'))
+assert.ok(htmlGamesHandler.command.includes('tatetipro'))
+assert.ok(htmlGamesHandler.command.includes('salvapantallas'))
+assert.deepEqual(htmlGamesHandler.tags, ['games'])
+const { default: topgamesHandler } = await import('../plugins/games-topgames.js')
+assert.deepEqual(topgamesHandler.command, ['topgames'])
 const menuMessages = []
 const menuConnection = {
   user: global.conn.user,
@@ -52,6 +64,37 @@ await menuHandler(menuMessage, {
   usedPrefix: '%',
 })
 assert.match(menuMessages.at(-1).content.text, /%parejadeldia/)
+assert.doesNotMatch(menuMessages.at(-1).content.text, /%arkanoid|%flappy|%akinator|%geocapi|%casinom|%retom/)
+assert.doesNotMatch(menuMessages.at(-1).content.text, /%memoria|%memorama|%tatetipro|%topgames/)
+
+await menuHandler(menuMessage, {
+  conn: menuConnection,
+  args: ['games'],
+  usedPrefix: '%',
+})
+assert.match(menuMessages.at(-1).content.text, /%arkanoid2/)
+assert.match(menuMessages.at(-1).content.text, /%flappy2/)
+assert.match(menuMessages.at(-1).content.text, /%salvapantallas/)
+assert.match(menuMessages.at(-1).content.text, /%memoria/)
+assert.match(menuMessages.at(-1).content.text, /%memorama/)
+assert.match(menuMessages.at(-1).content.text, /%tatetipro/)
+assert.match(menuMessages.at(-1).content.text, /%topgames/)
+assert.match(menuMessages.at(-1).content.text, /%akinator/)
+
+await menuHandler(menuMessage, {
+  conn: menuConnection,
+  args: ['mudae'],
+  usedPrefix: '%',
+})
+assert.match(menuMessages.at(-1).content.text, /%casinom/)
+assert.match(menuMessages.at(-1).content.text, /%retom iniciar/)
+
+await menuHandler(menuMessage, {
+  conn: menuConnection,
+  args: ['impostor'],
+  usedPrefix: '%',
+})
+assert.match(menuMessages.at(-1).content.text, /%menuimpostor/)
 
 await menuHandler(menuMessage, {
   conn: menuConnection,

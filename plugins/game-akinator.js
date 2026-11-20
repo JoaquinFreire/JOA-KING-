@@ -103,6 +103,6 @@ const handler = async (m, { conn, text = '', usedPrefix = '%' }) => {
 }
 
 handler.help = ['akinator', 'akinator <1-5|sí|no|no sé>', 'akinator volver', 'akinator cancelar']
-handler.tags = ['game']
+handler.tags = ['games']
 handler.command = ['akinator']
 export default handler

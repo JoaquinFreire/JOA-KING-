@@ -2,38 +2,14 @@ import fs from 'fs/promises'
 import path from 'path'
 import { downloadContentFromMessage } from '@whiskeysockets/baileys'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
-import { decodeAIRich, sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
+import { decodeAIRich } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
 import { decorateHtmlApp, findHtmlAppSource } from '../lib/html-app-source.js'
+import { prepareHtmlApp } from '../lib/html-app-runtime.js'
 
 const registryPath = path.resolve('lib/custom-html-apps.json')
 const maxHtmlBytes = 256 * 1024
 const maxSourceBytes = 1024 * 1024
-const sections = new Set(['fun', 'utilities', 'profiles', 'groups', 'mudae', 'descargas', 'sockets', 'anime'])
-const memoryStorageScript = `(()=>{const values=new Map();globalThis.appStorage={get length(){return values.size},key(index){return [...values.keys()][index]??null},getItem(key){key=String(key);return values.has(key)?values.get(key):null},setItem(key,value){values.set(String(key),String(value))},removeItem(key){values.delete(String(key))},clear(){values.clear()}}})();`
-const visibilitySchedulerScript = `(()=>{const nativeRequestAnimationFrame=globalThis.requestAnimationFrame.bind(globalThis);const nativeCancelAnimationFrame=globalThis.cancelAnimationFrame.bind(globalThis);const nativeSetInterval=globalThis.setInterval.bind(globalThis);const nativeClearInterval=globalThis.clearInterval.bind(globalThis);let nextFrame=0;let nextInterval=0;const activeFrames=new Map();const deferredFrames=new Map();const intervals=new Map();const scheduleFrame=(id,callback)=>{if(document.hidden){deferredFrames.set(id,callback);return}const nativeId=nativeRequestAnimationFrame(timestamp=>{activeFrames.delete(id);if(document.hidden){deferredFrames.set(id,callback);return}callback(timestamp)});activeFrames.set(id,{nativeId,callback})};const startInterval=timer=>{if(document.hidden||timer.nativeId!==null)return;timer.nativeId=nativeSetInterval(()=>{if(!document.hidden)timer.callback(...timer.args)},timer.delay)};globalThis.requestAnimationFrame=callback=>{const id=++nextFrame;scheduleFrame(id,callback);return id};globalThis.cancelAnimationFrame=id=>{deferredFrames.delete(id);const frame=activeFrames.get(id);if(frame){nativeCancelAnimationFrame(frame.nativeId);activeFrames.delete(id)}};globalThis.setInterval=(callback,delay,...args)=>{const id=++nextInterval;const timer={callback,delay,args,nativeId:null};intervals.set(id,timer);startInterval(timer);return id};globalThis.clearInterval=id=>{const timer=intervals.get(id);if(!timer)return;if(timer.nativeId!==null)nativeClearInterval(timer.nativeId);intervals.delete(id)};document.addEventListener('visibilitychange',()=>{if(document.hidden){for(const [id,frame] of activeFrames){nativeCancelAnimationFrame(frame.nativeId);activeFrames.delete(id);deferredFrames.set(id,frame.callback)}for(const timer of intervals.values()){if(timer.nativeId!==null){nativeClearInterval(timer.nativeId);timer.nativeId=null}}return}for(const [id,callback] of deferredFrames){deferredFrames.delete(id);scheduleFrame(id,callback)}for(const timer of intervals.values())startInterval(timer)})})();`
-
-const injectBootstrap = (source, scripts) => {
-  const bootstrap = `<script>${scripts.join(';')}</script>`
-  const scriptStart = source.search(/<script\b/i)
-  if (scriptStart >= 0) return `${source.slice(0, scriptStart)}${bootstrap}${source.slice(scriptStart)}`
-  const bodyEnd = source.search(/<\/body\s*>/i)
-  if (bodyEnd >= 0) return `${source.slice(0, bodyEnd)}${bootstrap}${source.slice(bodyEnd)}`
-  return `${bootstrap}${source}`
-}
-
-const prepareHtmlApp = (source) => {
-  let html = source
-  const usesMemoryStorage = /\b(?:localStorage|sessionStorage)\b/.test(html)
-  const usesAnimationLoop = /\brequestAnimationFrame\s*\(|\bsetInterval\s*\(/.test(html)
-  const hasVisibilityGuard = /document\.(?:hidden|visibilityState)|visibilitychange|IntersectionObserver/.test(html)
-  const bootstrap = []
-  if (usesMemoryStorage) {
-    html = html.replace(/\b(?:(?:window|globalThis)\.)?(?:localStorage|sessionStorage)\b/g, 'appStorage')
-    bootstrap.push(memoryStorageScript)
-  }
-  if (usesAnimationLoop && !hasVisibilityGuard) bootstrap.push(visibilitySchedulerScript)
-  return bootstrap.length ? injectBootstrap(html, bootstrap) : html
-}
+const sections = new Set(['fun', 'games', 'utilities', 'profiles', 'groups', 'mudae', 'impostor', 'descargas', 'sockets', 'anime'])
 
 const readRegistry = async () => {
   try {
@@ -343,7 +319,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, isROwner }
   if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner puede registrar mini apps con %intcode.', m)
   const parts = String(text || '').split('+').map((part) => part.trim())
   if (parts.length !== 3 || !/^[a-z][a-z0-9_-]{1,31}$/i.test(parts[0]) || !sections.has(parts[1].toLowerCase()) || !parts[2] || parts[2].length > 120) {
-    return conn.reply(m.chat, `Uso: responde al codigo HTML con ${usedPrefix}intcode <nombre> + <seccion> + <descripcion>\nSecciones: fun, utilities, profiles, groups, mudae, descargas, sockets o anime. La descripcion admite hasta 120 caracteres.`, m)
+    return conn.reply(m.chat, `Uso: responde al codigo HTML con ${usedPrefix}intcode <nombre> + <seccion> + <descripcion>\nSecciones: games, fun, utilities, profiles, groups, mudae, impostor, descargas, sockets o anime. La descripcion admite hasta 120 caracteres.`, m)
   }
   const source = await getQuotedCode(m)
   if (!source) return conn.reply(m.chat, `Responde al codigo HTML y usa ${usedPrefix}intcode <nombre> + <seccion>.`, m)
@@ -379,7 +355,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, isROwner }
     const audioNote = optimizedAudioCount
       ? `\nOptimizé ${optimizedAudioCount} audio(s) WAV incrustado(s) para respetar el límite de 256 KB.`
       : ''
-    return conn.reply(m.chat, `Mini app *${name}* registrada en *${section}*. Ya puedes usar ${usedPrefix}${name} y aparece en %menu ${section}.${audioNote}`, m)
+    return conn.reply(m.chat, `Mini app *${name}* registrada en *${section}*. Ya puedes usar ${usedPrefix}${name} y aparece en %menu y %menupro, sección ${section}.${audioNote}`, m)
   } catch (error) {
     console.error('[INTCODE] No se pudo registrar la mini app:', error?.stack || error)
     return conn.reply(m.chat, `No se pudo registrar la mini app.\n> ${error.message}`, m)
@@ -387,7 +363,7 @@ const handler = async (m, { conn, command, text, usedPrefix, isOwner, isROwner }
 }
 
 handler.help = ['codi', 'intcode <nombre> + <seccion>']
-handler.tags = ['fun', 'owner']
+handler.tags = ['tools', 'owner']
 handler.command = ['codi', 'intcode']
 
 export default handler

@@ -400,9 +400,9 @@ return Boolean(requiredRole && getGroupRoleRank(groupRole) >= getGroupRoleRank(r
 }
 const isRoleCommandOpen = (commandName, pluginName = '') => isRoleCommandExplicitlyOpen(chat, roleCommandSelector || commandName, global.plugins || {}, pluginName)
 
-const htmlCommand = typeof m.text === 'string' ? m.text.match(/^%\s*(ejecutar|arkanoid)\b/i)?.[1]?.toLowerCase() : ''
+const htmlCommand = typeof m.text === 'string' ? m.text.match(/^%\s*(ejecutar2|ejecutar|arkanoid)\b/i)?.[1]?.toLowerCase() : ''
 if (htmlCommand) {
-const pluginName = htmlCommand === 'ejecutar' ? 'tools-ejecutar.js' : 'games-arkanoid.js'
+const pluginName = htmlCommand === 'ejecutar' || htmlCommand === 'ejecutar2' ? 'tools-ejecutar.js' : 'games-arkanoid.js'
 if (!global.plugins[pluginName]) {
 const loadError = global.pluginLoadErrors?.[pluginName]
 const details = (isOwner || isROwner) && loadError ? `\n${loadError}` : ''

@@ -34,6 +34,6 @@ const handler = async (m, { conn }) => conn.reply(m.chat, `╭━━━〔 🎭 
 ╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`, m)
 
 handler.help = ['menuimpostor']
-handler.tags = ['fun']
+handler.tags = ['impostor']
 handler.command = ['menuimpostor']
 export default handler

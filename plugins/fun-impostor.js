@@ -530,7 +530,7 @@ let handler = async (m, { conn, text = '', command = '', isAdmin = false, isROwn
 }
 
 handler.help = ['impostor crear [categoría]', 'impostor entrar', 'impostor salir', 'impostor iniciar', 'impostor rol <código> [once] (privado, sin #)', 'impostor decir <pista>', 'impostor votar @persona', 'impostor cambiar categoria [categoría]', 'impostor skip', 'impostor quitar @persona', 'impostor agregar @persona', 'impostor finalizar', 'impostor estado', 'add impostor <palabra> + <categoría>', 'add impostorc <categoría>', 'list impostorc', 'del impostor <palabra>']
-handler.tags = ['fun']
+handler.tags = ['impostor']
 handler.command = ['impostor', 'add', 'list', 'del', 'imgonce']
 handler.before = async (m, { conn, participants = [], userGroup = {} }) => {
   if (m.isGroup || m.chat?.endsWith('@g.us') || m.__impostorRoleHandled) return

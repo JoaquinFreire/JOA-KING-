@@ -2,6 +2,7 @@ import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { getMudaeProfileStats } from './mudae.js'
 import { getAssignedGroupRole, getGroupRoleLabel } from '../lib/group-roles.js'
+import { getGameLeaderboardBadges } from '../lib/game-leaderboard.js'
 
 const fallbackProfilePicture = fileURLToPath(new URL('../img/profile-placeholder.png', import.meta.url))
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
@@ -81,6 +82,10 @@ const handler = async (m, { conn, participants = [], usedPrefix, chat }) => {
     const experience = Number(user.exp) || 0
     const level = Number(user.level) || 0
     const totalCoins = (Number(user.coin) || 0) + (Number(user.bank) || 0)
+    const gameBadges = getGameLeaderboardBadges(userId)
+    const gameBadgeLine = gameBadges.length
+      ? gameBadges.map(({ title }) => `🏅 ${title}`).join(' · ')
+      : 'Sin medallas Top 1 por ahora'
     const phoneNumber = participant?.phoneNumber || participant?.jid || userId
     const country = String(user.country || user.pais || '').trim() || inferCountry(phoneNumber)
     let mudaeStats
@@ -108,7 +113,10 @@ ${user.description || 'Sin descripción'}
 💰 Valor total: *${mudaeStats ? formatNumber(mudaeStats.value) : 'No disponible'}*
 
 🪙 Coins: *${formatNumber(totalCoins)} ${global.currency || 'kingcoins'}*
-⌨️ Comandos: *${formatNumber(user.commands)}*`
+⌨️ Comandos: *${formatNumber(user.commands)}*
+
+*GAMES · TOP 1*
+${gameBadgeLine}`
 
     let image
     try {

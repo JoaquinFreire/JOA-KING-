@@ -37,7 +37,7 @@ const handler = async (m, { conn, text, usedPrefix }) => {
 }
 
 handler.help = ['casinom <cantidad> (máximo 500; duplica o pierde la moneda de Mudae)']
-handler.tags = ['games', 'economy']
+handler.tags = ['mudae']
 handler.command = ['casinom']
 handler.group = true
 

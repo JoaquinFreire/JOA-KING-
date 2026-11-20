@@ -1,0 +1,1264 @@
+```
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*,*::before,*::after{
+  box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+}
+
+:root{
+  --bg:#04060c;
+  --cyan:#3ce0ff;
+  --magenta:#ff3ea5;
+  --amber:#ffd76a;
+  --text:#e8f2ff;
+  --muted:rgba(190,215,255,.42);
+  --line:rgba(120,190,255,.14);
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+}
+
+html,body{
+  margin:0;
+  padding:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  touch-action:manipulation;
+  overscroll-behavior:none;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+
+body{ overflow:hidden; }
+
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(70% 45% at 50% 0%,rgba(60,224,255,.10),transparent 70%),
+    radial-gradient(60% 40% at 50% 100%,rgba(255,62,165,.08),transparent 70%);
+}
+
+#root{
+  position:relative;
+  z-index:1;
+  max-width:520px;
+  margin:0 auto;
+  padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));
+}
+
+/* ---------- PANEL ---------- */
+.panel{
+  position:relative;
+  padding:16px;
+  border-radius:20px;
+  border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(18,28,50,.96),rgba(6,9,17,.99));
+  box-shadow:
+    0 30px 70px -34px rgba(0,0,0,.95),
+    0 0 0 1px rgba(0,0,0,.45),
+    inset 0 1px 0 rgba(255,255,255,.05);
+}
+
+/* ---------- TOPBAR ---------- */
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:14px;
+}
+
+.brand{ display:flex; align-items:center; gap:8px; }
+
+.brand-mark{
+  width:13px;
+  height:13px;
+  border-radius:4px;
+  background:linear-gradient(135deg,var(--cyan),var(--magenta));
+  box-shadow:0 0 14px rgba(60,224,255,.55);
+  transform:rotate(45deg);
+}
+
+.brand-name{
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.28em;
+  color:rgba(200,226,255,.72);
+}
+
+.status{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:9px;
+  font-weight:600;
+  letter-spacing:.22em;
+  color:var(--muted);
+}
+
+.status i{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#37ffb0;
+  box-shadow:0 0 8px #37ffb0;
+  animation:pulseDot 1.6s ease-in-out infinite;
+}
+
+@keyframes pulseDot{
+  0%,100%{ opacity:1; }
+  50%{ opacity:.3; }
+}
+
+/* ---------- TÍTULO ---------- */
+.t{
+  margin:0;
+  font-size:clamp(23px,7.5vw,31px);
+  font-weight:800;
+  line-height:1.05;
+  letter-spacing:.1em;
+  background:linear-gradient(180deg,#ffffff 8%,#8fe4ff 92%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 16px rgba(60,224,255,.35));
+}
+
+.sub{
+  margin:7px 0 0;
+  font-size:9px;
+  font-weight:600;
+  letter-spacing:.26em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+
+/* ---------- HUD ---------- */
+.hud{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  margin:16px 0 12px;
+}
+
+.hud > div{
+  padding:9px 6px 8px;
+  text-align:center;
+  border-radius:12px;
+  border:1px solid rgba(120,180,255,.12);
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012));
+}
+
+.hud span{
+  display:block;
+  font-size:8px;
+  font-weight:600;
+  letter-spacing:.2em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+
+.hud b{
+  display:block;
+  margin-top:4px;
+  font-family:var(--mono);
+  font-size:18px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  color:var(--amber);
+  text-shadow:0 0 14px rgba(255,200,80,.35);
+}
+
+/* ---------- VIDAS ---------- */
+.lives{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:0 2px 12px;
+}
+
+.lives-label{
+  font-size:8px;
+  font-weight:600;
+  letter-spacing:.22em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+
+.lives-pips{ display:flex; gap:7px; }
+
+.life{
+  display:block;
+  width:14px;
+  height:16px;
+  background:linear-gradient(180deg,#ff7d9c,#e01f4f);
+  clip-path:polygon(50% 0%,100% 28%,100% 72%,50% 100%,0% 72%,0% 28%);
+  filter:drop-shadow(0 0 6px rgba(255,60,110,.7));
+  transition:opacity .18s ease,transform .18s ease,filter .18s ease;
+}
+
+.life.off{
+  opacity:.14;
+  filter:none;
+  transform:scale(.8);
+}
+
+/* ---------- ARENA ---------- */
+.arena{
+  position:relative;
+  height:clamp(260px,46vh,400px);
+  overflow:hidden;
+  border-radius:16px;
+  border:1px solid rgba(90,200,255,.26);
+  background:radial-gradient(ellipse 70% 55% at 50% 38%,#16305f 0%,#0a1630 42%,#03060e 78%);
+  box-shadow:
+    inset 0 0 60px rgba(0,0,0,.95),
+    inset 0 0 0 1px rgba(255,255,255,.04),
+    0 14px 44px -22px rgba(0,170,255,.55);
+  touch-action:none;
+  cursor:none;
+}
+
+.arena::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:5;
+  pointer-events:none;
+  opacity:.6;
+  background:repeating-linear-gradient(180deg,rgba(120,220,255,.04) 0 1px,transparent 1px 4px);
+}
+
+.arena::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:6;
+  pointer-events:none;
+  background:radial-gradient(ellipse 85% 72% at 50% 45%,transparent 48%,rgba(0,0,0,.55) 100%);
+}
+
+/* ---------- ESTRELLAS ---------- */
+.star{
+  position:absolute;
+  border-radius:50%;
+  background:#fff;
+  pointer-events:none;
+  box-shadow:0 0 6px #fff;
+  z-index:1;
+}
+
+.star.big{
+  box-shadow:0 0 5px #fff,0 0 12px #7cefff;
+}
+
+/* ---------- NAVE ---------- */
+.ship{
+  position:absolute;
+  width:46px;
+  height:56px;
+  left:50%;
+  bottom:10px;
+  transform:translateX(-50%);
+  pointer-events:none;
+  z-index:30;
+  filter:drop-shadow(0 0 6px rgba(60,224,255,.55)) drop-shadow(0 8px 18px rgba(0,140,255,.3));
+  transition:filter .08s;
+}
+
+.ship.damage{ animation:shipDamage .11s linear infinite alternate; }
+
+@keyframes shipDamage{
+  from{ opacity:.25; }
+  to{ opacity:1; }
+}
+
+.ship-wing{
+  position:absolute;
+  top:27px;
+  width:19px;
+  height:22px;
+  background:linear-gradient(135deg,#ff4fd0,#6b16ff);
+  filter:drop-shadow(0 0 5px rgba(255,56,209,.85));
+}
+
+.ship-wing.left{
+  left:0;
+  clip-path:polygon(100% 0,100% 100%,0 100%,34% 52%);
+}
+
+.ship-wing.right{
+  right:0;
+  clip-path:polygon(0 0,100% 52%,100% 100%,0 100%);
+}
+
+.ship-body{
+  position:absolute;
+  left:13px;
+  top:2px;
+  width:20px;
+  height:44px;
+  background:linear-gradient(90deg,#179dbd,#eaffff 38%,#ffffff 52%,#58d8ec 72%,#006080);
+  clip-path:polygon(50% 0,92% 68%,76% 63%,67% 100%,50% 84%,33% 100%,24% 63%,8% 68%);
+}
+
+.ship-tip{
+  position:absolute;
+  left:20px;
+  top:3px;
+  width:6px;
+  height:18px;
+  background:#fff;
+  clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%);
+  filter:drop-shadow(0 0 5px #fff);
+}
+
+.ship-cockpit{
+  position:absolute;
+  left:16px;
+  top:14px;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  background:radial-gradient(circle at 32% 27%,#fff,#00eaff 35%,#06305b 75%);
+  border:1.5px solid #cfffff;
+  box-shadow:0 0 7px #00eaff,inset 0 0 5px #00eaff;
+}
+
+.ship-line{
+  position:absolute;
+  left:22px;
+  top:24px;
+  width:2px;
+  height:17px;
+  background:rgba(255,255,255,.8);
+  box-shadow:0 0 4px #fff;
+}
+
+.ship-engine{
+  position:absolute;
+  left:16px;
+  top:39px;
+  width:14px;
+  height:17px;
+  background:linear-gradient(#fff,#ffe66d 25%,#ff6b00 58%,transparent);
+  clip-path:polygon(18% 0,82% 0,100% 45%,50% 100%,0 45%);
+  filter:drop-shadow(0 0 7px #ff6b00);
+  animation:engine .08s infinite alternate;
+}
+
+@keyframes engine{
+  from{ transform:scaleY(.7); }
+  to{ transform:scaleY(1.15); }
+}
+
+/* ---------- OBJETOS ---------- */
+.object{
+  position:absolute;
+  pointer-events:none;
+  z-index:12;
+}
+
+.asteroid{
+  border-radius:50%;
+  background:radial-gradient(circle at 30% 24%,#cfc0b4 0%,#796b61 27%,#403730 58%,#151210 100%);
+  border:2px solid #968477;
+  box-shadow:inset -7px -8px 10px rgba(0,0,0,.75),0 0 10px rgba(255,93,46,.22);
+}
+
+.asteroid:before,
+.asteroid:after{
+  content:"";
+  position:absolute;
+  border-radius:50%;
+  background:#211c18;
+  box-shadow:inset 1px 1px 2px rgba(255,255,255,.12);
+}
+
+.asteroid:before{ width:22%; height:22%; left:21%; top:25%; }
+.asteroid:after{ width:16%; height:16%; right:20%; bottom:23%; }
+
+.comet{
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,#ffe66d 25%,#ff7b2f 50%,#8e2615 100%);
+  box-shadow:0 0 9px #ff8a32,0 0 20px rgba(255,91,45,.7);
+}
+
+.comet-tail{
+  position:absolute;
+  left:50%;
+  top:-60px;
+  width:10px;
+  height:65px;
+  transform:translateX(-50%);
+  background:linear-gradient(transparent,rgba(255,125,52,.12),rgba(255,180,70,.6));
+  filter:blur(3px);
+}
+
+.satellite{ width:42px; height:28px; }
+
+.sat-body{
+  position:absolute;
+  left:12px;
+  top:6px;
+  width:18px;
+  height:16px;
+  border-radius:4px;
+  background:linear-gradient(#dce7ee,#71818e);
+  border:1px solid #c8f7ff;
+  box-shadow:0 0 6px #00eaff;
+}
+
+.sat-panel{
+  position:absolute;
+  top:8px;
+  width:13px;
+  height:12px;
+  background:repeating-linear-gradient(90deg,#183f82 0 3px,#45a8ff 3px 5px);
+  border:1px solid #7bdcff;
+}
+
+.sat-panel.left{ left:0; }
+.sat-panel.right{ right:0; }
+
+.sat-antenna{
+  position:absolute;
+  left:20px;
+  top:0;
+  width:2px;
+  height:8px;
+  background:#ddd;
+}
+
+.mine{
+  border-radius:50%;
+  background:radial-gradient(circle,#252b35,#090c12);
+  border:2px solid #657080;
+  box-shadow:0 0 8px rgba(255,65,65,.4);
+}
+
+.mine:before{
+  content:"";
+  position:absolute;
+  inset:20%;
+  border-radius:50%;
+  background:#ff384c;
+  box-shadow:0 0 10px #ff384c;
+  animation:blink .65s infinite alternate;
+}
+
+.mineSpike{
+  position:absolute;
+  width:7px;
+  height:7px;
+  background:#87919d;
+  border-radius:2px;
+}
+
+@keyframes blink{
+  from{ opacity:.35; }
+  to{ opacity:1; }
+}
+
+.crystal{
+  width:23px;
+  height:40px;
+  background:linear-gradient(135deg,#fff,#48f5ff 25%,#1479ff 65%,#8327ff);
+  clip-path:polygon(50% 0,100% 32%,72% 100%,28% 100%,0 32%);
+  filter:drop-shadow(0 0 8px #00eaff);
+  animation:crystalSpin 1.4s linear infinite;
+}
+
+@keyframes crystalSpin{
+  0%{ transform:rotate(0deg) scale(.95); }
+  50%{ transform:rotate(8deg) scale(1.08); }
+  100%{ transform:rotate(0deg) scale(.95); }
+}
+
+/* ---------- EXPLOSIÓN ---------- */
+.blast{
+  position:absolute;
+  border-radius:50%;
+  pointer-events:none;
+  z-index:60;
+  border:3px solid #ffe66d;
+  box-shadow:0 0 15px #ff5b36,0 0 35px #ff38d1;
+  animation:blast .55s ease-out forwards;
+}
+
+@keyframes blast{
+  0%{ transform:scale(.1); opacity:1; }
+  100%{ transform:scale(2.4); opacity:0; }
+}
+
+.hitParticle{
+  position:absolute;
+  width:4px;
+  height:4px;
+  border-radius:50%;
+  background:#ffe66d;
+  pointer-events:none;
+  z-index:65;
+  box-shadow:0 0 6px #ff5b36;
+}
+
+/* ---------- ESCUDO ---------- */
+.shield{
+  position:absolute;
+  width:55px;
+  height:65px;
+  border-radius:50%;
+  border:2px solid #00eaff;
+  box-shadow:0 0 8px #00eaff,inset 0 0 10px rgba(0,234,255,.35);
+  pointer-events:none;
+  z-index:29;
+  opacity:.85;
+  animation:shieldPulse .35s infinite alternate;
+}
+
+@keyframes shieldPulse{
+  from{ transform:scale(.92); opacity:.5; }
+  to{ transform:scale(1.06); opacity:1; }
+}
+
+/* ---------- UI ---------- */
+.progress{
+  height:3px;
+  margin-top:13px;
+  border-radius:999px;
+  background:rgba(255,255,255,.07);
+  overflow:hidden;
+}
+
+.progress i{
+  display:block;
+  height:100%;
+  width:0%;
+  border-radius:999px;
+  background:linear-gradient(90deg,var(--cyan),var(--magenta));
+  box-shadow:0 0 10px rgba(60,224,255,.7);
+}
+
+.tip{
+  margin-top:10px;
+  text-align:center;
+  font-size:8.5px;
+  font-weight:600;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  color:rgba(190,215,255,.36);
+}
+
+.btn{
+  width:100%;
+  margin-top:13px;
+  padding:14px;
+  border-radius:12px;
+  border:1px solid rgba(60,224,255,.4);
+  background:linear-gradient(180deg,rgba(60,224,255,.14),rgba(60,224,255,.04));
+  color:#bff0ff;
+  font-family:inherit;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.2em;
+  text-transform:uppercase;
+  cursor:pointer;
+  transition:transform .12s ease,box-shadow .2s ease,background .2s ease;
+}
+
+.btn:hover{ box-shadow:0 0 26px -8px rgba(60,224,255,.75); }
+.btn:active{ transform:scale(.985); }
+
+/* ---------- MODAL ---------- */
+.overlay{
+  position:fixed;
+  inset:0;
+  z-index:100;
+  display:none;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+  background:rgba(3,5,11,.82);
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+}
+
+.overlay.show{ display:flex; }
+
+.modal{
+  width:100%;
+  max-width:330px;
+  padding:26px 24px 24px;
+  text-align:center;
+  border-radius:20px;
+  border:1px solid rgba(110,190,255,.22);
+  background:linear-gradient(180deg,#101a30,#060a14);
+  box-shadow:0 40px 80px -34px #000,inset 0 1px 0 rgba(255,255,255,.06);
+  animation:modalIn .26s cubic-bezier(.2,.8,.3,1);
+}
+
+@keyframes modalIn{
+  from{ opacity:0; transform:translateY(12px) scale(.97); }
+  to{ opacity:1; transform:none; }
+}
+
+.modalTitle{
+  font-size:19px;
+  font-weight:800;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:#ff5f9d;
+  text-shadow:0 0 20px rgba(255,62,165,.45);
+}
+
+.modalText{
+  margin:11px 0 20px;
+  font-size:12px;
+  line-height:1.75;
+  font-variant-numeric:tabular-nums;
+  color:rgba(210,228,255,.72);
+}
+
+.modalBtn{
+  width:100%;
+  padding:13px;
+  border-radius:11px;
+  border:1px solid rgba(60,224,255,.4);
+  background:linear-gradient(180deg,rgba(60,224,255,.16),rgba(60,224,255,.05));
+  color:#bff0ff;
+  font-family:inherit;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.2em;
+  text-transform:uppercase;
+  cursor:pointer;
+  transition:transform .12s ease,box-shadow .2s ease;
+}
+
+.modalBtn:hover{ box-shadow:0 0 26px -8px rgba(60,224,255,.75); }
+.modalBtn:active{ transform:scale(.985); }
+</style>
+
+<div id="root">
+  <div class="panel">
+
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span class="brand-name">IDKBOT</span>
+      </div>
+      <div class="status"><i></i>SISTEMA ACTIVO</div>
+    </div>
+
+    <h1 class="t">NEON DODGE</h1>
+    <p class="sub">Esquiva · Sobrevive · Puntúa</p>
+
+    <div class="hud">
+      <div><span>Puntos</span><b id="s">0</b></div>
+      <div><span>Nivel</span><b id="l">1</b></div>
+      <div><span>Récord</span><b id="b">0</b></div>
+    </div>
+
+    <div class="lives">
+      <span class="lives-label">Integridad</span>
+      <span class="lives-pips">
+        <span id="life1" class="life"></span>
+        <span id="life2" class="life"></span>
+        <span id="life3" class="life"></span>
+      </span>
+    </div>
+
+    <div id="arena" class="arena">
+      <div id="ship" class="ship">
+        <div class="ship-wing left"></div>
+        <div class="ship-wing right"></div>
+        <div class="ship-body"></div>
+        <div class="ship-tip"></div>
+        <div class="ship-cockpit"></div>
+        <div class="ship-line"></div>
+        <div class="ship-engine"></div>
+      </div>
+    </div>
+
+    <div class="progress"><i id="prog"></i></div>
+    <div class="tip">Desliza el dedo por el espacio para pilotar</div>
+
+    <button id="restart" class="btn">Reiniciar misión</button>
+  </div>
+
+  <div id="overlay" class="overlay">
+    <div class="modal">
+      <div id="modalTitle" class="modalTitle">Misión terminada</div>
+      <div id="modalText" class="modalText">Puntos: 0</div>
+      <button id="playAgain" class="modalBtn">Jugar de nuevo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var ar=document.getElementById('arena');
+  var sh=document.getElementById('ship');
+  var sE=document.getElementById('s');
+  var lE=document.getElementById('l');
+  var bE=document.getElementById('b');
+  var prog=document.getElementById('prog');
+  var restartBtn=document.getElementById('restart');
+  var overlay=document.getElementById('overlay');
+  var modalTitle=document.getElementById('modalTitle');
+  var modalText=document.getElementById('modalText');
+  var playAgain=document.getElementById('playAgain');
+
+  var lifeEls=[
+    document.getElementById('life1'),
+    document.getElementById('life2'),
+    document.getElementById('life3')
+  ];
+
+  var x=50;
+  var targetX=50;
+  var score=0;
+  var level=1;
+  var lives=3;
+  var over=false;
+  var objects=[];
+  var stars=[];
+  var particles=[];
+  var raf=null;
+  var spawnTimer=500;
+  var lastTime=0;
+  var pointerDown=false;
+  var arenaH=375;
+  var best=0;
+  var invulnerable=false;
+  var invulnerableTime=0;
+
+  try{
+    best=parseInt(localStorage.getItem('neon_dodge_best')||'0',10)||0;
+  }catch(e){}
+  bE.textContent=best;
+
+  function updateLives(){
+    for(var i=0;i<3;i++){
+      if(i<lives){ lifeEls[i].classList.remove('off'); }
+      else{ lifeEls[i].classList.add('off'); }
+    }
+  }
+
+  function createStars(){
+    for(var i=0;i<45;i++){
+      var st=document.createElement('div');
+      st.className='star'+(Math.random()>.82?' big':'');
+      var size=Math.random()>.85?3:1+Math.random()*1.5;
+      st.style.width=size+'px';
+      st.style.height=size+'px';
+      st.style.left=(Math.random()*98)+'%';
+      st.style.top=(Math.random()*100)+'%';
+      st.style.opacity=.25+Math.random()*.7;
+      ar.appendChild(st);
+      stars.push({ el:st, speed:.3+Math.random()*1.2 });
+    }
+  }
+
+  function updateShip(){
+    var diff=x-50;
+    var angle=Math.max(-14,Math.min(14,diff*.25));
+    sh.style.left=x+'%';
+    sh.style.transform='translateX(-50%) rotate('+angle+'deg)';
+  }
+
+  function spawnAsteroid(){
+    var e=document.createElement('div');
+    e.className='object asteroid';
+
+    var roll=Math.random();
+    var size;
+    if(roll<.65){ size=18+Math.random()*10; }
+    else if(roll<.92){ size=27+Math.random()*13; }
+    else{ size=42+Math.random()*15; }
+
+    e.style.width=size+'px';
+    e.style.height=size+'px';
+
+    var left=6+Math.random()*88;
+    e.style.left=left+'%';
+    e.style.top=(-size-15)+'px';
+    ar.appendChild(e);
+
+    objects.push({
+      el:e,
+      type:'asteroid',
+      x:left,
+      y:-size-15,
+      size:size,
+      speed:78+Math.random()*42+level*3.5,
+      rotation:Math.random()*360,
+      rotationSpeed:(Math.random()-.5)*90,
+      hitScale:.38
+    });
+  }
+
+  function spawnComet(){
+    var e=document.createElement('div');
+    e.className='object comet';
+
+    var size=17+Math.random()*10;
+    e.style.width=size+'px';
+    e.style.height=size+'px';
+
+    var tail=document.createElement('div');
+    tail.className='comet-tail';
+    e.appendChild(tail);
+
+    var left=7+Math.random()*86;
+    e.style.left=left+'%';
+    e.style.top=(-size-70)+'px';
+    ar.appendChild(e);
+
+    objects.push({
+      el:e,
+      type:'comet',
+      x:left,
+      y:-size-70,
+      size:size,
+      speed:125+Math.random()*45+level*4,
+      rotation:0,
+      rotationSpeed:0,
+      hitScale:.48
+    });
+  }
+
+  function spawnSatellite(){
+    var e=document.createElement('div');
+    e.className='object satellite';
+
+    var body=document.createElement('div');
+    body.className='sat-body';
+
+    var lp=document.createElement('div');
+    lp.className='sat-panel left';
+
+    var rp=document.createElement('div');
+    rp.className='sat-panel right';
+
+    var antenna=document.createElement('div');
+    antenna.className='sat-antenna';
+
+    e.appendChild(lp);
+    e.appendChild(body);
+    e.appendChild(rp);
+    e.appendChild(antenna);
+
+    var left=5+Math.random()*89;
+    e.style.left=left+'%';
+    e.style.top='-45px';
+    ar.appendChild(e);
+
+    objects.push({
+      el:e,
+      type:'satellite',
+      x:left,
+      y:-45,
+      size:42,
+      speed:65+Math.random()*35+level*2.5,
+      rotation:0,
+      rotationSpeed:(Math.random()-.5)*35,
+      hitScale:.45
+    });
+  }
+
+  function spawnMine(){
+    var e=document.createElement('div');
+    e.className='object mine';
+
+    var size=23+Math.random()*10;
+    e.style.width=size+'px';
+    e.style.height=size+'px';
+
+    var positions=['12%','28%','44%','60%','76%','87%'];
+    var left=positions[Math.floor(Math.random()*positions.length)];
+    e.style.left=left;
+    e.style.top=(-size-15)+'px';
+
+    var dirs=[['0','-7px'],['0','calc(100% - 1px)'],['-7px','50%'],['calc(100% - 1px)','50%']];
+
+    for(var i=0;i<4;i++){
+      var spike=document.createElement('div');
+      spike.className='mineSpike';
+      if(i<2){
+        spike.style.left='calc(50% - 3.5px)';
+        spike.style.top=dirs[i][1];
+      }else{
+        spike.style.top='calc(50% - 3.5px)';
+        spike.style.left=dirs[i][0];
+      }
+      e.appendChild(spike);
+    }
+
+    ar.appendChild(e);
+
+    objects.push({
+      el:e,
+      type:'mine',
+      x:parseFloat(left),
+      y:-size-15,
+      size:size,
+      speed:92+Math.random()*38+level*3,
+      rotation:0,
+      rotationSpeed:30+Math.random()*50,
+      hitScale:.43
+    });
+  }
+
+  function spawnCrystal(){
+    var e=document.createElement('div');
+    e.className='object crystal';
+
+    var left=7+Math.random()*86;
+    e.style.left=left+'%';
+    e.style.top='-50px';
+    ar.appendChild(e);
+
+    objects.push({
+      el:e,
+      type:'crystal',
+      x:left,
+      y:-50,
+      size:40,
+      speed:105+Math.random()*40+level*4,
+      rotation:0,
+      rotationSpeed:0,
+      hitScale:.38
+    });
+  }
+
+  function spawnObject(){
+    var roll=Math.random();
+
+    if(level<2){ spawnAsteroid(); return; }
+
+    if(level<4){
+      if(roll<.78) spawnAsteroid();
+      else spawnComet();
+      return;
+    }
+
+    if(level<6){
+      if(roll<.55) spawnAsteroid();
+      else if(roll<.75) spawnComet();
+      else if(roll<.90) spawnSatellite();
+      else spawnMine();
+      return;
+    }
+
+    if(roll<.43) spawnAsteroid();
+    else if(roll<.60) spawnComet();
+    else if(roll<.75) spawnSatellite();
+    else if(roll<.88) spawnMine();
+    else spawnCrystal();
+  }
+
+  function getHitbox(obj){
+    var r=obj.el.getBoundingClientRect();
+    var arRect=ar.getBoundingClientRect();
+
+    var cx=r.left+r.width/2-arRect.left;
+    var cy=r.top+r.height/2-arRect.top;
+
+    var visual=Math.min(r.width,r.height);
+    var radius=visual*obj.hitScale*.5;
+    radius=Math.max(4,radius);
+
+    return{
+      left:cx-radius,
+      right:cx+radius,
+      top:cy-radius,
+      bottom:cy+radius,
+      cx:cx,
+      cy:cy,
+      radius:radius
+    };
+  }
+
+  function getShipHitbox(){
+    var r=sh.getBoundingClientRect();
+    var arRect=ar.getBoundingClientRect();
+
+    var cx=r.left+r.width/2-arRect.left;
+    var cy=r.top+r.height/2-arRect.top;
+
+    var w=11;
+    var h=27;
+
+    return{
+      left:cx-w/2,
+      right:cx+w/2,
+      top:cy-h/2,
+      bottom:cy+h/2
+    };
+  }
+
+  function checkHit(a,b){
+    return !(a.right<b.left||a.left>b.right||a.bottom<b.top||a.top>b.bottom);
+  }
+
+  function explosion(px,py){
+    var blast=document.createElement('div');
+    blast.className='blast';
+    blast.style.left=(px-23)+'px';
+    blast.style.top=(py-23)+'px';
+    blast.style.width='46px';
+    blast.style.height='46px';
+    ar.appendChild(blast);
+
+    for(var i=0;i<18;i++){
+      var p=document.createElement('div');
+      p.className='hitParticle';
+      p.style.left=px+'px';
+      p.style.top=py+'px';
+      ar.appendChild(p);
+
+      var a=Math.random()*Math.PI*2;
+      var sp=50+Math.random()*170;
+
+      particles.push({
+        el:p,
+        x:px,
+        y:py,
+        vx:Math.cos(a)*sp,
+        vy:Math.sin(a)*sp,
+        life:.35+Math.random()*.55
+      });
+    }
+
+    setTimeout(function(){
+      if(blast.parentNode) blast.remove();
+    },600);
+  }
+
+  function takeDamage(hit){
+    if(invulnerable||over) return;
+
+    lives--;
+    updateLives();
+    explosion(hit.cx,hit.cy);
+
+    sh.classList.add('damage');
+    setTimeout(function(){ sh.classList.remove('damage'); },500);
+
+    invulnerable=true;
+    invulnerableTime=1.15;
+
+    if(lives<=0){ endGame(); }
+  }
+
+  function endGame(){
+    if(over) return;
+    over=true;
+
+    if(raf){ cancelAnimationFrame(raf); raf=null; }
+
+    if(score>best){
+      best=Math.floor(score);
+      try{ localStorage.setItem('neon_dodge_best',String(best)); }catch(e){}
+      bE.textContent=best;
+      modalTitle.textContent='Nuevo récord';
+    }else{
+      modalTitle.textContent='Misión terminada';
+    }
+
+    modalText.textContent='Puntos: '+Math.floor(score)+' · Nivel: '+level+' · Récord: '+best;
+    overlay.classList.add('show');
+  }
+
+  function moveToPointer(e){
+    var r=ar.getBoundingClientRect();
+    var px=e.clientX-r.left;
+    var percent=(px/r.width)*100;
+    targetX=Math.max(7,Math.min(93,percent));
+  }
+
+  ar.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    pointerDown=true;
+    try{ ar.setPointerCapture(e.pointerId); }catch(err){}
+    moveToPointer(e);
+  });
+
+  ar.addEventListener('pointermove',function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    if(pointerDown){ moveToPointer(e); }
+  });
+
+  function pointerUp(e){
+    e.preventDefault();
+    e.stopPropagation();
+    pointerDown=false;
+  }
+
+  ar.addEventListener('pointerup',pointerUp);
+  ar.addEventListener('pointercancel',pointerUp);
+
+  function updateStars(dt){
+    for(var i=0;i<stars.length;i++){
+      var st=stars[i];
+      var y=parseFloat(st.el.style.top)||0;
+      y+=st.speed*dt*.055*(1+level*.06);
+      if(y>102) y=-2;
+      st.el.style.top=y+'%';
+    }
+  }
+
+  function updateParticles(dt){
+    for(var i=particles.length-1;i>=0;i--){
+      var p=particles[i];
+      p.x+=p.vx*dt;
+      p.y+=p.vy*dt;
+      p.vy+=170*dt;
+      p.life-=dt;
+
+      p.el.style.left=p.x+'px';
+      p.el.style.top=p.y+'px';
+      p.el.style.opacity=Math.max(0,p.life);
+
+      if(p.life<=0){
+        if(p.el.parentNode) p.el.remove();
+        particles.splice(i,1);
+      }
+    }
+  }
+
+  function loop(ts){
+    if(over) return;
+
+    if(!lastTime) lastTime=ts;
+    var dt=Math.min(.035,(ts-lastTime)/1000);
+    lastTime=ts;
+
+    arenaH=ar.clientHeight;
+
+    var diff=targetX-x;
+    x+=diff*Math.min(1,dt*15);
+    updateShip();
+
+    if(invulnerable){
+      invulnerableTime-=dt;
+      if(invulnerableTime<=0){ invulnerable=false; }
+    }
+
+    level=1+Math.floor(score/400);
+    sE.textContent=Math.floor(score);
+    lE.textContent=level;
+
+    var progress=(score%400)/400;
+    prog.style.width=(progress*100)+'%';
+
+    updateStars(dt);
+    updateParticles(dt);
+
+    spawnTimer-=dt*1000;
+    var spawnRate=Math.max(300,900-level*28);
+
+    if(spawnTimer<=0){
+      spawnObject();
+      spawnTimer=spawnRate*(.78+Math.random()*.55);
+
+      if(level>=5&&Math.random()<.08){
+        setTimeout(function(){ if(!over) spawnObject(); },180+Math.random()*180);
+      }
+    }
+
+    var shipHit=getShipHitbox();
+
+    for(var i=objects.length-1;i>=0;i--){
+      var o=objects[i];
+
+      o.y+=o.speed*(1+(level-1)*.06)*dt;
+      o.rotation+=o.rotationSpeed*dt;
+      o.el.style.top=o.y+'px';
+
+      if(o.type==='asteroid'||o.type==='satellite'||o.type==='mine'){
+        o.el.style.transform='rotate('+o.rotation+'deg)';
+      }
+
+      if(o.y>arenaH+100){
+        if(o.el.parentNode) o.el.remove();
+        objects.splice(i,1);
+        continue;
+      }
+
+      var hit=getHitbox(o);
+
+      if(checkHit(hit,shipHit)){
+        if(!invulnerable){ takeDamage(hit); }
+        if(o.el.parentNode) o.el.remove();
+        objects.splice(i,1);
+      }
+    }
+
+    score+=dt*(10+level*1.5);
+
+    raf=requestAnimationFrame(loop);
+  }
+
+  function reset(){
+    if(raf){ cancelAnimationFrame(raf); raf=null; }
+
+    objects.forEach(function(o){ if(o.el.parentNode) o.el.remove(); });
+    objects=[];
+
+    particles.forEach(function(p){ if(p.el.parentNode) p.el.remove(); });
+    particles=[];
+
+    x=50;
+    targetX=50;
+    score=0;
+    level=1;
+    lives=3;
+    over=false;
+    invulnerable=false;
+    invulnerableTime=0;
+    spawnTimer=550;
+    lastTime=0;
+
+    updateLives();
+    updateShip();
+
+    sE.textContent='0';
+    lE.textContent='1';
+    prog.style.width='0%';
+
+    overlay.classList.remove('show');
+
+    raf=requestAnimationFrame(loop);
+  }
+
+  restartBtn.addEventListener('click',function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    reset();
+  });
+
+  playAgain.addEventListener('click',function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    reset();
+  });
+
+  createStars();
+  updateLives();
+  reset();
+})();
+</script>
+```

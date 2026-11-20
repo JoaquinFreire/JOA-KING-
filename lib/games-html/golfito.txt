@@ -1,0 +1,3097 @@
+```
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{
+  box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+
+html,body{
+  margin:0;
+  padding:0;
+  background:#06130b;
+  color:#fff;
+  font-family:Arial,sans-serif;
+  touch-action:manipulation;
+  overscroll-behavior:none;
+}
+
+button{
+  font-family:inherit;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+
+#root{
+  max-width:420px;
+  margin:0 auto;
+  padding:12px;
+  position:relative;
+}
+
+.panel{
+  background:linear-gradient(160deg,#0d2a18,#08160d);
+  border:2px solid #55e06f;
+  border-radius:20px;
+  padding:14px;
+  box-shadow:0 0 30px rgba(85,224,111,.2);
+}
+
+.brand{
+  font-size:9px;
+  letter-spacing:3px;
+  color:#72ff89;
+  text-transform:uppercase;
+}
+
+.title{
+  font-size:26px;
+  font-weight:900;
+  margin-top:3px;
+}
+
+.menuText{
+  text-align:center;
+  color:#b7ffb9;
+  font-size:12px;
+  line-height:1.5;
+  margin:12px 5px 16px;
+}
+
+.menuBtn{
+  width:100%;
+  padding:15px 10px;
+  margin-top:8px;
+  border-radius:12px;
+  border:1px solid #55e06f;
+  background:rgba(85,224,111,.1);
+  color:#72ff89;
+  font-weight:900;
+  font-size:13px;
+  cursor:pointer;
+}
+
+.menuBtn:active{
+  background:rgba(85,224,111,.3);
+  transform:scale(.98);
+}
+
+.menuBtn.main{
+  background:#72ff89;
+  color:#04200a;
+}
+
+#holeSelector{
+  display:none;
+  margin-top:14px;
+}
+
+.selectTitle{
+  text-align:center;
+  color:#72ff89;
+  font-size:13px;
+  font-weight:900;
+  letter-spacing:1px;
+  margin-bottom:10px;
+}
+
+.holeGrid{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:7px;
+}
+
+.holeBtn{
+  padding:12px 3px;
+  border-radius:10px;
+  border:1px solid #55e06f;
+  background:rgba(85,224,111,.08);
+  color:#72ff89;
+  font-weight:900;
+  font-size:13px;
+  cursor:pointer;
+}
+
+.holeBtn:active{
+  background:#72ff89;
+  color:#04200a;
+}
+
+.backMenu{
+  width:100%;
+  margin-top:10px;
+  padding:11px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,.2);
+  background:rgba(255,255,255,.05);
+  color:#fff;
+  font-weight:900;
+  cursor:pointer;
+}
+
+#gameScreen{
+  display:none;
+}
+
+.hud{
+  display:flex;
+  gap:6px;
+  margin:10px 0 6px;
+}
+
+.hud>div{
+  flex:1;
+  text-align:center;
+  padding:7px 2px;
+  background:rgba(255,255,255,.06);
+  border-radius:9px;
+  font-size:9px;
+  letter-spacing:1px;
+  color:rgba(255,255,255,.6);
+  text-transform:uppercase;
+}
+
+.hud b{
+  display:block;
+  font-size:17px;
+  color:#72ff89;
+  margin-top:2px;
+  font-weight:900;
+}
+
+.name{
+  text-align:center;
+  font-size:11px;
+  letter-spacing:2px;
+  color:#b7ffb9;
+  text-transform:uppercase;
+  margin:4px 0 8px;
+}
+
+canvas{
+  display:block;
+  width:100%;
+  height:auto;
+  border-radius:14px;
+  touch-action:none;
+  background:#2f9c4b;
+  cursor:pointer;
+}
+
+.pbar{
+  height:14px;
+  margin-top:10px;
+  border-radius:8px;
+  background:rgba(255,255,255,.08);
+  overflow:hidden;
+}
+
+.pbar i{
+  display:block;
+  height:100%;
+  width:0;
+  border-radius:8px;
+  background:#72ff89;
+}
+
+.ctl{
+  display:flex;
+  gap:6px;
+  margin-top:10px;
+}
+
+.ab{
+  flex:1;
+  padding:12px 0;
+  border-radius:10px;
+  border:1px solid #55e06f;
+  background:rgba(85,224,111,.1);
+  color:#72ff89;
+  font-weight:900;
+  font-size:12px;
+  cursor:pointer;
+}
+
+.ab:active{
+  background:rgba(85,224,111,.35);
+}
+
+.hit{
+  width:100%;
+  margin-top:8px;
+  padding:16px;
+  border-radius:12px;
+  border:0;
+  background:#72ff89;
+  color:#04200a;
+  font-weight:900;
+  font-size:14px;
+  letter-spacing:1px;
+  cursor:pointer;
+}
+
+.hit:active{
+  transform:scale(.97);
+}
+
+.hit.power{
+  background:#ffe66d;
+}
+
+.gameMenu{
+  width:100%;
+  margin-top:8px;
+  padding:10px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,.2);
+  background:rgba(255,255,255,.04);
+  color:rgba(255,255,255,.7);
+  font-size:10px;
+  font-weight:900;
+  cursor:pointer;
+}
+
+.msg{
+  text-align:center;
+  margin-top:9px;
+  color:#b7ffb9;
+  font-size:11px;
+  min-height:15px;
+}
+
+.overlay{
+  position:absolute;
+  inset:0;
+  display:none;
+  align-items:center;
+  justify-content:center;
+  padding:22px;
+  background:rgba(6,19,11,.94);
+  z-index:50;
+}
+
+.overlay.show{
+  display:flex;
+}
+
+.modal{
+  width:100%;
+  max-width:330px;
+  text-align:center;
+  background:#0b2113;
+  border:2px solid #55e06f;
+  border-radius:18px;
+  padding:22px;
+  box-shadow:0 0 35px rgba(85,224,111,.3);
+  max-height:90vh;
+  overflow:auto;
+}
+
+.modalTitle{
+  font-size:22px;
+  font-weight:900;
+  color:#72ff89;
+}
+
+.modalText{
+  font-size:12px;
+  color:rgba(255,255,255,.75);
+  margin:8px 0 14px;
+  line-height:1.5;
+}
+
+.card{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:6px;
+  margin:0 0 14px;
+}
+
+.card div{
+  background:rgba(255,255,255,.06);
+  border-radius:8px;
+  padding:6px 2px;
+  font-size:9px;
+  color:rgba(255,255,255,.55);
+  letter-spacing:1px;
+  text-transform:uppercase;
+}
+
+.card b{
+  display:block;
+  font-size:16px;
+  margin:2px 0;
+}
+
+.modalBtn{
+  width:100%;
+  padding:13px;
+  border-radius:11px;
+  border:1px solid #55e06f;
+  background:rgba(85,224,111,.12);
+  color:#72ff89;
+  font-weight:900;
+  font-size:12px;
+  cursor:pointer;
+  letter-spacing:1px;
+}
+</style>
+
+
+<div id="root">
+
+<div id="menuScreen" class="panel">
+
+<div class="brand">JOA-KING · GREEN COURSE</div>
+<div class="title">⛳ MINI GOLF</div>
+
+<div class="menuText">
+Elige cómo quieres jugar los 18 hoyos.
+</div>
+
+<button id="chooseHole" class="menuBtn main">
+🎯 ELEGIR HOYO
+</button>
+
+<button id="randomHole" class="menuBtn">
+🎲 HOYO ALEATORIO
+</button>
+
+<button id="fullCircuit" class="menuBtn">
+🏆 CIRCUITO COMPLETO
+</button>
+
+<div id="holeSelector">
+
+<div class="selectTitle">
+SELECCIONA UN HOYO
+</div>
+
+<div id="holeGrid" class="holeGrid"></div>
+
+<button id="backSelector" class="backMenu">
+↩ VOLVER
+</button>
+
+</div>
+
+</div>
+
+
+<div id="gameScreen" class="panel">
+
+<div class="brand">JOA-KING · GREEN COURSE</div>
+<div class="title">⛳ MINI GOLF</div>
+
+<div class="hud">
+
+<div>
+Hoyo
+<b id="h">1/18</b>
+</div>
+
+<div>
+Par
+<b id="p">2</b>
+</div>
+
+<div>
+Golpes
+<b id="g">0</b>
+</div>
+
+<div>
+Total
+<b id="t">0</b>
+</div>
+
+</div>
+
+<div id="name" class="name">
+Calentamiento
+</div>
+
+<canvas id="cv"></canvas>
+
+<div class="pbar">
+<i id="pf"></i>
+</div>
+
+<div class="ctl">
+
+<button id="a1" class="ab">
+↺ 5°
+</button>
+
+<button id="a2" class="ab">
+↺ 1°
+</button>
+
+<button id="a3" class="ab">
+🎯
+</button>
+
+<button id="a4" class="ab">
+1° ↻
+</button>
+
+<button id="a5" class="ab">
+5° ↻
+</button>
+
+</div>
+
+<button id="hit" class="hit">
+🏌️ GOLPEAR
+</button>
+
+<div id="m" class="msg">
+Toca el campo para apuntar y luego pulsa GOLPEAR
+</div>
+
+<button id="gameMenu" class="gameMenu">
+☰ VOLVER AL MENÚ
+</button>
+
+</div>
+
+
+<div id="overlay" class="overlay">
+
+<div class="modal">
+
+<div id="modalTitle" class="modalTitle">
+🏆
+</div>
+
+<div id="modalText" class="modalText"></div>
+
+<div id="card" class="card" style="display:none"></div>
+
+<button id="modalBtn" class="modalBtn">
+▶ SIGUIENTE HOYO
+</button>
+
+<button id="modalBtn2" class="modalBtn" style="display:none;margin-top:8px;opacity:.85">
+↩ VOLVER AL MENÚ
+</button>
+
+</div>
+
+</div>
+
+</div>
+
+
+<script>
+
+(function(){
+
+"use strict";
+
+var W=360,
+H=480,
+BX0=16,
+BY0=16,
+BX1=344,
+BY1=464;
+
+var R=8,
+HR=13,
+PI=Math.PI;
+
+var GRASS_K=1.5,
+SAND_K=3.4,
+REST=.82;
+
+var MAXV=680,
+SINK_V=340,
+STOP_V=9,
+DT=1/120;
+
+var LEVELS=[
+
+{
+name:'Calentamiento',
+par:2,
+start:[180,415],
+hole:[180,100],
+walls:[],
+sand:[],
+water:[],
+movers:[],
+mills:[]
+},
+
+{
+name:'La esquina',
+par:3,
+start:[70,420],
+hole:[290,90],
+walls:[
+[16,225,235,18]
+],
+sand:[],
+water:[],
+movers:[],
+mills:[]
+},
+
+{
+name:'El desierto',
+par:3,
+start:[180,420],
+hole:[180,90],
+walls:[],
+sand:[
+[90,190,180,110]
+],
+water:[],
+movers:[],
+mills:[]
+},
+
+{
+name:'La laguna',
+par:3,
+start:[180,425],
+hole:[180,85],
+walls:[],
+sand:[],
+water:[
+[16,210,142,60],
+[202,210,142,60]
+],
+movers:[],
+mills:[]
+},
+
+{
+name:'El molino',
+par:3,
+start:[180,425],
+hole:[180,85],
+walls:[
+[16,225,80,50],
+[264,225,80,50]
+],
+sand:[],
+water:[],
+movers:[],
+mills:[
+{x:180,y:250,len:150,th:12,w:1.8}
+]
+},
+
+{
+name:'Gran final',
+par:4,
+start:[50,430],
+hole:[295,75],
+walls:[
+[16,110,120,18]
+],
+sand:[
+[240,40,104,90]
+],
+water:[
+[200,350,144,114]
+],
+movers:[
+{cx:180,cy:300,w:70,h:16,ax:110,ay:0,sp:1.6,ph:0},
+{cx:180,cy:190,w:70,h:16,ax:110,ay:0,sp:1.3,ph:PI}
+],
+mills:[]
+},
+
+{
+name:'La muralla',
+par:4,
+start:[55,425],
+hole:[305,80],
+walls:[
+[16,300,190,18],
+[154,190,190,18],
+[16,105,190,18]
+],
+sand:[],
+water:[],
+movers:[],
+mills:[]
+},
+
+{
+name:'Arena cruzada',
+par:4,
+start:[180,425],
+hole:[180,70],
+walls:[
+[16,250,110,18],
+[234,250,110,18]
+],
+sand:[
+[45,120,110,80],
+[205,120,110,80]
+],
+water:[],
+movers:[],
+mills:[]
+},
+
+{
+name:'Doble laguna',
+par:4,
+start:[55,420],
+hole:[305,75],
+walls:[],
+sand:[
+[145,180,70,80]
+],
+water:[
+[16,250,105,55],
+[239,250,105,55]
+],
+movers:[],
+mills:[]
+},
+
+{
+name:'Los bloques',
+par:4,
+start:[180,425],
+hole:[180,70],
+walls:[],
+sand:[],
+water:[],
+movers:[
+{cx:180,cy:320,w:80,h:18,ax:120,ay:0,sp:1.4,ph:0},
+{cx:180,cy:220,w:80,h:18,ax:120,ay:0,sp:1.8,ph:PI},
+{cx:180,cy:140,w:80,h:18,ax:120,ay:0,sp:1.2,ph:0}
+],
+mills:[]
+},
+
+{
+name:'Molino doble',
+par:4,
+start:[55,420],
+hole:[305,80],
+walls:[
+[16,210,95,18],
+[249,210,95,18]
+],
+sand:[],
+water:[],
+movers:[],
+mills:[
+{x:180,y:300,len:150,th:12,w:1.5},
+{x:180,y:170,len:150,th:12,w:-1.7}
+]
+},
+
+{
+name:'El zigzag',
+par:5,
+start:[50,425],
+hole:[310,70],
+walls:[
+[16,330,210,18],
+[134,250,210,18],
+[16,170,210,18],
+[134,90,210,18]
+],
+sand:[],
+water:[],
+movers:[],
+mills:[]
+},
+
+{
+name:'El oasis',
+par:4,
+start:[180,425],
+hole:[180,65],
+walls:[
+[16,285,110,18],
+[234,285,110,18]
+],
+sand:[
+[105,120,150,100]
+],
+water:[
+[16,210,75,55],
+[269,210,75,55]
+],
+movers:[],
+mills:[]
+},
+
+/* HOYO 14 REPARADO */
+
+{
+name:'La trampa',
+par:5,
+start:[50,430],
+hole:[310,65],
+walls:[
+[16,350,105,18],
+[239,350,105,18],
+[16,230,105,18],
+[239,230,105,18],
+[16,110,105,18],
+[239,110,105,18]
+],
+sand:[],
+water:[
+[125,300,70,42],
+[165,180,70,42]
+],
+movers:[],
+mills:[]
+},
+
+{
+name:'Caos móvil',
+par:5,
+start:[180,430],
+hole:[180,60],
+walls:[],
+sand:[
+[40,180,100,80],
+[220,180,100,80]
+],
+water:[],
+movers:[
+{cx:180,cy:350,w:65,h:16,ax:120,ay:0,sp:1.7,ph:0},
+{cx:180,cy:270,w:65,h:16,ax:120,ay:0,sp:1.4,ph:PI},
+{cx:180,cy:190,w:65,h:16,ax:120,ay:0,sp:1.8,ph:0},
+{cx:180,cy:110,w:65,h:16,ax:120,ay:0,sp:1.3,ph:PI}
+],
+mills:[]
+},
+
+{
+name:'La fortaleza',
+par:5,
+start:[50,430],
+hole:[310,65],
+walls:[
+[16,350,230,18],
+[114,270,230,18],
+[16,190,230,18],
+[114,110,230,18]
+],
+sand:[
+[250,30,94,60]
+],
+water:[],
+movers:[],
+mills:[
+{x:180,y:310,len:100,th:12,w:1.7}
+]
+},
+
+/* HOYO 17 REPARADO */
+
+{
+name:'Tormenta verde',
+par:5,
+start:[180,430],
+hole:[180,60],
+walls:[
+[16,305,95,18],
+[249,305,95,18],
+[16,215,95,18],
+[249,215,95,18]
+],
+sand:[
+[35,120,95,70],
+[225,120,95,70]
+],
+water:[
+[16,345,80,45],
+[264,345,80,45]
+],
+movers:[
+{cx:180,cy:150,w:90,h:16,ax:100,ay:0,sp:1.5,ph:0}
+],
+mills:[
+{x:180,y:255,len:110,th:12,w:2}
+]
+},
+
+/* HOYO 18 MÁS FÁCIL */
+
+{
+name:'Último desafío',
+par:4,
+start:[180,430],
+hole:[180,65],
+walls:[
+[16,300,100,18],
+[244,300,100,18]
+],
+sand:[
+[35,190,90,70],
+[235,190,90,70]
+],
+water:[],
+movers:[
+{cx:180,cy:245,w:65,h:16,ax:90,ay:0,sp:1.2,ph:0},
+{cx:180,cy:145,w:65,h:16,ax:90,ay:0,sp:1.1,ph:PI}
+],
+mills:[
+{x:180,y:350,len:80,th:12,w:1.3}
+]
+}
+
+];
+
+var cv=document.getElementById('cv');
+var ctx=cv.getContext('2d');
+
+var dpr=Math.min(3,window.devicePixelRatio||1);
+
+cv.width=W*dpr;
+cv.height=H*dpr;
+
+var menuScreen=document.getElementById('menuScreen');
+var gameScreen=document.getElementById('gameScreen');
+var holeSelector=document.getElementById('holeSelector');
+var holeGrid=document.getElementById('holeGrid');
+
+var chooseHole=document.getElementById('chooseHole');
+var randomHole=document.getElementById('randomHole');
+var fullCircuit=document.getElementById('fullCircuit');
+var backSelector=document.getElementById('backSelector');
+var gameMenu=document.getElementById('gameMenu');
+
+var hE=document.getElementById('h');
+var pE=document.getElementById('p');
+var gE=document.getElementById('g');
+var tE=document.getElementById('t');
+
+var nameEl=document.getElementById('name');
+var mEl=document.getElementById('m');
+var pf=document.getElementById('pf');
+var hit=document.getElementById('hit');
+
+var overlay=document.getElementById('overlay');
+var modalBtn2=document.getElementById('modalBtn2');
+var modalAction2=null;
+var modalTitle=document.getElementById('modalTitle');
+var modalText=document.getElementById('modalText');
+var cardEl=document.getElementById('card');
+var modalBtn=document.getElementById('modalBtn');
+
+var lvl=0;
+var L=LEVELS[0];
+
+var bx=0;
+var by=0;
+var vx=0;
+var vy=0;
+
+var lastX=0;
+var lastY=0;
+
+var state='aim';
+
+var ang=-PI/2;
+var power=0;
+var powerT=0;
+var powerStart=0;
+var lastPc=-1;
+
+var strokes=0;
+var total=0;
+var scores=[];
+
+var T=0;
+
+var trail=[];
+var parts=[];
+var ripples=[];
+
+var sinkT=0;
+var splashT=0;
+
+var sx=0;
+var sy=0;
+
+var modalAction=null;
+var gameMode='circuit';
+
+
+function setMsg(t){
+mEl.textContent=t;
+}
+
+function hud(){
+
+hE.textContent=(lvl+1)+'/18';
+pE.textContent=L.par;
+gE.textContent=strokes;
+tE.textContent=total+strokes;
+
+nameEl.textContent=
+'Hoyo '+(lvl+1)+' · '+L.name;
+}
+
+function setPower(p){
+
+pf.style.width=
+Math.round(p*100)+'%';
+
+pf.style.background=
+'hsl('+Math.round(120-p*120)+',90%,55%)';
+}
+
+function setState(s){
+
+state=s;
+
+if(s==='power'){
+
+powerT=0;
+power=0;
+lastPc=-1;
+powerStart=Date.now();
+
+hit.className='hit power';
+hit.textContent='✋ FIJAR POTENCIA';
+
+}else{
+
+hit.className='hit';
+hit.textContent='🏌️ GOLPEAR';
+
+setPower(0);
+}
+}
+
+function aimAtHole(){
+
+ang=Math.atan2(
+L.hole[1]-by,
+L.hole[0]-bx
+);
+}
+
+function inRect(r,x,y){
+
+return x>r[0]&&
+x<r[0]+r[2]&&
+y>r[1]&&
+y<r[1]+r[3];
+}
+
+function onSand(){
+
+for(var i=0;i<L.sand.length;i++){
+
+if(inRect(
+L.sand[i],
+bx,
+by
+))return true;
+
+}
+
+return false;
+}
+
+function inWater(){
+
+for(var i=0;i<L.water.length;i++){
+
+if(inRect(
+L.water[i],
+bx,
+by
+))return true;
+
+}
+
+return false;
+}
+
+function rr(x,y,w,h,r){
+
+ctx.beginPath();
+
+ctx.moveTo(x+r,y);
+
+ctx.arcTo(
+x+w,y,
+x+w,y+h,
+r
+);
+
+ctx.arcTo(
+x+w,y+h,
+x,y+h,
+r
+);
+
+ctx.arcTo(
+x,y+h,
+x,y,
+r
+);
+
+ctx.arcTo(
+x,y,
+x+w,y,
+r
+);
+
+ctx.closePath();
+}
+
+function circle(x,y,r){
+
+ctx.beginPath();
+
+ctx.arc(
+x,
+y,
+Math.max(.01,r),
+0,
+PI*2
+);
+}
+
+
+function moverRect(m){
+
+var a=T*m.sp+m.ph;
+
+var cx=m.cx+
+m.ax*Math.sin(a);
+
+var cy=m.cy+
+m.ay*Math.sin(a);
+
+return{
+x:cx-m.w/2,
+y:cy-m.h/2,
+w:m.w,
+h:m.h,
+vx:m.ax*m.sp*Math.cos(a),
+vy:m.ay*m.sp*Math.cos(a)
+};
+}
+
+
+function bump(nx,ny,pen,ovx,ovy){
+
+bx+=nx*pen;
+by+=ny*pen;
+
+var vn=
+(vx-ovx)*nx+
+(vy-ovy)*ny;
+
+if(vn<0){
+
+vx-=(1+REST)*vn*nx;
+vy-=(1+REST)*vn*ny;
+}
+}
+
+
+function hitRect(x,y,w,h,ovx,ovy){
+
+var cx=Math.max(
+x,
+Math.min(bx,x+w)
+);
+
+var cy=Math.max(
+y,
+Math.min(by,y+h)
+);
+
+var dx=bx-cx;
+var dy=by-cy;
+
+var d2=dx*dx+dy*dy;
+
+if(d2>=R*R)return;
+
+var nx;
+var ny;
+var pen;
+
+if(d2>0.000001){
+
+var d=Math.sqrt(d2);
+
+nx=dx/d;
+ny=dy/d;
+pen=R-d;
+
+}else{
+
+var l=bx-x;
+var r2=x+w-bx;
+var t=by-y;
+var b=y+h-by;
+var mm=Math.min(l,r2,t,b);
+
+if(mm===l){
+
+nx=-1;
+ny=0;
+pen=l+R;
+
+}else if(mm===r2){
+
+nx=1;
+ny=0;
+pen=r2+R;
+
+}else if(mm===t){
+
+nx=0;
+ny=-1;
+pen=t+R;
+
+}else{
+
+nx=0;
+ny=1;
+pen=b+R;
+}
+}
+
+bump(
+nx,
+ny,
+pen,
+ovx,
+ovy
+);
+}
+
+
+function hitMill(m){
+
+var a=T*m.w;
+
+var ca=Math.cos(a);
+var sa=Math.sin(a);
+
+var hl=m.len/2;
+
+var ax=m.x-ca*hl;
+var ay=m.y-sa*hl;
+
+var ex=ca*m.len;
+var ey=sa*m.len;
+
+var t=
+((bx-ax)*ex+
+(by-ay)*ey)/
+(ex*ex+ey*ey);
+
+t=Math.max(
+0,
+Math.min(1,t)
+);
+
+var qx=ax+ex*t;
+var qy=ay+ey*t;
+
+var dx=bx-qx;
+var dy=by-qy;
+
+var d=Math.sqrt(
+dx*dx+dy*dy
+);
+
+var rad=R+m.th/2;
+
+if(d<rad){
+
+var nx;
+var ny;
+
+if(d>.0001){
+
+nx=dx/d;
+ny=dy/d;
+
+}else{
+
+nx=-sa;
+ny=ca;
+}
+
+bump(
+nx,
+ny,
+rad-d,
+-m.w*(qy-m.y),
+m.w*(qx-m.x)
+);
+}
+}
+
+
+function bounds(){
+
+if(bx<BX0+R){
+
+bx=BX0+R;
+
+if(vx<0)
+vx=-vx*REST;
+}
+
+if(bx>BX1-R){
+
+bx=BX1-R;
+
+if(vx>0)
+vx=-vx*REST;
+}
+
+if(by<BY0+R){
+
+by=BY0+R;
+
+if(vy<0)
+vy=-vy*REST;
+}
+
+if(by>BY1-R){
+
+by=BY1-R;
+
+if(vy>0)
+vy=-vy*REST;
+}
+}
+
+
+function collideStatic(){
+
+for(var i=0;i<L.walls.length;i++){
+
+var w=L.walls[i];
+
+hitRect(
+w[0],
+w[1],
+w[2],
+w[3],
+0,
+0
+);
+}
+}
+
+
+function collideAll(){
+
+var i;
+var r;
+
+collideStatic();
+
+for(i=0;i<L.movers.length;i++){
+
+r=moverRect(
+L.movers[i]
+);
+
+hitRect(
+r.x,
+r.y,
+r.w,
+r.h,
+r.vx,
+r.vy
+);
+}
+
+for(i=0;i<L.mills.length;i++){
+
+hitMill(
+L.mills[i]
+);
+}
+}
+
+
+function step(dt){
+
+T+=dt;
+
+if(state==='rolling'){
+
+var f=Math.exp(
+-(onSand()?SAND_K:GRASS_K)*dt
+);
+
+vx*=f;
+vy*=f;
+
+var hx=L.hole[0];
+var hy=L.hole[1];
+
+var dx=hx-bx;
+var dy=hy-by;
+
+var dh=Math.sqrt(
+dx*dx+dy*dy
+);
+
+var sp=Math.sqrt(
+vx*vx+vy*vy
+);
+
+if(
+dh<HR*2.2&&
+dh>.5&&
+sp<SINK_V*1.3
+){
+
+vx+=dx/dh*520*dt;
+vy+=dy/dh*520*dt;
+}
+
+bx+=vx*dt;
+by+=vy*dt;
+
+bounds();
+collideAll();
+
+if(inWater()){
+
+splash();
+return;
+}
+
+dx=hx-bx;
+dy=hy-by;
+
+dh=Math.sqrt(
+dx*dx+dy*dy
+);
+
+sp=Math.sqrt(
+vx*vx+vy*vy
+);
+
+if(
+dh<HR-1&&
+sp<SINK_V
+){
+
+sink();
+return;
+}
+
+if(sp<STOP_V){
+
+vx=0;
+vy=0;
+
+lastX=bx;
+lastY=by;
+
+setState('aim');
+aimAtHole();
+
+setMsg(
+'Toca el campo para apuntar y luego pulsa GOLPEAR'
+);
+}
+
+}else if(
+state==='aim'||
+state==='power'
+){
+
+var ox=bx;
+var oy=by;
+
+collideAll();
+
+vx=0;
+vy=0;
+
+if(
+ox!==bx||
+oy!==by
+){
+
+lastX=bx;
+lastY=by;
+}
+}
+}
+
+
+function predict(a,p,maxLen){
+
+var s0=bx;
+var s1=by;
+var s2=vx;
+var s3=vy;
+
+var pts=[];
+var px=bx;
+var py=by;
+
+var len=0;
+var since=0;
+var n=0;
+
+vx=Math.cos(a)*p*MAXV;
+vy=Math.sin(a)*p*MAXV;
+
+while(
+n<900&&
+len<maxLen
+){
+
+var f=Math.exp(
+-(onSand()?SAND_K:GRASS_K)*DT
+);
+
+vx*=f;
+vy*=f;
+
+bx+=vx*DT;
+by+=vy*DT;
+
+bounds();
+collideStatic();
+
+if(
+Math.sqrt(vx*vx+vy*vy)<STOP_V
+)break;
+
+var seg=Math.sqrt(
+(bx-px)*(bx-px)+
+(by-py)*(by-py)
+);
+
+len+=seg;
+since+=seg;
+
+px=bx;
+py=by;
+
+if(since>=13){
+
+since=0;
+
+pts.push([
+bx,
+by
+]);
+}
+
+n++;
+}
+
+var res={
+pts:pts,
+ex:bx,
+ey:by
+};
+
+bx=s0;
+by=s1;
+vx=s2;
+vy=s3;
+
+return res;
+}
+
+
+function shoot(){
+
+var p=Math.max(
+.08,
+power
+);
+
+vx=Math.cos(ang)*
+p*
+MAXV;
+
+vy=Math.sin(ang)*
+p*
+MAXV;
+
+strokes++;
+
+lastX=bx;
+lastY=by;
+
+setState('rolling');
+
+hud();
+
+setMsg('');
+}
+
+
+function splash(){
+
+vx=0;
+vy=0;
+
+strokes++;
+
+splashT=0;
+
+setState('splash');
+
+ripples.push({
+x:bx,
+y:by,
+t:0
+});
+
+hud();
+
+setMsg(
+'💦 ¡Agua! +1 golpe de penalización'
+);
+}
+
+
+function sink(){
+
+setState('sink');
+
+sinkT=0;
+
+sx=bx;
+sy=by;
+
+vx=0;
+vy=0;
+
+for(
+var i=0;
+i<26;
+i++
+){
+
+var a=Math.random()*PI*2;
+var s=60+Math.random()*140;
+
+parts.push({
+x:L.hole[0],
+y:L.hole[1],
+vx:Math.cos(a)*s,
+vy:Math.sin(a)*s-60,
+life:.9
+});
+}
+
+setMsg(
+strokes===1
+?'🎯 ¡HOYO EN UNO!'
+:'⛳ ¡Al hoyo!'
+);
+}
+
+
+function showModal(
+title,
+text,
+btn,
+cardHtml,
+action,
+btn2,
+action2
+){
+
+if(btn2){
+modalBtn2.textContent=btn2;
+modalBtn2.style.display='block';
+modalAction2=action2||null;
+}else{
+modalBtn2.style.display='none';
+modalAction2=null;
+}
+
+modalTitle.textContent=title;
+modalText.textContent=text;
+modalBtn.textContent=btn;
+
+if(cardHtml){
+
+cardEl.innerHTML=cardHtml;
+cardEl.style.display='grid';
+
+}else{
+
+cardEl.style.display='none';
+}
+
+modalAction=action;
+
+overlay.classList.add('show');
+}
+
+
+function finishHole(ok){
+
+setState('done');
+
+var diff=strokes-L.par;
+var label;
+
+if(!ok)
+label='⛔ LÍMITE DE GOLPES';
+
+else if(strokes===1)
+label='🎯 ¡HOYO EN UNO!';
+
+else if(diff<=-2)
+label='🦅 ÁGUILA';
+
+else if(diff===-1)
+label='🐦 BIRDIE';
+
+else if(diff===0)
+label='✅ PAR';
+
+else if(diff===1)
+label='😅 BOGEY';
+
+else if(diff===2)
+label='😬 DOBLE BOGEY';
+
+else
+label='+'+diff+' sobre par';
+
+scores.push(strokes);
+total+=strokes;
+
+hud();
+
+if(gameMode!=='circuit'){
+
+showModal(
+label,
+'Hoyo '+(lvl+1)+': '+
+strokes+
+' golpes · Par '+L.par,
+'🔁 JUGAR OTRA VEZ',
+null,
+function(){
+overlay.classList.remove('show');
+scores=[];
+total=0;
+loadLevel(lvl);
+},
+'↩ VOLVER AL MENÚ',
+function(){
+returnMenu();
+}
+);
+
+return;
+}
+
+var last=
+lvl+1>=LEVELS.length;
+
+showModal(
+label,
+'Hoyo '+(lvl+1)+': '+
+strokes+
+' golpes · Par '+L.par,
+last
+?'🏆 VER RESULTADO'
+:'▶ SIGUIENTE HOYO',
+null,
+function(){
+
+overlay.classList.remove('show');
+
+if(last)
+showEnd();
+else
+loadLevel(lvl+1);
+},
+'↩ VOLVER AL MENÚ',
+function(){
+returnMenu();
+}
+);
+}
+
+
+function showEnd(){
+
+var parTotal=0;
+var html='';
+
+for(
+var i=0;
+i<LEVELS.length;
+i++
+){
+
+parTotal+=LEVELS[i].par;
+}
+
+for(
+var j=0;
+j<scores.length;
+j++
+){
+
+var d=
+scores[j]-
+LEVELS[j].par;
+
+var col=
+d<=0
+?'#72ff89'
+:(d===1?'#ffe66d':'#ff6b81');
+
+html+=
+'<div>Hoyo '+(j+1)+
+'<b style="color:'+col+'">'+
+scores[j]+
+'</b>par '+
+LEVELS[j].par+
+'</div>';
+}
+
+var diff=
+total-parTotal;
+
+var title;
+
+if(diff<=-3)
+title='🏆 LEYENDA DEL GOLF';
+
+else if(diff<=0)
+title='🥇 ¡EXCELENTE!';
+
+else if(diff<=5)
+title='🥈 BUEN JUEGO';
+
+else
+title='🥉 SIGUE PRACTICANDO';
+
+showModal(
+title,
+'Total: '+total+
+' golpes · Par '+parTotal+
+' ('+(diff>0?'+':'')+diff+')',
+'▶ JUGAR DE NUEVO',
+html,
+function(){
+
+overlay.classList.remove('show');
+
+scores=[];
+total=0;
+
+loadLevel(0);
+},
+'↩ VOLVER AL MENÚ',
+function(){
+returnMenu();
+}
+);
+}
+
+
+modalBtn.addEventListener(
+'click',
+function(e){
+
+e.preventDefault();
+e.stopPropagation();
+
+if(modalAction)
+modalAction();
+}
+);
+
+modalBtn2.addEventListener(
+'click',
+function(e){
+
+e.preventDefault();
+e.stopPropagation();
+
+if(modalAction2)
+modalAction2();
+}
+);
+
+
+function pt(e){
+
+var r=
+cv.getBoundingClientRect();
+
+return{
+x:(e.clientX-r.left)*
+W/r.width,
+
+y:(e.clientY-r.top)*
+H/r.height
+};
+}
+
+
+function canAim(){
+
+if(state==='power')
+setState('aim');
+
+return state==='aim';
+}
+
+
+function rotate(deg){
+
+if(!canAim())
+return;
+
+ang+=deg*PI/180;
+
+setMsg(
+'Ajusta el ángulo o pulsa GOLPEAR'
+);
+}
+
+
+cv.addEventListener(
+'click',
+function(e){
+
+e.preventDefault();
+
+if(!canAim())
+return;
+
+var p=pt(e);
+
+var dx=p.x-bx;
+var dy=p.y-by;
+
+if(
+dx*dx+
+dy*dy<100
+)return;
+
+ang=Math.atan2(
+dy,
+dx
+);
+
+setMsg(
+'Ajusta el ángulo o pulsa GOLPEAR'
+);
+}
+);
+
+
+function bindBtn(id,fn){
+
+document.getElementById(id)
+.addEventListener(
+'click',
+function(e){
+
+e.preventDefault();
+e.stopPropagation();
+
+fn();
+}
+);
+}
+
+
+bindBtn(
+'a1',
+function(){
+rotate(-5);
+}
+);
+
+bindBtn(
+'a2',
+function(){
+rotate(-1);
+}
+);
+
+bindBtn(
+'a3',
+function(){
+
+if(canAim()){
+
+aimAtHole();
+
+setMsg(
+'Apuntando al hoyo'
+);
+}
+}
+);
+
+bindBtn(
+'a4',
+function(){
+rotate(1);
+}
+);
+
+bindBtn(
+'a5',
+function(){
+rotate(5);
+}
+);
+
+
+bindBtn(
+'hit',
+function(){
+
+if(state==='aim'){
+
+setState('power');
+
+setMsg(
+'¡Toca otra vez para fijar la potencia!'
+);
+
+}else if(state==='power'){
+
+if(
+Date.now()-powerStart<250
+)return;
+
+shoot();
+}
+}
+);
+
+
+/* MENÚ */
+
+function buildHoleButtons(){
+
+holeGrid.innerHTML='';
+
+for(
+var i=0;
+i<LEVELS.length;
+i++
+){
+
+(function(index){
+
+var b=
+document.createElement('button');
+
+b.className='holeBtn';
+
+b.textContent=
+index+1;
+
+b.addEventListener(
+'click',
+function(e){
+
+e.preventDefault();
+e.stopPropagation();
+
+startGame(
+index,
+'single'
+);
+}
+);
+
+holeGrid.appendChild(b);
+
+})(i);
+}
+}
+
+
+function showHoleSelector(){
+
+holeSelector.style.display='block';
+
+chooseHole.style.display='none';
+randomHole.style.display='none';
+fullCircuit.style.display='none';
+}
+
+
+function hideHoleSelector(){
+
+holeSelector.style.display='none';
+
+chooseHole.style.display='block';
+randomHole.style.display='block';
+fullCircuit.style.display='block';
+}
+
+
+function startGame(index,mode){
+
+gameMode=mode;
+
+scores=[];
+total=0;
+
+overlay.classList.remove('show');
+
+menuScreen.style.display='none';
+gameScreen.style.display='block';
+
+loadLevel(index);
+}
+
+
+function startRandom(){
+
+var index=
+Math.floor(
+Math.random()*
+LEVELS.length
+);
+
+startGame(
+index,
+'single'
+);
+}
+
+
+function startCircuit(){
+
+startGame(
+0,
+'circuit'
+);
+}
+
+
+function returnMenu(){
+
+overlay.classList.remove('show');
+
+state='done';
+
+menuScreen.style.display='block';
+gameScreen.style.display='none';
+
+hideHoleSelector();
+
+scores=[];
+total=0;
+}
+
+
+chooseHole.addEventListener(
+'click',
+function(){
+showHoleSelector();
+}
+);
+
+
+backSelector.addEventListener(
+'click',
+function(){
+hideHoleSelector();
+}
+);
+
+
+randomHole.addEventListener(
+'click',
+function(){
+startRandom();
+}
+);
+
+
+fullCircuit.addEventListener(
+'click',
+function(){
+startCircuit();
+}
+);
+
+
+gameMenu.addEventListener(
+'click',
+function(e){
+
+e.preventDefault();
+e.stopPropagation();
+
+if(
+state==='rolling'||
+state==='power'||
+state==='splash'||
+state==='sink'
+){
+return;
+}
+
+returnMenu();
+}
+);
+
+
+/* CARGAR HOYO */
+
+function loadLevel(i){
+
+lvl=i;
+L=LEVELS[i];
+
+bx=L.start[0];
+by=L.start[1];
+
+lastX=bx;
+lastY=by;
+
+vx=0;
+vy=0;
+
+strokes=0;
+
+trail=[];
+parts=[];
+ripples=[];
+
+setState('aim');
+
+aimAtHole();
+
+hud();
+
+setMsg(
+'Toca el campo para apuntar y luego pulsa GOLPEAR'
+);
+}
+
+
+/* DIBUJO */
+
+function drawCourse(){
+
+var fw=BX1-BX0;
+var fh=BY1-BY0;
+
+ctx.fillStyle='#4a2f17';
+
+ctx.fillRect(
+0,
+0,
+W,
+H
+);
+
+ctx.strokeStyle='#7a5230';
+ctx.lineWidth=3;
+
+ctx.strokeRect(
+1.5,
+1.5,
+W-3,
+H-3
+);
+
+ctx.fillStyle='#2f9c4b';
+
+ctx.fillRect(
+BX0,
+BY0,
+fw,
+fh
+);
+
+ctx.fillStyle='rgba(255,255,255,.045)';
+
+for(
+var y=BY0;
+y<BY1;
+y+=48
+){
+
+if(
+((y-BY0)/48)%2===0
+){
+
+ctx.fillRect(
+BX0,
+y,
+fw,
+Math.min(48,BY1-y)
+);
+}
+}
+
+ctx.strokeStyle='rgba(0,0,0,.4)';
+ctx.lineWidth=4;
+
+ctx.strokeRect(
+BX0-2,
+BY0-2,
+fw+4,
+fh+4
+);
+}
+
+
+function drawSand(){
+
+for(
+var i=0;
+i<L.sand.length;
+i++
+){
+
+var s=L.sand[i];
+
+rr(
+s[0],
+s[1],
+s[2],
+s[3],
+12
+);
+
+ctx.fillStyle='#e8d08d';
+ctx.fill();
+
+ctx.strokeStyle='#c9b06a';
+ctx.lineWidth=3;
+
+ctx.stroke();
+
+ctx.fillStyle='rgba(140,110,45,.55)';
+
+for(
+var k=0;
+k<18;
+k++
+){
+
+circle(
+s[0]+
+6+
+Math.random()*
+Math.max(1,s[2]-12),
+
+s[1]+
+6+
+Math.random()*
+Math.max(1,s[3]-12),
+
+.5
+);
+
+ctx.fill();
+}
+}
+}
+
+
+function drawWater(){
+
+for(
+var i=0;
+i<L.water.length;
+i++
+){
+
+var w=L.water[i];
+
+var x=w[0];
+var y=w[1];
+var ww=w[2];
+var hh=w[3];
+
+var g=
+ctx.createLinearGradient(
+0,
+y,
+0,
+y+hh
+);
+
+g.addColorStop(
+0,
+'#3aa0ff'
+);
+
+g.addColorStop(
+1,
+'#1c62b8'
+);
+
+rr(
+x,
+y,
+ww,
+hh,
+10
+);
+
+ctx.fillStyle=g;
+ctx.fill();
+
+ctx.save();
+
+rr(
+x,
+y,
+ww,
+hh,
+10
+);
+
+ctx.clip();
+
+ctx.strokeStyle=
+'rgba(255,255,255,.28)';
+
+ctx.lineWidth=1.5;
+
+for(
+var row=0;
+row<hh;
+row+=14
+){
+
+ctx.beginPath();
+
+for(
+var px=x;
+px<=x+ww;
+px+=6
+){
+
+var py=
+y+
+row+
+7+
+Math.sin(
+px*.08+
+T*2
+)*2.2;
+
+if(px===x)
+ctx.moveTo(px,py);
+else
+ctx.lineTo(px,py);
+}
+
+ctx.stroke();
+}
+
+ctx.restore();
+
+rr(
+x,
+y,
+ww,
+hh,
+10
+);
+
+ctx.strokeStyle='#0f4a94';
+ctx.lineWidth=3;
+ctx.stroke();
+}
+}
+
+
+function drawHole(){
+
+var hx=L.hole[0];
+var hy=L.hole[1];
+
+ctx.fillStyle='rgba(0,0,0,.25)';
+
+circle(
+hx,
+hy+1.5,
+HR+3
+);
+
+ctx.fill();
+
+ctx.fillStyle='#111';
+
+circle(
+hx,
+hy,
+HR
+);
+
+ctx.fill();
+
+ctx.strokeStyle='rgba(255,255,255,.4)';
+ctx.lineWidth=2;
+
+circle(
+hx,
+hy,
+HR
+);
+
+ctx.stroke();
+}
+
+
+function drawFlag(){
+
+var hx=L.hole[0];
+var hy=L.hole[1];
+
+ctx.strokeStyle='#f4f4f4';
+ctx.lineWidth=2;
+
+ctx.beginPath();
+
+ctx.moveTo(
+hx,
+hy
+);
+
+ctx.lineTo(
+hx,
+hy-50
+);
+
+ctx.stroke();
+
+ctx.fillStyle='#ff3355';
+
+ctx.beginPath();
+
+ctx.moveTo(
+hx,
+hy-50
+);
+
+ctx.lineTo(
+hx+22,
+hy-43
+);
+
+ctx.lineTo(
+hx,
+hy-36
+);
+
+ctx.closePath();
+
+ctx.fill();
+}
+
+
+function drawBlock(
+x,
+y,
+w,
+h,
+c1,
+c2
+){
+
+ctx.fillStyle=
+'rgba(0,0,0,.28)';
+
+ctx.fillRect(
+x+3,
+y+4,
+w,
+h
+);
+
+ctx.fillStyle=c1;
+
+ctx.fillRect(
+x,
+y,
+w,
+h
+);
+
+ctx.fillStyle=c2;
+
+ctx.fillRect(
+x,
+y,
+w,
+3
+);
+
+ctx.fillStyle=
+'rgba(0,0,0,.18)';
+
+ctx.fillRect(
+x,
+y+h-3,
+w,
+3
+);
+}
+
+
+function drawObstacles(){
+
+var i;
+var w;
+var r;
+
+for(
+i=0;
+i<L.walls.length;
+i++
+){
+
+w=L.walls[i];
+
+drawBlock(
+w[0],
+w[1],
+w[2],
+w[3],
+'#9a6a36',
+'#c4914f'
+);
+}
+
+for(
+i=0;
+i<L.movers.length;
+i++
+){
+
+r=moverRect(
+L.movers[i]
+);
+
+drawBlock(
+r.x,
+r.y,
+r.w,
+r.h,
+'#e07b1f',
+'#ffb35c'
+);
+}
+
+for(
+i=0;
+i<L.mills.length;
+i++
+){
+
+var m=L.mills[i];
+
+var a=T*m.w;
+
+ctx.save();
+
+ctx.translate(
+m.x,
+m.y
+);
+
+ctx.rotate(a);
+
+ctx.strokeStyle='#f2f2f2';
+ctx.lineWidth=m.th;
+ctx.lineCap='round';
+
+ctx.beginPath();
+
+ctx.moveTo(
+-m.len/2,
+0
+);
+
+ctx.lineTo(
+m.len/2,
+0
+);
+
+ctx.stroke();
+
+ctx.strokeStyle='#ff3355';
+
+ctx.beginPath();
+
+ctx.moveTo(
+-m.len/2,
+0
+);
+
+ctx.lineTo(
+-m.len/2+16,
+0
+);
+
+ctx.stroke();
+
+ctx.restore();
+
+ctx.fillStyle='#333';
+
+circle(
+m.x,
+m.y,
+9
+);
+
+ctx.fill();
+
+ctx.fillStyle='#aaa';
+
+circle(
+m.x,
+m.y,
+3.5
+);
+
+ctx.fill();
+}
+}
+
+
+function drawAim(){
+
+if(
+state!=='aim'&&
+state!=='power'
+)return;
+
+var isP=
+state==='power';
+
+var pr=predict(
+ang,
+isP
+?Math.max(.08,power)
+:.6,
+isP
+?1500
+:190
+);
+
+var col=
+isP
+?'hsl('+Math.round(120-power*120)+',90%,58%)'
+:'#ffffff';
+
+ctx.fillStyle=col;
+
+for(
+var i=0;
+i<pr.pts.length;
+i++
+){
+
+ctx.globalAlpha=
+Math.max(
+.18,
+1-
+(i/
+Math.max(
+pr.pts.length,
+1
+))*.75
+);
+
+circle(
+pr.pts[i][0],
+pr.pts[i][1],
+Math.max(
+1.4,
+3.4-i*.08
+)
+);
+
+ctx.fill();
+}
+
+ctx.globalAlpha=1;
+
+var ca=Math.cos(ang);
+var sa=Math.sin(ang);
+
+var ax=
+bx+
+ca*
+(R+12);
+
+var ay=
+by+
+sa*
+(R+12);
+
+ctx.fillStyle=col;
+
+ctx.beginPath();
+
+ctx.moveTo(
+ax+ca*8,
+ay+sa*8
+);
+
+ctx.lineTo(
+ax-sa*5,
+ay+ca*5
+);
+
+ctx.lineTo(
+ax+sa*5,
+ay-ca*5
+);
+
+ctx.closePath();
+
+ctx.fill();
+}
+
+
+function drawBall(){
+
+if(state==='splash')
+return;
+
+var x=bx;
+var y=by;
+var s=1;
+
+if(state==='sink'){
+
+var k=
+Math.min(
+1,
+sinkT/.4
+);
+
+x=
+sx+
+(L.hole[0]-sx)*k;
+
+y=
+sy+
+(L.hole[1]-sy)*k;
+
+s=1-k;
+}
+
+ctx.fillStyle='rgba(0,0,0,.3)';
+
+ctx.beginPath();
+
+ctx.ellipse(
+x+2,
+y+3,
+Math.max(.01,R*s),
+Math.max(.01,R*.75*s),
+0,
+0,
+PI*2
+);
+
+ctx.fill();
+
+var g=
+ctx.createRadialGradient(
+x-2.5*s,
+y-3*s,
+1,
+x,
+y,
+Math.max(1.01,R*s)
+);
+
+g.addColorStop(
+0,
+'#fff'
+);
+
+g.addColorStop(
+1,
+'#d2d2d2'
+);
+
+ctx.fillStyle=g;
+
+circle(
+x,
+y,
+R*s
+);
+
+ctx.fill();
+}
+
+
+function drawFx(){
+
+for(
+var i=0;
+i<ripples.length;
+i++
+){
+
+var r=ripples[i];
+
+ctx.strokeStyle=
+'rgba(255,255,255,'+
+Math.max(
+0,
+1-r.t/.8
+)+')';
+
+ctx.lineWidth=2;
+
+circle(
+r.x,
+r.y,
+4+r.t*60
+);
+
+ctx.stroke();
+}
+
+for(
+var j=0;
+j<parts.length;
+j++
+){
+
+var p=parts[j];
+
+ctx.globalAlpha=
+Math.max(
+0,
+p.life/.9
+);
+
+ctx.fillStyle='#72ff89';
+
+ctx.fillRect(
+p.x-2,
+p.y-2,
+4,
+4
+);
+}
+
+ctx.globalAlpha=1;
+}
+
+
+function draw(){
+
+ctx.setTransform(
+dpr,
+0,
+0,
+dpr,
+0,
+0
+);
+
+ctx.clearRect(
+0,
+0,
+W,
+H
+);
+
+drawCourse();
+drawSand();
+drawWater();
+drawHole();
+drawObstacles();
+drawAim();
+drawBall();
+drawFlag();
+drawFx();
+}
+
+
+function tickFx(dt){
+
+if(state==='power'){
+
+powerT+=dt;
+
+var ph=
+(powerT/1.6)%1;
+
+power=
+ph<.5
+?ph*2
+:2-ph*2;
+
+setPower(power);
+
+var pc=
+Math.round(power*100);
+
+if(pc!==lastPc){
+
+lastPc=pc;
+
+hit.textContent=
+'✋ FIJAR POTENCIA · '+
+pc+
+'%';
+}
+}
+
+if(state==='rolling'){
+
+trail.push([
+bx,
+by
+]);
+
+if(trail.length>14)
+trail.shift();
+
+}else if(trail.length){
+
+trail.shift();
+}
+
+if(state==='sink'){
+
+sinkT+=dt;
+
+if(sinkT>=.4)
+finishHole(true);
+}
+
+if(state==='splash'){
+
+splashT+=dt;
+
+if(splashT>=.8){
+
+bx=lastX;
+by=lastY;
+
+vx=0;
+vy=0;
+
+trail=[];
+
+setState('aim');
+
+aimAtHole();
+
+setMsg(
+'Toca el campo para apuntar y luego pulsa GOLPEAR'
+);
+}
+}
+
+for(
+var i=ripples.length-1;
+i>=0;
+i--
+){
+
+ripples[i].t+=dt;
+
+if(ripples[i].t>.8)
+ripples.splice(i,1);
+}
+
+for(
+var j=parts.length-1;
+j>=0;
+j--
+){
+
+var p=parts[j];
+
+p.x+=p.vx*dt;
+p.y+=p.vy*dt;
+
+p.vy+=320*dt;
+p.life-=dt;
+
+if(p.life<=0)
+parts.splice(j,1);
+}
+}
+
+
+var lastTs=0;
+var acc=0;
+
+function frame(ts){
+
+if(!lastTs)
+lastTs=ts;
+
+var dt=Math.min(
+.05,
+(ts-lastTs)/1000
+);
+
+lastTs=ts;
+
+acc+=dt;
+
+while(acc>=DT){
+
+step(DT);
+
+acc-=DT;
+}
+
+tickFx(dt);
+draw();
+
+requestAnimationFrame(frame);
+}
+
+
+buildHoleButtons();
+
+menuScreen.style.display='block';
+gameScreen.style.display='none';
+
+requestAnimationFrame(frame);
+
+})();
+</script>
+```

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>JOA-KING · Salvapantallas</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b18;color:#f7f8ff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{min-height:100vh;min-height:100dvh}
+.stage{position:relative;display:grid;place-items:center;width:100%;height:100vh;height:100dvh;min-height:420px;overflow:hidden;background:radial-gradient(ellipse at 50% 44%,#27356a 0,#111a39 36%,#080b18 76%)}
+.stars,.stars:before,.stars:after{position:absolute;inset:-40%;content:"";pointer-events:none;background-image:radial-gradient(1px 1px at 12% 18%,#fff 98%,transparent),radial-gradient(2px 2px at 72% 36%,#91d9ff 98%,transparent),radial-gradient(1px 1px at 42% 76%,#fff 98%,transparent),radial-gradient(1px 1px at 88% 82%,#ffb3e1 98%,transparent);background-size:230px 210px;opacity:.5;animation:drift 38s linear infinite}
+.stars:before{transform:rotate(22deg) scale(1.2);opacity:.45;animation-duration:55s}
+.stars:after{transform:rotate(-18deg) scale(.8);opacity:.35;animation-duration:70s}
+.halo{position:absolute;width:min(78vw,440px);aspect-ratio:1;border:1px solid #8ccaff38;border-radius:50%;box-shadow:0 0 70px #568bff18,inset 0 0 70px #568bff12;animation:turn 30s linear infinite}
+.halo:before,.halo:after{content:"";position:absolute;inset:10%;border:1px solid #ff8ee52b;border-radius:50%;transform:rotateX(68deg) rotate(28deg)}
+.halo:after{inset:20%;border-color:#9df8df35;transform:rotateX(68deg) rotate(-35deg)}
+.planet{position:absolute;top:15%;left:18%;width:13px;height:13px;border-radius:50%;background:#aaf1ff;box-shadow:0 0 24px 8px #62d7ff70;animation:orbit 18s linear infinite}
+.content{position:relative;z-index:1;width:min(88%,520px);padding:34px 22px;text-align:center}
+.eyebrow{margin:0 0 18px;color:#8ce4ff;font-size:11px;font-weight:800;letter-spacing:.34em;text-transform:uppercase}
+.logo{margin:0;font-size:clamp(38px,12vw,76px);font-weight:950;letter-spacing:.04em;line-height:1;text-shadow:0 0 28px #5b8eff88,0 4px 0 #111936}
+.logo span{color:#86eaff}
+.rule{width:72px;height:3px;margin:24px auto;background:linear-gradient(90deg,#82eaff,#c48dff,#ff83cf);border-radius:8px;box-shadow:0 0 18px #9a8dff90}
+.phrase{min-height:3em;margin:0 auto;color:#e3e8ff;font-size:clamp(16px,4vw,21px);line-height:1.55;transition:opacity .35s,transform .35s}
+.phrase.swap{opacity:0;transform:translateY(7px)}
+.hint{margin:30px 0 0;color:#9da9d1;font-size:10px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.pulse{display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;background:#83f4d0;box-shadow:0 0 12px #83f4d0;animation:pulse 1.8s ease-in-out infinite}
+@keyframes drift{to{transform:translate3d(35px,55px,0) rotate(8deg)}}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes orbit{to{transform:rotate(360deg) translateX(min(36vw,190px)) rotate(-360deg)}}
+@keyframes pulse{50%{opacity:.35;transform:scale(.7)}}
+</style>
+</head>
+<body>
+<main class="stage" id="stage" aria-label="Salvapantallas de JOA-KING">
+  <div class="stars"></div>
+  <div class="halo"><span class="planet"></span></div>
+  <section class="content">
+    <p class="eyebrow">Una pausa en tu chat</p>
+    <h1 class="logo">JOA<span>-</span>KING</h1>
+    <div class="rule"></div>
+    <p class="phrase" id="phrase" aria-live="polite">Siempre hay otra partida por jugar.</p>
+    <p class="hint"><span class="pulse"></span>Toca la pantalla para otra frase</p>
+  </section>
+</main>
+<script>
+(() => {
+  const phrases = [
+    'Siempre hay otra partida por jugar.',
+    'JOA-KING: diversión en cada mensaje.',
+    'El chat también puede ser una sala de juegos.',
+    'Hacé una pausa. Después, volvé a romper tu récord.',
+    'Un bot, mil planes y una próxima partida.',
+  ];
+  const label = document.getElementById('phrase');
+  let index = 0;
+  const nextPhrase = () => {
+    label.classList.add('swap');
+    window.setTimeout(() => {
+      index = (index + 1) % phrases.length;
+      label.textContent = phrases[index];
+      label.classList.remove('swap');
+    }, 350);
+  };
+  document.getElementById('stage').addEventListener('click', nextPhrase);
+  window.setInterval(nextPhrase, 6500);
+})();
+</script>
+</body>
+</html>

@@ -198,7 +198,7 @@ handler.init = (conn) => {
 }
 
 handler.help = ['retom <apuesta> (10 o más)', 'retom <apuesta> entrar', 'retom iniciar', 'retom número <1-10>']
-handler.tags = ['games', 'economy']
+handler.tags = ['mudae']
 handler.command = ['retom']
 handler.group = true
 

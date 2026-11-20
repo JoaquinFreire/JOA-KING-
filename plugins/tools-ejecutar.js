@@ -1,6 +1,7 @@
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
 import { rememberHtmlAppSource } from '../lib/html-app-source.js'
+import { sendAIRichGame } from '../lib/airich-game.js'
 
 const MAX_HTML_BYTES = 256 * 1024
 const APP_AUTO_HEIGHT = { min: 720, max: 900, settleMs: 180, maxReports: 24 }
@@ -53,6 +54,16 @@ const handler = async (m, { conn, isROwner, isOwner, usedPrefix, command, hasRol
   }
 
   try {
+    if (command === 'ejecutar2') {
+      const title = 'JOA-KING · Mini app'
+      const sent = await sendAIRichGame(conn, m.chat, html, {
+        title,
+        label: '✦ Toca aquí para abrir la mini app',
+      })
+      await rememberHtmlAppSource(sent?.key?.id, html, title)
+      return
+    }
+
     const report = checkHtmlApp(html, { maxBytes: MAX_HTML_BYTES })
     const networkProblems = report.problems.filter(problem =>
       problem.startsWith('a call over the HTTP stack') || problem.includes('remote subresource')
@@ -85,12 +96,12 @@ const handler = async (m, { conn, isROwner, isOwner, usedPrefix, command, hasRol
   } catch (error) {
     const detail = [error?.name, error?.code, error?.message || String(error)].filter(Boolean).join(' | ').slice(0, 1200)
     console.error('[EJECUTAR HTML] Error completo:', error?.stack || error)
-    await conn.reply(m.chat, `Error en el comando ejecutar:\n${detail}`, m)
+    await conn.reply(m.chat, `Error en el comando ${command}:\n${detail}`, m)
   }
 }
 
-handler.help = ['ejecutar']
+handler.help = ['ejecutar', 'ejecutar2']
 handler.tags = ['owner']
-handler.command = ['ejecutar']
+handler.command = ['ejecutar', 'ejecutar2']
 
 export default handler

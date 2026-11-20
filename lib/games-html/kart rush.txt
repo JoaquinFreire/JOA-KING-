@@ -1,0 +1,1137 @@
+```
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;padding:0;position:relative;background:radial-gradient(circle at 50% -10%,#3a2210 0%,#180d06 40%,#0a0503 78%);color:#fdf1e4;font-family:Arial,Helvetica,sans-serif;touch-action:manipulation;overscroll-behavior:none}
+button{font-family:inherit}
+#kartApp{width:100%;max-width:620px;margin:auto;padding:16px 12px 22px;position:relative}
+.header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#3a2312,#1a0f08);border:1px solid rgba(255,154,43,.25);font-size:22px;box-shadow:0 8px 25px rgba(0,0,0,.35)}
+.brand-title{font-size:18px;font-weight:900;letter-spacing:.5px;color:#ffcc33;text-shadow:0 0 10px rgba(255,122,24,.4)}
+.brand-sub{color:#c99b6e;font-size:10px;margin-top:2px;letter-spacing:1px;text-transform:uppercase}
+.status{padding:8px 11px;border-radius:10px;background:rgba(255,154,43,.09);border:1px solid rgba(255,154,43,.22);font-size:11px;color:#ffcc33;font-weight:800;letter-spacing:.5px}
+.tools{display:none;gap:7px}
+.iconBtn{width:38px;height:38px;border-radius:11px;border:1px solid rgba(255,154,43,.35);background:#1a0f08;color:#ff9a2b;font-size:16px;cursor:pointer}
+.iconBtn:active{transform:scale(.9)}
+.iconBtn.on{color:#ffe94a;border-color:#ffe94a;box-shadow:0 0 14px rgba(255,233,74,.4)}
+.screen{display:none}
+.screen.active{display:block}
+.panel{background:rgba(20,11,6,.92);border:1px solid rgba(255,154,43,.18);border-radius:20px;padding:18px;box-shadow:0 18px 45px rgba(0,0,0,.4)}
+.hero{text-align:center;padding:8px 5px 18px}
+.hero-icon{font-size:54px;line-height:1;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+.hero h1{margin:10px 0 5px;font-size:24px;color:#fff}
+.hero p{margin:0;color:#c99b6e;font-size:12.5px}
+.section-title{font-size:11px;font-weight:800;color:#c99b6e;text-transform:uppercase;letter-spacing:1.4px;margin:4px 0 10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt{min-height:84px;border-radius:15px;border:1px solid rgba(255,154,43,.16);background:linear-gradient(145deg,#241408,#150b05);color:#fff;text-align:left;padding:13px;cursor:pointer;transition:.15s}
+.opt:active{transform:scale(.96)}
+.opt-icon{font-size:22px}
+.opt-name{font-weight:900;margin-top:7px;color:var(--c,#ffcc33)}
+.opt-info{color:#9c7d63;font-size:10px;margin-top:3px}
+.easy{--c:#56d68a}
+.normal{--c:#55a8ff}
+.hard{--c:#c98cff}
+.extreme{--c:#ff5a6e}
+.kartgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kopt{aspect-ratio:1;border-radius:14px;border:1px solid rgba(255,154,43,.16);background:linear-gradient(145deg,#241408,#150b05);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:.15s}
+.kopt:active{transform:scale(.93)}
+.kopt .dot{width:24px;height:24px;border-radius:50%;box-shadow:0 0 10px currentColor}
+.kopt .kname{font-size:8.5px;font-weight:800;color:#d9c3ad;letter-spacing:.3px}
+.back-btn{width:100%;border:0;border-radius:12px;padding:12px;margin-top:14px;background:#241408;color:#d9b98f;font-weight:800;cursor:pointer;border:1px solid rgba(255,154,43,.14)}
+.back-btn:active{transform:scale(.98)}
+.hud{display:flex;gap:7px;margin-bottom:10px}
+.card{flex:1;text-align:center;background:rgba(255,154,43,.06);border:1px solid rgba(255,154,43,.16);border-radius:11px;padding:8px}
+.lbl{font-size:8px;color:#a4805f;letter-spacing:1px;text-transform:uppercase}
+.val{margin-top:3px;font-size:16px;font-weight:900;color:#ffcc33}
+.canvas-wrap{width:100%;padding:5px;border-radius:18px;background:linear-gradient(145deg,#241408,#0c0603);border:1px solid rgba(255,154,43,.2);box-shadow:0 20px 45px rgba(0,0,0,.45)}
+#gameCanvas{width:100%;height:auto;display:block;background:#0a0503;border-radius:13px;touch-action:none}
+.hint{text-align:center;margin-top:8px;font-size:9.5px;color:#9c7d63;letter-spacing:.3px}
+.ctrls{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:8px;margin-top:12px}
+.kbtn{height:56px;border-radius:14px;border:1px solid rgba(255,154,43,.28);background:#1a0f08;color:#fff;font-size:13px;font-weight:900;letter-spacing:1px;cursor:pointer;touch-action:none}
+.kbtn:active{transform:scale(.93);background:#2a1810}
+.kbtn.boost{border-color:#ffcc33;background:linear-gradient(180deg,rgba(255,204,51,.22),rgba(255,122,24,.05));color:#ffcc33}
+.kbtn.boost:active{box-shadow:0 0 20px rgba(255,204,51,.4)}
+.restart-btn{width:100%;border:0;border-radius:12px;padding:12px;margin-top:12px;background:#241408;color:#d9b98f;font-weight:800;cursor:pointer;border:1px solid rgba(255,154,43,.14)}
+.overlay{position:absolute;inset:0;background:rgba(10,5,3,.94);display:none;align-items:center;justify-content:center;z-index:90;padding:20px;border-radius:20px}
+.overlay.show{display:flex}
+.result-box{width:min(370px,100%);text-align:center;padding:25px 20px;border-radius:22px;background:linear-gradient(145deg,#241408,#0c0603);border:1px solid rgba(255,154,43,.25);box-shadow:0 25px 70px rgba(0,0,0,.5)}
+.result-icon{font-size:52px}
+.result-title{margin-top:8px;font-size:23px;font-weight:900;color:#ffcc33}
+.result-title.lose{color:#ff5a6e}
+.result-text{margin-top:7px;color:#c99b6e;font-size:12px}
+.result-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.result-btn{border:0;border-radius:12px;padding:12px;cursor:pointer;font-weight:900}
+.primary{background:linear-gradient(90deg,#ffcc33,#ff7a18);color:#1a0f08}
+.secondary{background:#1a0f08;color:#d9c3ad;border:1px solid rgba(255,154,43,.2)}
+.floating{position:absolute;font-size:15px;font-weight:900;color:#ffe94a;pointer-events:none;animation:float .7s ease-out forwards;z-index:15}
+@keyframes float{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-35px);opacity:0}}
+@media(max-width:390px){
+#kartApp{padding:10px 7px 18px}
+.panel{padding:13px}
+.hero-icon{font-size:46px}
+.hero h1{font-size:20px}
+}
+</style>
+
+<div id="kartApp">
+
+  <div class="header">
+    <div class="brand">
+      <div class="brand-icon">🏎️</div>
+      <div>
+        <div class="brand-title">KART RUSH</div>
+        <div class="brand-sub">Street League • Powered by Fernando</div>
+      </div>
+    </div>
+    <div class="status" id="topStatus">DIFICULTAD</div>
+  </div>
+
+  <div id="gameTools" class="tools">
+    <button id="musicBtn" class="iconBtn">🔇</button>
+    <button id="pauseBtn" class="iconBtn">⏸️</button>
+  </div>
+
+  <section id="diffScreen" class="screen active">
+    <div class="panel">
+      <div class="hero">
+        <div class="hero-icon">🏁</div>
+        <h1>Elige la dificultad</h1>
+        <p>Qué tan intensa quieres la carrera</p>
+      </div>
+      <div class="grid2">
+        <button class="opt easy" data-diff="easy">
+          <div class="opt-icon">🟢</div>
+          <div class="opt-name">Fácil</div>
+          <div class="opt-info">Ritmo tranquilo</div>
+        </button>
+        <button class="opt normal" data-diff="normal">
+          <div class="opt-icon">🔵</div>
+          <div class="opt-name">Normal</div>
+          <div class="opt-info">Equilibrado</div>
+        </button>
+        <button class="opt hard" data-diff="hard">
+          <div class="opt-icon">🟣</div>
+          <div class="opt-name">Difícil</div>
+          <div class="opt-info">Rivales rápidos</div>
+        </button>
+        <button class="opt extreme" data-diff="extreme">
+          <div class="opt-icon">🔴</div>
+          <div class="opt-name">Extremo</div>
+          <div class="opt-info">Solo para expertos</div>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section id="colorScreen" class="screen">
+    <div class="panel">
+      <div class="hero">
+        <div class="hero-icon">🎨</div>
+        <h1>Color de tu kart</h1>
+        <p>Elige cómo se verá tu vehículo</p>
+      </div>
+      <div class="kartgrid">
+        <button class="kopt" data-kart="orange"><span class="dot" style="background:#ff7a18;color:#ff7a18"></span><span class="kname">Naranja</span></button>
+        <button class="kopt" data-kart="cyan"><span class="dot" style="background:#00d9ff;color:#00d9ff"></span><span class="kname">Azul</span></button>
+        <button class="kopt" data-kart="purple"><span class="dot" style="background:#b45cff;color:#b45cff"></span><span class="kname">Morado</span></button>
+        <button class="kopt" data-kart="red"><span class="dot" style="background:#ff304f;color:#ff304f"></span><span class="kname">Rojo</span></button>
+        <button class="kopt" data-kart="yellow"><span class="dot" style="background:#ffe94a;color:#ffe94a"></span><span class="kname">Amarillo</span></button>
+        <button class="kopt" data-kart="pink"><span class="dot" style="background:#ff2ec4;color:#ff2ec4"></span><span class="kname">Rosa</span></button>
+        <button class="kopt" data-kart="rainbow"><span class="dot" style="background:conic-gradient(#ff304f,#ffe94a,#56d68a,#00d9ff,#b45cff,#ff304f);color:#fff"></span><span class="kname">Arcoíris</span></button>
+        <button class="kopt" data-kart="white"><span class="dot" style="background:#ffffff;color:#ffffff"></span><span class="kname">Blanco</span></button>
+      </div>
+      <button class="back-btn" id="backDiff">← Cambiar dificultad</button>
+    </div>
+  </section>
+
+  <section id="trafficScreen" class="screen">
+    <div class="panel">
+      <div class="hero">
+        <div class="hero-icon">🚦</div>
+        <h1>Tráfico en pista</h1>
+        <p>Cuántos rivales quieres esquivar</p>
+      </div>
+      <div class="grid2">
+        <button class="opt" data-traffic="light">
+          <div class="opt-icon">🚗</div>
+          <div class="opt-name">Ligero</div>
+          <div class="opt-info">Pocos autos</div>
+        </button>
+        <button class="opt" data-traffic="normal">
+          <div class="opt-icon">🚙</div>
+          <div class="opt-name">Normal</div>
+          <div class="opt-info">Tráfico estándar</div>
+        </button>
+        <button class="opt" data-traffic="heavy">
+          <div class="opt-icon">🚕</div>
+          <div class="opt-name">Denso</div>
+          <div class="opt-info">Carretera llena</div>
+        </button>
+        <button class="opt" data-traffic="chaos">
+          <div class="opt-icon">💥</div>
+          <div class="opt-name">Caótico</div>
+          <div class="opt-info">Sin respiro</div>
+        </button>
+      </div>
+      <button class="back-btn" id="backColor">← Cambiar color</button>
+    </div>
+  </section>
+
+  <section id="lapsScreen" class="screen">
+    <div class="panel">
+      <div class="hero">
+        <div class="hero-icon">🏆</div>
+        <h1>Vueltas para ganar</h1>
+        <p>Elige y arranca la carrera</p>
+      </div>
+      <div class="grid2">
+        <button class="opt" data-laps="3">
+          <div class="opt-icon">🏁</div>
+          <div class="opt-name">3 vueltas</div>
+          <div class="opt-info">Carrera exprés</div>
+        </button>
+        <button class="opt" data-laps="5">
+          <div class="opt-icon">🏁</div>
+          <div class="opt-name">5 vueltas</div>
+          <div class="opt-info">Recomendado</div>
+        </button>
+        <button class="opt" data-laps="10">
+          <div class="opt-icon">🏁</div>
+          <div class="opt-name">10 vueltas</div>
+          <div class="opt-info">Carrera larga</div>
+        </button>
+        <button class="opt" data-laps="15">
+          <div class="opt-icon">🏁</div>
+          <div class="opt-name">15 vueltas</div>
+          <div class="opt-info">Resistencia</div>
+        </button>
+      </div>
+      <button class="back-btn" id="backTraffic">← Cambiar tráfico</button>
+    </div>
+  </section>
+
+  <section id="gameScreen" class="screen">
+    <div class="hud">
+      <div class="card">
+        <div class="lbl">Puntos</div>
+        <div id="score" class="val">0</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Récord</div>
+        <div id="best" class="val">0</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Vuelta</div>
+        <div id="lap" class="val">1/5</div>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="420" height="440"></canvas>
+    </div>
+
+    <div class="hint">Toca un carril o usa los botones • Esquiva • No choques</div>
+
+    <div class="ctrls">
+      <button class="kbtn" data-dir="left">◀ IZQ</button>
+      <button class="kbtn boost" data-dir="boost">⚡ TURBO</button>
+      <button class="kbtn" data-dir="right">DER ▶</button>
+    </div>
+
+    <button class="restart-btn" id="restartRace">🔄 Reiniciar carrera</button>
+  </section>
+
+  <div id="pauseOverlay" class="overlay">
+    <div class="result-box">
+      <div class="result-icon">⏸️</div>
+      <div class="result-title">Pausa</div>
+      <div class="result-text">La carrera está pausada</div>
+      <div class="result-actions">
+        <button id="resumeBtn" class="result-btn secondary">Continuar</button>
+        <button id="abandonBtn" class="result-btn primary">Abandonar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="resultOverlay" class="overlay">
+    <div class="result-box">
+      <div class="result-icon" id="resultIcon">💥</div>
+      <div class="result-title" id="resultTitle">Choque</div>
+      <div class="result-text" id="resultText">Puntuación: 0</div>
+      <div class="result-actions">
+        <button id="menuBtn" class="result-btn secondary">Menú</button>
+        <button id="retryBtn" class="result-btn primary">Reintentar</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+if(typeof CanvasRenderingContext2D!=='undefined' && !CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    if(typeof r==='number')r={tl:r,tr:r,br:r,bl:r};
+    else if(Array.isArray(r)){
+      if(r.length===1)r={tl:r[0],tr:r[0],br:r[0],bl:r[0]};
+      else if(r.length===2)r={tl:r[0],tr:r[1],br:r[0],bl:r[1]};
+      else if(r.length===4)r={tl:r[0],tr:r[1],br:r[2],bl:r[3]};
+      else r={tl:0,tr:0,br:0,bl:0};
+    } else r={tl:0,tr:0,br:0,bl:0};
+    this.moveTo(x+r.tl,y);
+    this.lineTo(x+w-r.tr,y);
+    this.quadraticCurveTo(x+w,y,x+w,y+r.tr);
+    this.lineTo(x+w,y+h-r.br);
+    this.quadraticCurveTo(x+w,y+h,x+w-r.br,y+h);
+    this.lineTo(x+r.bl,y+h);
+    this.quadraticCurveTo(x,y+h,x,y+h-r.bl);
+    this.lineTo(x,y+r.tl);
+    this.quadraticCurveTo(x,y,x+r.tl,y);
+    return this;
+  };
+}
+
+const $=id=>document.getElementById(id);
+
+const diffScreen=$("diffScreen");
+const colorScreen=$("colorScreen");
+const trafficScreen=$("trafficScreen");
+const lapsScreen=$("lapsScreen");
+const gameScreen=$("gameScreen");
+const topStatus=$("topStatus");
+const gameTools=$("gameTools");
+
+const canvas=$("gameCanvas");
+/* nitidez HiDPI: el juego sigue usando su tamaño lógico (c.width/c.height); el buffer real sigue el tamaño en pantalla × densidad */
+function hdCanvas(c, g) {
+  var DW = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width'), DH = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'height');
+  var LW = c.width, LH = c.height, K = 1, sT = g.setTransform.bind(g);
+  function apply() { DW.set.call(c, Math.round(LW * K)); DH.set.call(c, Math.round(LH * K)); sT(K, 0, 0, K, 0, 0); }
+  Object.defineProperty(c, 'width', { get: function () { return LW; }, set: function (v) { LW = v; apply(); }, configurable: true });
+  Object.defineProperty(c, 'height', { get: function () { return LH; }, set: function (v) { LH = v; apply(); }, configurable: true });
+  g.setTransform = function (a, b, cc, d, e, f) { return sT(a * K, b * K, cc * K, d * K, e * K, f * K); };
+  g.resetTransform = function () { sT(K, 0, 0, K, 0, 0); };
+  function fit() {
+    var cw = c.clientWidth; if (!cw) return;
+    var k = Math.max(1, Math.min(4, Math.min(window.devicePixelRatio || 1, 3) * cw / LW));
+    if (Math.abs(k - K) > .01) { K = k; apply(); }
+  }
+  apply(); fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(c);
+  window.addEventListener('resize', fit);
+}
+const ctx=canvas.getContext('2d');
+hdCanvas(canvas,ctx);
+
+const musicBtn=$("musicBtn");
+const pauseBtn=$("pauseBtn");
+const resumeBtn=$("resumeBtn");
+const abandonBtn=$("abandonBtn");
+const retryBtn=$("retryBtn");
+const menuBtn=$("menuBtn");
+const restartRace=$("restartRace");
+
+const pauseOverlay=$("pauseOverlay");
+const resultOverlay=$("resultOverlay");
+
+const scoreEl=$("score");
+const bestEl=$("best");
+const lapEl=$("lap");
+const resultIcon=$("resultIcon");
+const resultTitle=$("resultTitle");
+const resultText=$("resultText");
+
+const DIFF={
+easy:{tick:55,enemySpeed:6,spawnEvery:22,spawnChance:.55},
+normal:{tick:45,enemySpeed:7.5,spawnEvery:16,spawnChance:.65},
+hard:{tick:36,enemySpeed:9,spawnEvery:12,spawnChance:.75},
+extreme:{tick:28,enemySpeed:11,spawnEvery:9,spawnChance:.85}
+};
+
+const TRAFFIC={
+light:{max:2,mult:.6},
+normal:{max:3,mult:1},
+heavy:{max:5,mult:1.3},
+chaos:{max:7,mult:1.6}
+};
+
+const COLORS={
+orange:'#ff7a18',
+cyan:'#00d9ff',
+purple:'#b45cff',
+red:'#ff304f',
+yellow:'#ffe94a',
+pink:'#ff2ec4',
+white:'#ffffff',
+rainbow:'#ff7a18'
+};
+
+const RIVAL_COLORS=['#3ea8ff','#3dff8a','#ffe23d','#c084ff','#ff6b6b'];
+
+let settings={
+difficulty:'easy',
+kart:'orange',
+traffic:'normal',
+laps:5
+};
+
+let rainbowHue=0;
+
+let LANES=[];
+let carLane=1;
+let carX=0;
+let carY=0;
+
+let enemies=[];
+
+let score=0;
+let best=0;
+let lap=1;
+let lapsTarget=5;
+let lapProgress=0;
+
+let timer=null;
+let running=false;
+let paused=false;
+let gameOver=false;
+let turboT=0;
+let dashOffset=0;
+let shakeT=0;
+
+let actx=null;
+let musicOn=false;
+let seqTimer=null;
+let seqStep=0;
+let nextNoteTime=0;
+
+function ensureAudio(){
+try{
+if(!actx){
+actx=new (window.AudioContext||window.webkitAudioContext)()
+}
+if(actx.state==='suspended')actx.resume()
+}catch(e){}
+}
+
+function tone(freq,dur,type,vol){
+try{
+ensureAudio();
+const o=actx.createOscillator();
+const g=actx.createGain();
+
+o.type=type||'sine';
+o.frequency.value=freq;
+
+g.gain.value=0;
+
+o.connect(g);
+g.connect(actx.destination);
+
+const now=actx.currentTime;
+
+g.gain.linearRampToValueAtTime(vol||.05,now+.01);
+g.gain.exponentialRampToValueAtTime(.0001,now+dur);
+
+o.start(now);
+o.stop(now+dur+.03)
+}catch(e){}
+}
+
+const BPM=150;
+const STEP_SEC=60/BPM/4;
+const LOOKAHEAD_MS=25;
+const SCHEDULE_AHEAD=0.13;
+
+const BASS_PAT=[110,0,110,0,146.83,0,110,0,98,0,98,0,130.81,0,164.81,146.83];
+const LEAD_PAT=[
+0,0,440,0,523.25,494,523.25,0,
+659.25,0,587.33,523.25,0,440,392,440,
+0,0,440,0,523.25,494,523.25,587.33,
+659.25,698.46,659.25,587.33,523.25,0,440,0
+];
+const KICK_PAT=[1,0,0,0,1,0,0,0,1,0,0,0,1,0,1,0];
+const HAT_PAT=[0,1,0,1,1,1,0,1,0,1,0,1,1,1,0,1];
+
+function scheduleTone(freq,time,dur,type,vol){
+if(!freq)return;
+try{
+const o=actx.createOscillator();
+const g=actx.createGain();
+o.type=type;
+o.frequency.setValueAtTime(freq,time);
+g.gain.setValueAtTime(0,time);
+g.gain.linearRampToValueAtTime(vol,time+.008);
+g.gain.exponentialRampToValueAtTime(.0001,time+dur);
+o.connect(g);
+g.connect(actx.destination);
+o.start(time);
+o.stop(time+dur+.02)
+}catch(e){}
+}
+
+function scheduleKick(time){
+try{
+const o=actx.createOscillator();
+const g=actx.createGain();
+o.type='sine';
+o.frequency.setValueAtTime(150,time);
+o.frequency.exponentialRampToValueAtTime(44,time+.09);
+g.gain.setValueAtTime(.18,time);
+g.gain.exponentialRampToValueAtTime(.0001,time+.15);
+o.connect(g);
+g.connect(actx.destination);
+o.start(time);
+o.stop(time+.16)
+}catch(e){}
+}
+
+function scheduleHat(time,vol){
+try{
+const o=actx.createOscillator();
+const g=actx.createGain();
+o.type='square';
+o.frequency.setValueAtTime(8200,time);
+g.gain.setValueAtTime(0,time);
+g.gain.linearRampToValueAtTime(vol||.02,time+.002);
+g.gain.exponentialRampToValueAtTime(.0001,time+.035);
+o.connect(g);
+g.connect(actx.destination);
+o.start(time);
+o.stop(time+.04)
+}catch(e){}
+}
+
+function schedulerTick(){
+while(nextNoteTime<actx.currentTime+SCHEDULE_AHEAD){
+const step=seqStep%16;
+const boost=turboT>0;
+
+const bassNote=BASS_PAT[step];
+if(bassNote)scheduleTone(bassNote,nextNoteTime,STEP_SEC*.92,'triangle',.07);
+
+const leadNote=LEAD_PAT[seqStep%32];
+if(leadNote)scheduleTone(leadNote*(boost?2:1),nextNoteTime,STEP_SEC*.82,'square',boost?.05:.038);
+
+if(KICK_PAT[step])scheduleKick(nextNoteTime);
+if(HAT_PAT[step])scheduleHat(nextNoteTime,boost?.028:.018);
+if(boost&&step%2===1)scheduleHat(nextNoteTime,.02);
+
+seqStep++;
+nextNoteTime+=STEP_SEC
+}
+}
+
+function startMusic(){
+if(seqTimer)return;
+
+ensureAudio();
+
+musicOn=true;
+musicBtn.textContent='🔊';
+musicBtn.classList.add('on');
+
+seqStep=0;
+nextNoteTime=actx.currentTime+.05;
+schedulerTick();
+seqTimer=setInterval(schedulerTick,LOOKAHEAD_MS)
+}
+
+function stopMusic(){
+if(seqTimer){
+clearInterval(seqTimer);
+seqTimer=null
+}
+
+musicOn=false;
+musicBtn.textContent='🔇';
+musicBtn.classList.remove('on');
+
+try{
+if(actx&&actx.state==='running')actx.suspend()
+}catch(e){}
+}
+
+function dodgeSound(){
+tone(700,.07,'square',.045);
+setTimeout(()=>tone(950,.08,'triangle',.04),50)
+}
+
+function turboSound(){
+tone(200,.05,'sawtooth',.05);
+tone(500,.18,'sawtooth',.05)
+}
+
+function crashSound(){
+[280,220,160,100].forEach((n,i)=>{
+setTimeout(()=>tone(n,.18,'sawtooth',.05),i*90)
+})
+}
+
+function winSound(){
+[523,659,784,1046].forEach((n,i)=>{
+setTimeout(()=>tone(n,.2,'triangle',.05),i*110)
+})
+}
+
+function showScreen(el,status){
+[diffScreen,colorScreen,trafficScreen,lapsScreen,gameScreen].forEach(s=>s.classList.remove('active'));
+el.classList.add('active');
+topStatus.textContent=status;
+}
+
+document.querySelectorAll('[data-diff]').forEach(btn=>{
+btn.addEventListener('click',()=>{
+settings.difficulty=btn.dataset.diff;
+showScreen(colorScreen,'KART');
+})
+});
+
+document.querySelectorAll('[data-kart]').forEach(btn=>{
+btn.addEventListener('click',()=>{
+settings.kart=btn.dataset.kart;
+showScreen(trafficScreen,'TRÁFICO');
+})
+});
+
+document.querySelectorAll('[data-traffic]').forEach(btn=>{
+btn.addEventListener('click',()=>{
+settings.traffic=btn.dataset.traffic;
+showScreen(lapsScreen,'VUELTAS');
+})
+});
+
+document.querySelectorAll('[data-laps]').forEach(btn=>{
+btn.addEventListener('click',()=>{
+settings.laps=parseInt(btn.dataset.laps);
+startGame();
+})
+});
+
+$("backDiff").addEventListener('click',()=>showScreen(diffScreen,'DIFICULTAD'));
+$("backColor").addEventListener('click',()=>showScreen(colorScreen,'KART'));
+$("backTraffic").addEventListener('click',()=>showScreen(trafficScreen,'TRÁFICO'));
+
+function setupLanes(){
+const w=canvas.width;
+LANES=[w*0.24,w*0.5,w*0.76];
+carY=canvas.height-74;
+}
+
+function resetGame(){
+setupLanes();
+
+carLane=1;
+carX=LANES[1];
+
+enemies=[];
+
+score=0;
+lap=1;
+lapProgress=0;
+lapsTarget=settings.laps;
+
+turboT=0;
+dashOffset=0;
+shakeT=0;
+
+scoreEl.textContent='0';
+lapEl.textContent='1/'+lapsTarget;
+bestEl.textContent=best;
+
+draw()
+}
+
+function startGame(){
+stopTimer();
+
+paused=false;
+gameOver=false;
+
+showScreen(gameScreen,'CARRERA');
+gameTools.style.display='flex';
+
+resetGame();
+
+running=true;
+
+startTimer();
+
+startMusic()
+}
+
+function startTimer(){
+stopTimer();
+
+const cfg=DIFF[settings.difficulty];
+
+timer=setInterval(()=>{
+if(!running||paused||gameOver)return;
+tick()
+},cfg.tick)
+}
+
+function stopTimer(){
+if(timer){
+clearInterval(timer);
+timer=null
+}
+}
+
+function setLane(i){
+if(!running||paused||gameOver)return;
+carLane=Math.max(0,Math.min(LANES.length-1,i));
+}
+
+document.querySelectorAll('.kbtn[data-dir]').forEach(btn=>{
+btn.addEventListener('pointerdown',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+const dir=btn.dataset.dir;
+
+if(dir==='left')setLane(carLane-1);
+if(dir==='right')setLane(carLane+1);
+
+if(dir==='boost'){
+if(gameOver){retryBtn.click();return}
+turboT=26;
+turboSound()
+}
+})
+});
+
+canvas.addEventListener('pointerdown',e=>{
+if(!running||paused||gameOver)return;
+
+const r=canvas.getBoundingClientRect();
+const px=(e.clientX-r.left)/r.width*canvas.width;
+
+let best2=0,bd=99999;
+
+for(let i=0;i<LANES.length;i++){
+const d=Math.abs(LANES[i]-px);
+if(d<bd){bd=d;best2=i}
+}
+
+setLane(best2)
+});
+
+document.addEventListener('keydown',e=>{
+if(!running||paused||gameOver)return;
+
+if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a'){
+e.preventDefault();
+setLane(carLane-1)
+}
+
+if(e.key==='ArrowRight'||e.key.toLowerCase()==='d'){
+e.preventDefault();
+setLane(carLane+1)
+}
+
+if(e.key===' '||e.key==='ArrowUp'){
+e.preventDefault();
+turboT=26;
+turboSound()
+}
+});
+
+function spawnEnemy(){
+const cfg=TRAFFIC[settings.traffic];
+
+if(enemies.length>=cfg.max)return;
+
+const SAFE_ZONE=180;
+
+const blockedLanes=new Set();
+enemies.forEach(en=>{
+if(en.y<SAFE_ZONE)blockedLanes.add(en.lane)
+});
+
+if(blockedLanes.size>=LANES.length-1)return;
+
+const openLanes=[];
+for(let i=0;i<LANES.length;i++){
+if(!blockedLanes.has(i))openLanes.push(i)
+}
+
+const lane=openLanes[Math.floor(Math.random()*openLanes.length)];
+
+if(enemies.some(en=>en.lane===lane&&en.y<70)) return;
+
+enemies.push({
+lane,
+y:-60,
+color:RIVAL_COLORS[Math.floor(Math.random()*RIVAL_COLORS.length)],
+passed:false
+});
+}
+
+let spawnCounter=0;
+
+function tick(){
+const diff=DIFF[settings.difficulty];
+const traf=TRAFFIC[settings.traffic];
+
+const boostMult=turboT>0?1.7:1;
+
+score+=Math.round(2*boostMult);
+scoreEl.textContent=score;
+
+if(score>best){
+best=score;
+bestEl.textContent=best
+}
+
+carX+=(LANES[carLane]-carX)*0.3;
+
+dashOffset=(dashOffset+diff.enemySpeed*boostMult)%40;
+
+lapProgress+=1*boostMult;
+
+const LAP_LEN=DIFF[settings.difficulty].tick<40?700:550;
+
+if(lapProgress>=LAP_LEN){
+lapProgress=0;
+lap++;
+
+if(lap>lapsTarget){
+winGame();
+return
+}
+
+lapEl.textContent=lap+'/'+lapsTarget
+}
+
+for(let i=enemies.length-1;i>=0;i--){
+const en=enemies[i];
+
+en.y+=diff.enemySpeed*boostMult;
+
+if(en.y>canvas.height+60){
+if(!en.passed){
+score+=40;
+scoreEl.textContent=score;
+}
+enemies.splice(i,1);
+continue
+}
+
+const CAR_H=56,EN_H=50;
+const COLLIDE_DIST=(CAR_H+EN_H)/2-24;
+
+if(!en.passed&&en.lane===carLane&&Math.abs(en.y-carY)<COLLIDE_DIST){
+endGame();
+return
+}
+
+if(!en.passed&&en.y>carY+30){
+en.passed=true;
+score+=40;
+scoreEl.textContent=score;
+showFloating('+40',LANES[en.lane],carY-10);
+dodgeSound()
+}
+}
+
+spawnCounter++;
+
+if(spawnCounter>=diff.spawnEvery){
+spawnCounter=0;
+if(Math.random()<diff.spawnChance*traf.mult)spawnEnemy()
+}
+
+if(turboT>0){
+turboT--;
+}
+
+if(shakeT>0)shakeT--;
+
+if(settings.kart==='rainbow')rainbowHue=(rainbowHue+6)%360;
+
+draw()
+}
+
+function draw(){
+const w=canvas.width,h=canvas.height;
+
+ctx.clearRect(0,0,w,h);
+
+let shakeX=0;
+if(shakeT>0){
+shakeX=(Math.random()-0.5)*shakeT*1.5
+}
+
+ctx.save();
+ctx.translate(shakeX,0);
+
+ctx.fillStyle='#0a0503';
+ctx.fillRect(0,0,w,h);
+
+const roadL=w*0.12,roadR=w*0.88;
+
+ctx.fillStyle='#2a1608';
+ctx.fillRect(0,0,roadL,h);
+ctx.fillRect(roadR,0,w-roadR,h);
+
+ctx.fillStyle='#2b2b34';
+ctx.fillRect(roadL,0,roadR-roadL,h);
+
+ctx.fillStyle='#ff4d4d';
+for(let y=-40+((dashOffset*2)%40);y<h;y+=40){
+ctx.fillRect(roadL-4,y,4,20);
+ctx.fillRect(roadR,y,4,20)
+}
+ctx.fillStyle='#f5f5f5';
+for(let y=-20+((dashOffset*2)%40);y<h;y+=40){
+ctx.fillRect(roadL-4,y,4,20);
+ctx.fillRect(roadR,y,4,20)
+}
+
+ctx.fillStyle='rgba(255,255,255,.55)';
+const laneLineX=[(LANES[0]+LANES[1])/2,(LANES[1]+LANES[2])/2];
+laneLineX.forEach(lx=>{
+for(let y=-30+dashOffset;y<h;y+=40){
+ctx.fillRect(lx-1.5,y,3,22)
+}
+});
+
+enemies.forEach(en=>{
+drawKart(en.color,LANES[en.lane],en.y,42,50,0)
+});
+
+const playerColor=settings.kart==='rainbow'?('hsl('+rainbowHue+',90%,60%)'):(COLORS[settings.kart]||COLORS.orange);
+drawKart(playerColor,carX,carY,46,56,1);
+
+if(turboT>0){
+ctx.strokeStyle='rgba(255,204,51,.5)';
+ctx.lineWidth=2;
+for(let i=0;i<6;i++){
+const lx=roadL+10+Math.random()*(roadR-roadL-20);
+const ly=Math.random()*h;
+ctx.beginPath();
+ctx.moveTo(lx,ly);
+ctx.lineTo(lx,ly+30);
+ctx.stroke()
+}
+}
+
+ctx.restore()
+}
+
+function drawKart(color,cx,cy,w,h,isPlayer){
+ctx.save();
+ctx.translate(cx,cy);
+
+ctx.fillStyle='rgba(0,0,0,.3)';
+ctx.beginPath();
+ctx.ellipse(0,h/2-3,w*0.32,6,0,0,Math.PI*2);
+ctx.fill();
+
+ctx.shadowColor=color;
+ctx.shadowBlur=isPlayer?16:9;
+ctx.fillStyle=color;
+
+ctx.beginPath();
+ctx.roundRect(-w/2,-h/2,w,h,10);
+ctx.fill();
+
+ctx.shadowBlur=0;
+
+ctx.fillStyle='rgba(0,0,0,.55)';
+ctx.beginPath();
+ctx.roundRect(-w*0.32,-h*0.12,w*0.64,h*0.32,4);
+ctx.fill();
+
+ctx.fillStyle='#fff';
+ctx.beginPath();
+ctx.arc(-w*0.2,-h*0.32,2.6,0,Math.PI*2);
+ctx.arc(w*0.2,-h*0.32,2.6,0,Math.PI*2);
+ctx.fill();
+
+ctx.restore()
+}
+
+function showFloating(text,x,y){
+const el=document.createElement('div');
+
+el.className='floating';
+el.textContent=text;
+
+const r=canvas.getBoundingClientRect();
+const scale=r.width/canvas.width;
+
+el.style.left=(x*scale)+'px';
+el.style.top=(y*scale)+'px';
+
+$("gameScreen").appendChild(el);
+
+setTimeout(()=>el.remove(),750)
+}
+
+let wasMusicBeforePause=false;
+
+function pauseGame(){
+if(!running||gameOver)return;
+
+paused=true;
+pauseOverlay.classList.add('show');
+stopTimer();
+
+if(musicOn)stopMusic()
+}
+
+function resumeGame(){
+if(!running||gameOver)return;
+
+paused=false;
+pauseOverlay.classList.remove('show');
+
+startTimer();
+
+if(wasMusicBeforePause)startMusic()
+}
+
+pauseBtn.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+wasMusicBeforePause=musicOn;
+
+pauseGame()
+});
+
+resumeBtn.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+resumeGame()
+});
+
+abandonBtn.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+abandonGame()
+});
+
+function abandonGame(){
+stopTimer();
+running=false;
+gameOver=false;
+paused=false;
+
+pauseOverlay.classList.remove('show');
+resultOverlay.classList.remove('show');
+
+stopMusic();
+
+gameTools.style.display='none';
+showScreen(diffScreen,'DIFICULTAD');
+}
+
+function endGame(){
+gameOver=true;
+running=false;
+
+shakeT=10;
+draw();
+
+stopTimer();
+stopMusic();
+
+crashSound();
+
+resultIcon.textContent='💥';
+resultTitle.textContent='Choque';
+resultTitle.className='result-title lose';
+resultText.textContent='Puntos: '+score+' · Vuelta '+lap+'/'+lapsTarget;
+
+setTimeout(()=>{resultOverlay.classList.add('show')},260)
+}
+
+function winGame(){
+gameOver=true;
+running=false;
+
+stopTimer();
+stopMusic();
+
+winSound();
+
+resultIcon.textContent='🏆';
+resultTitle.textContent='Meta cumplida';
+resultTitle.className='result-title';
+resultText.textContent='Completaste '+lapsTarget+' vueltas · Puntos: '+score;
+
+setTimeout(()=>{resultOverlay.classList.add('show')},260)
+}
+
+retryBtn.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+resultOverlay.classList.remove('show');
+
+resetGame();
+
+running=true;
+gameOver=false;
+
+startTimer();
+startMusic()
+});
+
+menuBtn.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+resultOverlay.classList.remove('show');
+abandonGame()
+});
+
+musicBtn.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+if(musicOn){
+stopMusic()
+}else{
+startMusic()
+}
+});
+
+restartRace.addEventListener('click',e=>{
+e.preventDefault();
+e.stopPropagation();
+
+resetGame();
+
+running=true;
+gameOver=false;
+paused=false;
+
+stopTimer();
+startTimer();
+if(!musicOn)startMusic()
+});
+
+document.addEventListener('visibilitychange',()=>{
+if(document.hidden){
+wasMusicBeforePause=musicOn;
+stopMusic()
+}
+});
+
+window.addEventListener('pagehide',()=>{
+stopTimer();
+stopMusic()
+});
+
+setupLanes();
+carX=LANES[1];
+draw();
+
+topStatus.textContent='DIFICULTAD';
+</script>
+```

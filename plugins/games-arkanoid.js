@@ -1,13 +1,21 @@
-import { readFileSync } from 'fs'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'url'
 import { sendAIRichGame } from '../lib/airich-game.js'
 import { registerHtmlAppSourceTitle, rememberHtmlAppSource } from '../lib/html-app-source.js'
+import { createGameScoreSession, prepareGameScoreHtml } from '../lib/game-leaderboard.js'
 
-const html = readFileSync(fileURLToPath(new URL('../lib/arkanoid.html', import.meta.url)), 'utf8')
-registerHtmlAppSourceTitle('🎮 Arkanoid', html)
-const handler = async (m, { conn }) => {
+const htmlFile = fileURLToPath(new URL('../lib/arkanoid.html', import.meta.url))
+const handler = async (m, { conn, usedPrefix }) => {
   console.log(`[ARKANOID] Comando recibido chat=${m.chat}`)
   try {
+    const scoreSession = await createGameScoreSession({ game: 'arkanoid', jid: m.sender, chat: m.chat })
+    const html = prepareGameScoreHtml(await readFile(htmlFile, 'utf8'), {
+      game: 'arkanoid',
+      ticket: scoreSession.ticket,
+      record: scoreSession.record,
+      usedPrefix,
+    })
+    registerHtmlAppSourceTitle('🎮 Arkanoid', html)
     const sent = await sendAIRichGame(conn, m.chat, html, {
       title: '🎮 Arkanoid',
       label: '🎮 Toca aquí para abrir Arkanoid',
@@ -22,7 +30,7 @@ const handler = async (m, { conn }) => {
 }
 
 handler.help = ['arkanoid']
-handler.tags = ['fun']
+handler.tags = ['games']
 handler.command = ['arkanoid']
 
 export default handler

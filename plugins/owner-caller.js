@@ -200,11 +200,13 @@ const startCaller = (conn, chat) => {
     } else if (message.type === 'fatal') {
       const detail = [message.message, message.code && `código=${message.code}`, message.reason && `motivo=${message.reason}`].filter(Boolean).join(' | ')
       console.error(`[CALLER] fatal: ${detail}`, message.stack || '')
-      notify(`Caller: ${String(detail || 'error desconocido').slice(0, 900)}`)
+      const authHint = Number(message.code) === 401
+        ? ` WhatsApp rechazó la sesión vinculada. Usa ${conn.__callerPrefix || '.'}caller renovar y luego ${conn.__callerPrefix || '.'}caller iniciar; escanea el QR nuevo en Dispositivos vinculados.`
+        : ''
+      notify(`Caller: ${String(detail || 'error desconocido').slice(0, 700)}${authHint}`)
       conn.__callerConnected = false
       void cleanupCallerAudio(conn)
       if (conn.__baileysCaller === child) conn.__baileysCaller = null
-      if (child.exitCode === null) child.kill()
     } else if (message.type === 'error') {
       const detail = [message.message, message.code && `código=${message.code}`, message.reason && `motivo=${message.reason}`].filter(Boolean).join(' | ')
       console.error(`[CALLER] error: ${detail}`, message.stack || '')
@@ -467,7 +469,7 @@ const handler = async (m, { conn, text, usedPrefix }) => {
       return conn.reply(m.chat, 'Se está cerrando el dispositivo VoIP separado.', m)
     }
 
-    return conn.reply(m.chat, `Comandos caller:\n${usedPrefix}caller iniciar\n${usedPrefix}caller reconectar\n${usedPrefix}caller estado\n${usedPrefix}caller llamar +549... [ruta.mp3|ruta.wav]\n${usedPrefix}caller grupal +549... [+549...] (desde el grupo donde se hará la llamada)\n${usedPrefix}caller play <canción o enlace de YouTube>\n${usedPrefix}caller pausa | reanudar | saltar\n${usedPrefix}caller volumen <0-100>\n${usedPrefix}caller cola | limpiarcola\n${usedPrefix}caller colgar\n${usedPrefix}caller detener\n${usedPrefix}caller renovar\nLa cola admite hasta 8 canciones pendientes; las canciones se transmiten sin guardarse en disco. Requiere ffmpeg instalado y disponible en PATH; yt-dlp se instala con npm install.`, m)
+    return conn.reply(m.chat, `Comandos caller:\n${usedPrefix}caller iniciar\n${usedPrefix}caller reconectar\n${usedPrefix}caller estado\n${usedPrefix}caller llamar +549... [ruta.mp3|ruta.wav]\n${usedPrefix}caller grupal +549... [+549...] (desde el grupo donde se hará la llamada)\n${usedPrefix}caller play <canción o enlace de YouTube>\n${usedPrefix}caller pausa | reanudar | saltar\n${usedPrefix}caller volumen <0-100>\n${usedPrefix}caller cola | limpiarcola\n${usedPrefix}caller colgar\n${usedPrefix}caller detener\n${usedPrefix}caller renovar\nLa cola admite hasta 8 canciones pendientes; las canciones se transmiten sin guardarse en disco.`, m)
   } catch (error) {
     const detail = [error?.name, error?.message || String(error)].filter(Boolean).join(': ').slice(0, 1000)
     console.error('[CALLER] Error:', error)

@@ -36,9 +36,9 @@ export const MUDAE_CONFIG = Object.freeze({
   CLAIM_DURATION: 35 * 1000,
   CLAIM_DURATION_LOW_POOL: 60 * 1000,
   CLAIM_DURATION_LOW_POOL_THRESHOLD: 0.5,
-  EXTRA_CLAIM_CHARACTER_THRESHOLD: 8,
+  EXTRA_CLAIM_CHARACTER_THRESHOLD: 12,
   EXTRA_CLAIM_IMAGE_THRESHOLD: 25,
-  EXTRA_CLAIM_CREDIT_CAP: 5,
+  EXTRA_CLAIM_CREDIT_CAP: 2,
   KIOSK_PRICES: Object.freeze({
     extraRolls: 400,
     extraClaim: 240,
@@ -46,7 +46,7 @@ export const MUDAE_CONFIG = Object.freeze({
   }),
   GIFT_CHARACTER_VALUE: 6767,
   GIFT_REVEAL_DELAY: 5000,
-  IMAGE_SEARCH_COOLDOWN: 5 * 60 * 1000,
+  IMAGE_SEARCH_COOLDOWN: 90 * 1000,
   RW_PENALTY_DURATION: 50 * 60 * 1000,
   ADD_CHARACTER_COOLDOWN: 15 * 1000,
   TRADE_COOLDOWN: 12 * 60 * 60 * 1000,
@@ -184,6 +184,7 @@ const migrateLegacyState = !configuredDataDirectory
 const groupLocks = new Map()
 const addCharacterCooldowns = new Map()
 const imageSearchCooldowns = new Map()
+const pendingSearchedCharacterImports = new Map()
 const stateCache = new Map()
 const stateLoads = new Map()
 let catalogLock = Promise.resolve()
@@ -2060,6 +2061,13 @@ const formatImageContributionReward = (contribution, contributor) => {
     : `\n🖼️ Aporte de imágenes de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD}; faltan ${remaining} para su reclamo extra.`
 }
 
+const getImageCooldownRemaining = (jid, now = Date.now()) => {
+  for (const [userJid, availableAt] of imageSearchCooldowns) {
+    if (availableAt <= now) imageSearchCooldowns.delete(userJid)
+  }
+  return Math.max(0, (imageSearchCooldowns.get(jid) || 0) - now)
+}
+
 const clearImageSearchSession = (session) => {
   if (session?.timer) clearTimeout(session.timer)
   for (const messageId of session?.messageIds || []) {
@@ -2178,6 +2186,38 @@ const processReaction = async (conn, update) => {
   if (!isGroupJid(groupId) || !messageId || !userJid) return
 
   await withGroupLock(groupId, async () => {
+    const pendingImportKey = `${groupId}:${messageId}`
+    const pendingImport = pendingSearchedCharacterImports.get(pendingImportKey)
+    if (pendingImport) {
+      if (pendingImport.expiresAt <= Date.now()) {
+        pendingSearchedCharacterImports.delete(pendingImportKey)
+      } else if (pendingImport.requester === userJid && !pendingImport.processing && reactionText === '❤') {
+        pendingImport.processing = true
+        try {
+          const imported = await importSearchedCharacters({
+            album: pendingImport.album,
+            names: pendingImport.names,
+            createAlbum: true,
+          })
+          if (!imported.added) {
+            await conn.sendMessage(groupId, {
+              text: `No se agregó ningún personaje: todos ya existen o fueron eliminados anteriormente. El álbum *${pendingImport.album}* no se creó.`,
+            })
+          } else {
+            await conn.sendMessage(groupId, {
+              text: `✅ *ÁLBUM CARGADO*\n📚 *${imported.album}*\n🎴 ${imported.added}/${pendingImport.names.length} personajes agregados sin imagen.${imported.renamed ? `\n✏️ ${imported.renamed} nombre(s) se diferenciaron por coincidir con personajes existentes.` : ''}${imported.skipped ? `\n⏭️ ${imported.skipped} omitido(s) por duplicados o eliminaciones anteriores.` : ''}\nUsa %pjsimg + ${imported.album} para verlos y %imgpj <nombre> para agregar imágenes.`,
+            })
+          }
+        } catch (error) {
+          console.error('[MUDAE] No se pudieron ingresar los personajes al nuevo álbum:', error?.stack || error)
+          await conn.sendMessage(groupId, { text: `No se pudieron ingresar los personajes en *${pendingImport.album}*.\n> ${error.message}` })
+        } finally {
+          pendingSearchedCharacterImports.delete(pendingImportKey)
+        }
+        return
+      }
+    }
+
     const imageSessionEntry = imageSearchSessions.get(`${groupId}:${messageId}`)
     if (imageSessionEntry) {
       const { session: imageSession, index: imageIndex } = imageSessionEntry
@@ -2225,7 +2265,7 @@ const processReaction = async (conn, update) => {
         await saveState(state)
         clearImageSearchSession(imageSession)
         await conn.sendMessage(groupId, {
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Podés usar %imgpj de nuevo en 5 minutos.${formatImageContributionReward(contribution, userJid)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %imgpj o %addimg.${formatImageContributionReward(contribution, userJid)}`,
           mentions: [userJid],
         })
       } catch (error) {
@@ -2644,6 +2684,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if (action === 'ingresarpjs') {
     if (!(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los owners del bot pueden ingresar personajes al catálogo.', m)
+    if (!actor) return conn.reply(m.chat, 'No pude identificarte para confirmar el ingreso de personajes.', m)
     const parsed = /^(.*?)\s*\+\s*(\d{1,3})\s*$/.exec(String(text || '').trim())
     if (!parsed || !parsed[1].trim()) {
       return conn.reply(m.chat, `Uso: responde a una lista de ${usedPrefix}buscarpjs con ${usedPrefix}ingresarpjs <álbum> + <cantidad 1-100>.`, m)
@@ -2662,6 +2703,43 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     }
     if (count > searchResult.names.length) {
       return conn.reply(m.chat, `La lista citada contiene ${searchResult.names.length} personajes; no puedo agregar ${count}. Vuelve a buscar la serie y elige una cantidad disponible.`, m)
+    }
+
+    let catalog
+    try {
+      catalog = await loadCatalog()
+    } catch (error) {
+      console.error('[MUDAE] No se pudieron revisar los álbumes para ingresar personajes:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudieron revisar los álbumes del catálogo.\n> ${error.message}`, m)
+    }
+    const existingAlbum = catalog.albums.find((item) =>
+      normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album)
+    )
+    if (!existingAlbum) {
+      for (const [key, pendingImport] of pendingSearchedCharacterImports) {
+        if (pendingImport.expiresAt <= Date.now()) pendingSearchedCharacterImports.delete(key)
+      }
+      let prompt
+      try {
+        prompt = await conn.sendMessage(m.chat, {
+          text: `⚠️ El álbum *${album}* no existe. Para crearlo y agregar los personajes, reacciona con ❤️ a este mensaje.`,
+        }, { quoted: m })
+      } catch (error) {
+        console.error('[MUDAE] No se pudo enviar la confirmación para crear el álbum:', error?.stack || error)
+        return conn.reply(m.chat, `No se pudo pedir confirmación para crear el álbum *${album}*.\n> ${error.message}`, m)
+      }
+      const messageId = prompt?.key?.id
+      if (!messageId) {
+        return conn.reply(m.chat, `No se pudo identificar el mensaje de confirmación para crear el álbum *${album}*.`, m)
+      }
+      pendingSearchedCharacterImports.set(`${m.chat}:${messageId}`, {
+        requester: actor,
+        album,
+        names: searchResult.names.slice(0, count),
+        expiresAt: Date.now() + 5 * 60 * 1000,
+        processing: false,
+      })
+      return
     }
 
     await m.react?.('🕒')
@@ -2972,7 +3050,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '')
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes al álbum existente (owner).\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla.`
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
@@ -3477,13 +3555,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   if (action === 'imgpj' || action === 'imgp') {
     if (!actor) return conn.reply(m.chat, 'No pude identificarte para registrar quién agrega la imagen.', m)
     const now = Date.now()
-    for (const [jid, availableAt] of imageSearchCooldowns) {
-      if (availableAt <= now) imageSearchCooldowns.delete(jid)
-    }
-    const availableAt = imageSearchCooldowns.get(actor) || 0
-    if (availableAt > now) {
+    const cooldownRemaining = getImageCooldownRemaining(actor, now)
+    if (cooldownRemaining > 0) {
       await m.react?.('⏳')
-      return conn.reply(m.chat, `⏳ Ya usaste %imgpj recientemente. Esperá ${formatSpellWait(availableAt - now)} para volver a buscar una imagen.`, m)
+      return conn.reply(m.chat, `⏳ Ya usaste %imgpj recientemente. Esperá ${formatSpellWait(cooldownRemaining)} para volver a buscar una imagen.`, m)
     }
     imageSearchCooldowns.set(actor, now + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
     const catalog = await loadCatalog()
@@ -3555,6 +3630,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     if (!query) return conn.reply(m.chat, `Uso: responde a una imagen con ${usedPrefix}addimg <nombre>.`, m)
     const imageMessage = getMudaeImage(m)
     if (!imageMessage) return conn.reply(m.chat, `No detecté una imagen. Responde a una imagen o envíala con ${usedPrefix}addimg <nombre>.`, m)
+    if (!actor) return conn.reply(m.chat, 'No pude identificarte para aplicar el tiempo de espera de imágenes.', m)
+    const cooldownRemaining = getImageCooldownRemaining(actor)
+    if (cooldownRemaining > 0) {
+      await m.react?.('⏳')
+      return conn.reply(m.chat, `⏳ Esperá ${formatSpellWait(cooldownRemaining)} antes de volver a usar %addimg o %imgpj.`, m)
+    }
     try {
       return await withGroupLock(m.chat, async () => {
         const current = await loadState(m.chat)
@@ -3583,8 +3664,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         await savePendingCharacterImage(current, pending.id, uploaded, actor)
         const contribution = recordAcceptedImageContribution(current, actor)
         await saveState(current)
+        imageSearchCooldowns.set(actor, Date.now() + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
         return conn.sendMessage(m.chat, {
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls.${formatImageContributionReward(contribution, actor)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %addimg o %imgpj.${formatImageContributionReward(contribution, actor)}`,
           mentions: actor ? [actor] : [],
         }, { quoted: m })
       })
@@ -4829,7 +4911,7 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario)', 'buscarpjs <serie> (hasta 100 personajes; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario; 1 reclamo cada 12 altas, hasta 2)', 'buscarpjs <serie> (hasta 100 personajes; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs; confirma álbum nuevo con ❤️)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite; 1,5 min tras agregar imagen)', 'addimg <nombre> (responde a una imagen; 1,5 min entre altas)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',

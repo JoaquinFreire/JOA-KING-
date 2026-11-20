@@ -116,8 +116,9 @@ const createConnection = () => {
     ev: new FakeEvents(),
     getName: async (jid) => jid.split('@')[0],
     sendMessage: async (jid, content, options) => {
-      sent.push({ jid, content, options })
-      return { key: { id: `ROLL-${++messageId}`, remoteJid: jid } }
+      const key = { id: `ROLL-${++messageId}`, remoteJid: jid }
+      sent.push({ jid, content, options, key })
+      return { key }
     },
     reply: async (jid, text) => {
       replies.push({ jid, text })
@@ -199,6 +200,10 @@ try {
   assert.equal(MUDAE_CONFIG.VOTE_COOLDOWN, 24 * 60 * 60 * 1000)
   assert.equal(MUDAE_CONFIG.VOTE_VALUE_INCREMENT, 125)
   assert.equal(MUDAE_CONFIG.CLAIMED_VOTE_VALUE_INCREMENT, 50)
+  assert.equal(MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD, 25)
+  assert.equal(MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD, 12)
+  assert.equal(MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP, 2)
+  assert.equal(MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN, 90 * 1000)
   assert.equal(MUDAE_CONFIG.WISHLIST_LIMIT, 10)
   assert.equal(MUDAE_CONFIG.DEFAULT_CHARACTER_VALUE, 1000)
   const previousCloudinaryUrl = process.env.CLOUDINARY_URL
@@ -566,7 +571,7 @@ try {
   assert.equal(acceptedCharacter.addedBy, userTwo, 'la aceptación debe conservar quién propuso el personaje')
   assert.ok(acceptedCharacter.addedAt, 'la aceptación debe guardar la fecha de alta')
   assert.equal(acceptedCharacterState.acceptedCharacterAdds[userTwo], 0, 'al llegar a siete aportes el progreso se reinicia')
-  assert.equal(acceptedCharacterState.bonusClaimCredits[userTwo], MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP, 'los reclamos extra por aportes deben acumularse hasta cinco')
+  assert.equal(acceptedCharacterState.bonusClaimCredits[userTwo], MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP, 'los reclamos extra por aportes deben acumularse hasta dos')
   assert.match(sent.at(-1).content.text, /reclamo extra/, 'la aceptación debe anunciar el reclamo extra ganado')
   await runCommand(conn, groupMessage(groupOne), 'votarpj', 'oku')
   assert.match(replies.at(-1).text, /voto pendiente/, 'votarpj debe resolver una palabra única que no esté al comienzo del nombre')
@@ -1455,6 +1460,27 @@ try {
   assert.match(sent.at(-1).content.text, /Total: 51/)
   await runCommand(conn, groupMessage(wishlistLimitGroup), 'mudae', 'jugadores 2', { isAdmin: true })
   assert.match(sent.at(-1).content.text, /Página 2\/2/)
+
+  const missingAlbumList = groupMessage(groupOne)
+  missingAlbumList.quoted = { text: 'PERSONAJES DE CONFIRMATION SERIES\nSERIE: Confirmation Series\n1. Import Test One\n2. Import Test Two' }
+  await runCommand(conn, missingAlbumList, 'ingresarpjs', 'Confirmation Test Album + 2', { isOwner: true })
+  const albumConfirmation = sent.at(-1)
+  assert.match(albumConfirmation.content.text, /El álbum \*Confirmation Test Album\* no existe/)
+  assert.match(albumConfirmation.content.text, /reacciona con ❤️/)
+  await handler.processReaction(conn, {
+    key: { remoteJid: groupOne, id: albumConfirmation.key.id },
+    reaction: { text: '❤️', key: { participant: userOne } },
+  })
+  const confirmedAlbumCatalog = await readCatalog()
+  assert.ok(confirmedAlbumCatalog.albums.includes('Confirmation Test Album'))
+  assert.equal(confirmedAlbumCatalog.pendingImageCharacters.length, 2)
+  assert.match(sent.at(-1).content.text, /ÁLBUM CARGADO/)
+
+  const existingAlbumList = groupMessage(groupOne)
+  existingAlbumList.quoted = { text: 'PERSONAJES DE CONFIRMATION SERIES\nSERIE: Confirmation Series\n1. Import Test Three' }
+  await runCommand(conn, existingAlbumList, 'ingresarpjs', 'Confirmation Test Album + 1', { isOwner: true })
+  assert.match(replies.at(-1).text, /PERSONAJES INGRESADOS/)
+  assert.equal((await readCatalog()).pendingImageCharacters.length, 3)
 
   console.log('Todos los tests de Mudae pasaron')
 } finally {

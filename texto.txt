@@ -9,3 +9,7 @@ Una aclaración: el lockfile sirve para reproducir las mismas versiones instalad
 
 
 no sé cual es la probabildad de que salga algo de lo que te da cosas especial lo hechizos, pero no han salido, por las dudas verificá que puedan salir y decime como hacer para verhechizo para ver como se ve cuando sale como un verpj y que diga de que trata. Además una cosita, el rw ahora sale sin diseño el texto, ants tenia como el verpj, arregla eso
+
+
+
+ya anduvo, ahora haceme que el comando de addimg y el de imgpj una vez agregada la imagen tenga que esperar 1,5min para volver a tirar y que a los 25 le de el claim como está ahora, que se pueda juntar hasta dos extras, también hastsa 2 en el addpj album + nombre, ese haceme que a los 12 agregados le da un claim y también hasta 2 se pueda juntar. Además haceme que si pongo ingresarpjs album + cantidad si el album no existe que lo cree, que avise este album no existe, para crearlo y agregar los personajes reacciona con corazón, si ya existe no hace falta y que se agreguen

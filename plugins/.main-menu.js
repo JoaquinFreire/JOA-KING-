@@ -94,7 +94,7 @@ const menuSections = {
             ' 🎄  *#harem • #waifus • #claims* + <@usuario>\n> ☃️ Ver tus personajes reclamados.',
             ' 🎄  *#haremshop • #tiendawaifus • #wshop* + <Pagina>\n> ☃️ Ver los personajes en venta.',
             ' 🎄  *#removesale • #removerventa* + [precio] [nombre]\n> ☃️ Eliminar un personaje en venta.',
-            ' 🎄  *#rollwaifu • #rw • #roll*\n> ☃️ Waifu o husbando aleatorio',
+            ' 🎄  *#rollwaifu*\n> ☃️ Waifu o husbando aleatorio',
             ' 🎄  *#sell • #vender* + [precio] [nombre]\n> ☃️ Poner un personaje a la venta.',
             ' 🎄  *#animedata • #infoanime • #serieinfo • #animeinfo* + [nombre]\n> ☃️ Información de un anime.',
             ' 🎄  *#serielist • #slist • #animelist*\n> ☃️ Listar series del bot',

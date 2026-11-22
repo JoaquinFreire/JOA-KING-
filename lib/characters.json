@@ -1,17 +1,4 @@
 {
-  "dragon-balls": {
-    "name": "Esferas del dragón",
-    "tags": ["dragon_ball"],
-    "characters": [
-      { "id": "dragon-ball-1", "name": "Esfera de una estrella", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 },
-      { "id": "dragon-ball-2", "name": "Esfera de dos estrellas", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 },
-      { "id": "dragon-ball-3", "name": "Esfera de tres estrellas", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 },
-      { "id": "dragon-ball-4", "name": "Esfera de cuatro estrellas", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 },
-      { "id": "dragon-ball-5", "name": "Esfera de cinco estrellas", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 },
-      { "id": "dragon-ball-6", "name": "Esfera de seis estrellas", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 },
-      { "id": "dragon-ball-7", "name": "Esfera de siete estrellas", "gender": "Objeto", "tags": ["dragon_ball"], "value": 100 }
-    ]
-  },
   "10292336": {
     "name": "Blue Archive",
     "tags": ["BA"],

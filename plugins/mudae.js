@@ -10,6 +10,7 @@ import Jimp from 'jimp'
 import sharp from 'sharp'
 import { beginCommandExecution } from '../lib/command-execution.js'
 import { getAllOwnerNumbers } from '../lib/owner-management.js'
+import { dragonBallCharacters, dragonBallIds } from '../lib/dragon-balls.js'
 import { searchPinterestImages } from './downloads-pinterest.js'
 
 export const MUDAE_CONFIG = Object.freeze({
@@ -87,6 +88,9 @@ const SPELL_CARDS = Object.freeze([
   { id: 'spell-embrujar', name: '🌑 Embrujo de RW', album: 'Hechizos', value: 1000, effect: 'Impide que una persona tire RW durante 1 h; un uso en 1 día.', usage: 'Usalo con %embrujar @persona.', spell: 'embrujar', image: 'images/spells/embrujar.svg' },
 ])
 const SPELL_BY_ID = new Map(SPELL_CARDS.map((spell) => [spell.id, spell]))
+const dragonBallIdSet = new Set(dragonBallIds)
+const isMudaeRollableCharacter = (character) =>
+  !dragonBallIdSet.has(String(character?.id || '')) || Boolean(character?.localMediaPath || character?.imageUrl)
 const isSpellCard = (character) => SPELL_BY_ID.has(String(character?.id || ''))
 const formatSpellWait = (time) => {
   const seconds = Math.ceil(Math.max(0, Number(time) || 0) / 1000)
@@ -384,7 +388,7 @@ const loadCatalog = async () => {
     const characterIds = new Set()
     for (const character of catalog.characters) {
       const normalized = normalizeCatalogCharacter(character)
-      if (!normalized.name || !normalized.album || !normalized.imageUrl) {
+      if (!normalized.name || !normalized.album || (!normalized.imageUrl && !normalized.localMediaPath && !dragonBallIdSet.has(normalized.id))) {
         migrated = true
         continue
       }
@@ -407,6 +411,29 @@ const loadCatalog = async () => {
 
     catalog.albums = albums
     catalog.characters = characters
+    for (const sphere of dragonBallCharacters) {
+      const identity = makeCharacterIdentity(sphere.album, sphere.name)
+      const existing = catalog.characters.find((character) => character.id === sphere.id)
+      const duplicate = catalog.characters.find((character) =>
+        character.id !== sphere.id && makeCharacterIdentity(character.album, character.name) === identity
+      )
+      if (duplicate) throw new Error(`El catálogo de Mudae ya tiene otro personaje llamado "${sphere.name}" en "${sphere.album}".`)
+      if (existing && makeCharacterIdentity(existing.album, existing.name) !== identity) {
+        throw new Error(`El ID ${sphere.id} ya pertenece a otro personaje del catálogo de Mudae.`)
+      }
+      if (!existing) {
+        catalog.characters.push(normalizeCatalogCharacter({ ...sphere, imageUrl: '' }))
+        migrated = true
+      }
+      if (!catalog.albums.some((album) => normalizeMudaeIdentity(album) === normalizeMudaeIdentity(sphere.album))) {
+        catalog.albums.push(normalizeMudaeLabel(sphere.album))
+        migrated = true
+      }
+      if (catalog.deletedCharacterIds.includes(sphere.id)) {
+        catalog.deletedCharacterIds = catalog.deletedCharacterIds.filter((id) => id !== sphere.id)
+        migrated = true
+      }
+    }
     catalog.pendingImageCharacters = catalog.pendingImageCharacters
       .map((character) => ({
         id: String(character?.id || crypto.randomUUID()),
@@ -470,7 +497,7 @@ const addCatalogAlbum = (catalog, album) => {
 
 const upsertCatalogCharacter = (catalog, character) => {
   const normalized = normalizeCatalogCharacter(character)
-  if (!normalized.name || !normalized.album || !normalized.imageUrl) return { character: null, added: false }
+  if (!normalized.name || !normalized.album || (!normalized.imageUrl && !normalized.localMediaPath && !dragonBallIdSet.has(normalized.id))) return { character: null, added: false }
   if (catalog.deletedCharacterIds.includes(normalized.id)) return { character: null, added: false }
   const existingById = catalog.characters.find((item) => item.id === normalized.id)
   if (existingById) return { character: existingById, added: false }
@@ -506,6 +533,7 @@ const syncStateWithCatalog = (state, catalog) => {
       owner: previous?.owner ? normalizeJid(previous.owner) : null,
     }
     if (previous?.claimedAt) next.claimedAt = previous.claimedAt
+    if (previous?.dragonBallClaimedBy) next.dragonBallClaimedBy = normalizeJid(previous.dragonBallClaimedBy)
     nextCharacters.push(next)
     if (!previous || JSON.stringify(previous) !== JSON.stringify(next)) migrated = true
   }
@@ -1036,7 +1064,7 @@ const getCharacterMedia = async (character) => {
       ? sharp(media).webp({ quality: 84, effort: 5 }).toBuffer()
       : media
   }
-  if (useLocalImages) {
+  if (useLocalImages || dragonBallIdSet.has(String(character?.id || ''))) {
     const mediaType = character?.mediaType === 'video' || character?.isGift ? 'video' : 'image'
     const candidates = [isSpellCard(character) ? character.image : character?.localMediaPath, getCloudinaryLocalMediaPath(character?.cloudinaryPublicId, mediaType)].filter(Boolean)
     for (const candidate of [...new Set(candidates)]) {
@@ -1072,6 +1100,7 @@ const getCharacterMedia = async (character) => {
       console.warn(`[MUDAE] Falta la copia local de ${character.name || character.cloudinaryPublicId}; se usará Cloudinary hasta sincronizar las imágenes.`)
     }
   }
+  if (!character?.imageUrl) throw new Error(`El personaje ${character?.name || 'sin nombre'} no tiene una imagen disponible.`)
   return { url: getOptimizedCharacterImageUrl(character?.imageUrl || '') }
 }
 
@@ -1462,6 +1491,14 @@ const getMudaeImage = (m) => {
   return getQuotedImage(m)
 }
 
+const downloadMudaeImage = async (imageMessage, conn) => {
+  const media = typeof imageMessage?.download === 'function'
+    ? await imageMessage.download()
+    : await conn.downloadM(imageMessage?.media, 'image')
+  if (!Buffer.isBuffer(media) || !media.length) throw new Error('No se pudo descargar la imagen.')
+  return media
+}
+
 const getQuotedVideo = (m) => {
   const quoted = m.quoted
   if (quoted?.mediaMessage?.videoMessage) {
@@ -1648,7 +1685,7 @@ const startGuessGame = async (m, conn, state) => {
   if (existing) await revealGuessGame(conn, state, existing)
 
   const candidates = state.characters.filter((character) =>
-    character?.imageUrl && !character.isGift && character.mediaType !== 'video'
+    isMudaeRollableCharacter(character) && !character.isGift && character.mediaType !== 'video'
   )
   if (!candidates.length) return conn.reply(m.chat, 'Todavía no hay personajes con imágenes normales para iniciar el juego.', m)
   const character = candidates[Math.floor(Math.random() * candidates.length)]
@@ -2412,6 +2449,7 @@ const processReaction = async (conn, update) => {
 
     character.owner = userJid
     character.claimedAt = now
+    if (dragonBallIdSet.has(character.id)) character.dragonBallClaimedBy = userJid
     state.claimantAliases = state.claimantAliases || {}
     const knownAliases = new Set([userJid, ...(state.claimantAliases[userJid] || [])])
     let participants = conn.chats?.[groupId]?.metadata?.participants || []
@@ -2523,6 +2561,153 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     return ownerAccess
   }
 
+  if (action === 'addimgdragon') {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner puede cambiar las imágenes de las esferas del dragón.', m)
+    const number = /^([1-7])$/.exec(String(text || '').trim())?.[1]
+    if (!number) return conn.reply(m.chat, `Indica la estrella del 1 al 7.\n> Ejemplo: ${usedPrefix}addimgdragon 1`, m)
+    const sphere = dragonBallCharacters[Number(number) - 1]
+    const imageMessage = getMudaeImage(m)
+    if (!imageMessage) {
+      return conn.reply(m.chat, `Responde a una imagen con ${usedPrefix}addimgdragon ${number}, o envíala junto con el comando.`, m)
+    }
+
+    try {
+      const media = await downloadMudaeImage(imageMessage, conn)
+      return await withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        await withCatalogLock(async () => {
+          const catalog = await loadCatalog()
+          const identity = makeCharacterIdentity(sphere.album, sphere.name)
+          const duplicate = catalog.characters.find((character) =>
+            character.id !== sphere.id && makeCharacterIdentity(character.album, character.name) === identity
+          )
+          if (duplicate) throw new Error(`Ya existe otro personaje llamado *${sphere.name}* en el álbum *${sphere.album}*.`)
+          const index = catalog.characters.findIndex((character) => character.id === sphere.id)
+          const existing = index >= 0 ? catalog.characters[index] : null
+          if (existing && makeCharacterIdentity(existing.album, existing.name) !== identity) {
+            throw new Error(`El ID ${sphere.id} ya pertenece a otro personaje del catálogo.`)
+          }
+          const localMediaPath = await storeLocalMudaeMedia(sphere.id, media)
+          addCatalogAlbum(catalog, sphere.album)
+          const updated = normalizeCatalogCharacter({
+            ...existing,
+            ...sphere,
+            imageUrl: existing?.imageUrl || '',
+            localMediaPath,
+            mediaType: 'image',
+          })
+          if (index >= 0) catalog.characters[index] = updated
+          else catalog.characters.push(updated)
+          catalog.deletedCharacterIds = catalog.deletedCharacterIds.filter((id) => id !== sphere.id)
+          await saveCatalog(catalog)
+          syncStateWithCatalog(current, catalog)
+        })
+        await saveState(current)
+        return conn.reply(m.chat, `🐉 Imagen guardada en Mudae: *${sphere.name}*.\nYa aparece en el álbum *${sphere.album}*.`, m)
+      })
+    } catch (error) {
+      console.error('[MUDAE] No se pudo guardar la imagen de una esfera:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo guardar la imagen de la esfera.\n> ${error.message}`, m)
+    }
+  }
+
+  if (action === 'addimgshen') {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner puede cambiar la imagen de Shenlong.', m)
+    const imageMessage = getMudaeImage(m)
+    if (!imageMessage) {
+      return conn.reply(m.chat, `Responde a una imagen con ${usedPrefix}addimgshen, o envíala junto con el comando.`, m)
+    }
+    try {
+      const media = await downloadMudaeImage(imageMessage, conn)
+      await storeLocalMudaeMedia('shenlong', media)
+      return conn.reply(m.chat, '🐉 Imagen de Shenlong guardada para los deseos de Mudae.', m)
+    } catch (error) {
+      console.error('[MUDAE] No se pudo guardar la imagen de Shenlong:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo guardar la imagen de Shenlong.\n> ${error.message}`, m)
+    }
+  }
+
+  if (action === 'shenlong') {
+    const request = /^libertad(?:\s+([\s\S]*))?$/i.exec(String(text || '').trim())
+    if (!request) return conn.reply(m.chat, `Usa *${usedPrefix}shenlong libertad <personaje>* para pedir un deseo.`, m)
+    const targetName = String(request[1] || '').replace(/^\+\s*/, '').trim()
+    if (!targetName) return conn.reply(m.chat, `Indica el personaje que quieres liberar.\n> Ejemplo: *${usedPrefix}shenlong libertad Nombre del personaje*`, m)
+
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      if (!current.enabled) return conn.reply(m.chat, 'Mudae está desactivado en este grupo.', m)
+      const spheres = dragonBallCharacters.map((sphere) =>
+        current.characters.find((character) => character.id === sphere.id)
+      )
+      const missing = spheres.filter((sphere) => !sphere || normalizeJid(sphere.owner) !== actor)
+      if (missing.length) {
+        const names = dragonBallCharacters.filter((_, index) =>
+          !spheres[index] || normalizeJid(spheres[index].owner) !== actor
+        ).map((sphere) => sphere.name)
+        return conn.reply(m.chat, `🐉 A Shenlong todavía le faltan *${missing.length}* de las 7 esferas.\nFaltan: ${names.join(' · ')}`, m)
+      }
+
+      const normalizedTarget = normalizeMudaeIdentity(targetName)
+      const matches = current.characters.filter((character) =>
+        normalizeMudaeIdentity(character.id) === normalizedTarget ||
+        normalizeMudaeIdentity(character.name) === normalizedTarget
+      )
+      if (!matches.length) return conn.reply(m.chat, `No encontré el personaje *${targetName}* en el catálogo de Mudae.`, m)
+      if (matches.length > 1) return conn.reply(m.chat, 'Hay más de un personaje con ese nombre; indica un nombre único.', m)
+      const target = matches[0]
+      if (dragonBallIdSet.has(target.id)) return conn.reply(m.chat, 'Las esferas del dragón no pueden liberarse como deseo.', m)
+      if (!target.owner) return conn.reply(m.chat, `*${target.name}* ya está libre; elige un personaje que tenga dueño.`, m)
+
+      const contributors = new Set(spheres.map((sphere) => normalizeJid(sphere.dragonBallClaimedBy)).filter(Boolean))
+      const releasedOwner = normalizeJid(target.owner)
+      if (contributors.has(releasedOwner)) {
+        const contributorName = await getDisplayName(conn, releasedOwner)
+        return conn.reply(
+          m.chat,
+          `🐉 Shenlong escucha tu deseo, pero no puede liberar a *${target.name}*.\n\n*${contributorName}* ayudó a reunir las esferas. Elige un personaje de alguien que no haya colaborado.`,
+          m
+        )
+      }
+
+      let image = null
+      try {
+        image = await fs.readFile(path.join(localImageDirectory, 'shenlong.webp'))
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error
+      }
+      const releasedName = target.name
+      const ownerName = await getDisplayName(conn, releasedOwner)
+      target.owner = null
+      delete target.claimedAt
+      delete current.marketplace[target.id]
+      for (const sphere of spheres) {
+        sphere.owner = null
+        delete sphere.claimedAt
+        delete sphere.dragonBallClaimedBy
+        delete current.marketplace[sphere.id]
+      }
+      current.activeRolls = current.activeRolls.filter((roll) =>
+        roll.characterId !== target.id && !dragonBallIdSet.has(roll.characterId)
+      )
+      await saveState(current)
+
+      const caption = `🐉✨ ¡El deseo ha sido concedido! ✨🐉\n\n*${releasedName}* ha sido liberado del harem de *${ownerName}* y podrá volver a reclamarse cuando aparezca.\n\nLas siete esferas se dispersaron y podrán encontrarse de nuevo.`
+      if (image) {
+        try {
+          await conn.sendMessage(m.chat, { image, caption }, { quoted: m })
+          return
+        } catch (error) {
+          console.error('[MUDAE] No se pudo enviar la imagen de Shenlong:', error?.stack || error)
+          return conn.reply(m.chat, `${caption}\n\n> El deseo sí fue concedido, pero no pude enviar la imagen de Shenlong.`, m)
+        }
+      }
+      return conn.reply(m.chat, caption, m)
+    }).catch((error) => {
+      console.error('[MUDAE] No se pudo procesar el deseo de Shenlong:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo procesar el deseo de Shenlong.\n> ${error.message}`, m)
+    })
+  }
+
   if (action === 'probabilidad') {
     const input = normalizeMudaeIdentity(text)
     const giftParsed = input.match(/^gift(?:\s+(.+))?$/)
@@ -2618,16 +2803,17 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
       const activeIds = new Set((current.activeRolls || []).filter((roll) => Number(roll.expiresAt) > now).map((roll) => roll.characterId))
       const spells = SPELL_CARDS.filter((spell) => !activeIds.has(spell.id) && !getActiveSpellHolder(current, spell.id, now))
-      const ranked = current.characters
+      const rollableCharacters = current.characters.filter(isMudaeRollableCharacter)
+      const ranked = rollableCharacters
         .filter((character) => !character.isGift && character.mediaType !== 'video')
         .sort((first, second) => Number(second.value || 0) - Number(first.value || 0))
       const rankById = new Map(ranked.map((character, rank) => [character.id, rank]))
-      const unclaimedCount = current.characters.filter((character) => !normalizeJid(character.owner)).length
-      const unclaimedRatio = current.characters.length ? unclaimedCount / current.characters.length : 0
+      const unclaimedCount = rollableCharacters.filter((character) => !normalizeJid(character.owner)).length
+      const unclaimedRatio = rollableCharacters.length ? unclaimedCount / rollableCharacters.length : 0
       const unclaimedBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
       const radar = getActiveSpellHolder(current, 'spell-radar-deseo', now)
       const magnet = getActiveSpellHolder(current, 'spell-iman-album', now)
-      const regularWeight = current.characters
+      const regularWeight = rollableCharacters
         .filter((character) => !activeIds.has(character.id) && !character.isGift && character.mediaType !== 'video')
         .reduce((total, character) => total + getRollWeight(rankById.get(character.id)) *
           (!normalizeJid(character.owner) ? unclaimedBoost : 1) *
@@ -3044,9 +3230,9 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     for (const character of current.characters) {
       if (character.owner) claimed += 1
     }
-    const total = catalog.characters.length + catalog.pendingImageCharacters.length
-    const withImage = catalog.characters.length
-    const withoutImage = catalog.pendingImageCharacters.length
+    const withImage = catalog.characters.filter((character) => character.imageUrl || character.localMediaPath).length
+    const withoutImage = catalog.pendingImageCharacters.length + catalog.characters.length - withImage
+    const total = withImage + withoutImage
     const imagePercent = total ? ((withImage / total) * 100).toFixed(1) : '0.0'
     const remaining = current.characters.length - claimed
     const remainingPercent = current.characters.length ? ((remaining / current.characters.length) * 100).toFixed(1) : '0.0'
@@ -3085,10 +3271,11 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const rollPackPrice = MUDAE_CONFIG.KIOSK_PRICES.extraRolls
     const claimPrice = MUDAE_CONFIG.KIOSK_PRICES.extraClaim
     const firstWishlistPrice = getWishlistUpgradePrice(MUDAE_CONFIG.WISHLIST_LIMIT)
+    const dragonBallSection = `\n\n*ESFERAS DEL DRAGÓN*\n• %shenlong libertad <personaje> · usa las siete esferas de Mudae para liberar un personaje de alguien que no haya colaborado.\n• %addimgdragon <1-7> · owner: responde a una imagen para agregarla al álbum.\n• %addimgshen · owner: guarda la imagen que aparecerá al conceder el deseo.`
     const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
-      : '')
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n• %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
+      : '') + dragonBallSection
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
@@ -3103,7 +3290,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     }
     const current = await loadState(m.chat)
     const freeCharacters = current.characters
-      .filter((character) => !character.owner)
+      .filter((character) => isMudaeRollableCharacter(character) && !character.owner)
       .sort((first, second) =>
         first.album.localeCompare(second.album, 'es') || first.name.localeCompare(second.name, 'es')
       )
@@ -3552,7 +3739,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       ? catalog.albums.find((item) => normalizeMudaeIdentity(item) === albumQuery)
       : null
     if (albumQuery && !album) return conn.reply(m.chat, `No encontré el álbum "${String(inputText).replace(/^\+\s*/, '').replace(/\s+\d+$/, '')}".`, m)
-    const pending = catalog.pendingImageCharacters
+    const pending = [
+      ...catalog.pendingImageCharacters,
+      ...catalog.characters.filter((character) =>
+        dragonBallIdSet.has(character.id) && !character.imageUrl && !character.localMediaPath
+      ),
+    ]
       .filter((character) => !album || normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(album))
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
     if (!pending.length) return conn.reply(m.chat, album ? `📚 *${album}* no tiene personajes sin imagen.` : 'No hay personajes pendientes de imagen.', m)
@@ -3841,6 +4033,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const current = await loadState(m.chat)
       const catalog = await loadCatalog()
       const original = catalog.characters.find((item) => makeCharacterIdentity(item.album, item.name) === makeCharacterIdentity(parts[0], parts[1]))
+      if (dragonBallIdSet.has(original?.id)) {
+        return conn.reply(m.chat, 'Las esferas forman parte del álbum de Mudae y no se pueden editar.', m)
+      }
       if (!original) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
       const album = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(parts[2]))
       if (!album) return conn.reply(m.chat, `No existe el álbum "${parts[2]}".`, m)
@@ -3887,6 +4082,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           return conn.reply(m.chat, matches.length ? 'Hay personajes duplicados con ese álbum y nombre; no cambié ninguna imagen.' : 'No encontré ese personaje en el catálogo.', m)
         }
         const original = matches[0]
+        if (dragonBallIdSet.has(original.id)) {
+          return conn.reply(m.chat, `Usa ${usedPrefix}addimgdragon para cambiar la imagen de una esfera.`, m)
+        }
         if (original.isGift || original.mediaType === 'video') {
           return conn.reply(m.chat, 'Este comando solo cambia imágenes de personajes normales; los GIF especiales no se modificaron.', m)
         }
@@ -3967,6 +4165,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       const character = matchingCharacters[0]
       if (!character) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
+      if (dragonBallIdSet.has(character.id)) {
+        return conn.reply(m.chat, 'Las esferas del dragón forman parte del álbum de Mudae y no se pueden eliminar.', m)
+      }
       await deleteCloudinaryMedia(character.cloudinaryPublicId, character.mediaType)
       await withCatalogLock(async () => {
         const lockedCatalog = await loadCatalog()
@@ -3993,6 +4194,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const catalog = await loadCatalog()
       const index = catalog.albums.findIndex((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))
       if (index < 0) return conn.reply(m.chat, 'No encontré ese álbum en este grupo.', m)
+      if (normalizeMudaeIdentity(catalog.albums[index]) === normalizeMudaeIdentity(dragonBallCharacters[0].album)) {
+        return conn.reply(m.chat, 'El álbum de las esferas del dragón forma parte de Mudae y no se puede eliminar.', m)
+      }
       if (catalog.characters.some((character) => normalizeMudaeIdentity(character.album) === normalizeMudaeIdentity(catalog.albums[index]))) {
         return conn.reply(m.chat, 'No se puede eliminar un álbum que todavía tiene personajes. Eliminá o mové esos personajes primero.', m)
       }
@@ -4292,6 +4496,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       current.activeRolls = current.activeRolls.filter((roll) => roll.expiresAt > now)
       const activeCharacterIds = new Set(current.activeRolls.map((roll) => roll.characterId))
       const availableCharacters = current.characters.filter((character) =>
+        isMudaeRollableCharacter(character) &&
         !character.owner &&
         !activeCharacterIds.has(character.id) &&
         !character.isGift &&
@@ -4492,7 +4697,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const availableSpells = SPELL_CARDS.filter((spell) =>
         !activeCharacterIds.has(spell.id) && !getActiveSpellHolder(current, spell.id, now)
       )
-      const availableCharacters = [...current.characters, ...availableSpells].filter((character) => !activeCharacterIds.has(character.id))
+      const availableCharacters = [...current.characters.filter(isMudaeRollableCharacter), ...availableSpells]
+        .filter((character) => !activeCharacterIds.has(character.id))
       if (!availableCharacters.length) {
         await saveState(current)
         return conn.reply(m.chat, '🎴 *NO HAY PERSONAJES PARA TIRAR*\nProbá de nuevo cuando termine otro roll.', m)
@@ -4500,13 +4706,14 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const giftCharacters = availableCharacters.filter((character) => character.isGift || character.mediaType === 'video')
       const standardCharacters = availableCharacters.filter((character) => !character.isGift && character.mediaType !== 'video')
       const rankedCharacters = current.characters
-        .filter((character) => !character.isGift && character.mediaType !== 'video')
+        .filter((character) => isMudaeRollableCharacter(character) && !character.isGift && character.mediaType !== 'video')
         .sort((first, second) =>
         Number(second.value || 0) - Number(first.value || 0)
       )
       const rankById = new Map(rankedCharacters.map((character, rank) => [character.id, rank]))
-      const unclaimedCount = current.characters.filter((character) => !normalizeJid(character.owner)).length
-      const unclaimedRatio = current.characters.length ? unclaimedCount / current.characters.length : 0
+      const rollableCharacters = current.characters.filter(isMudaeRollableCharacter)
+      const unclaimedCount = rollableCharacters.filter((character) => !normalizeJid(character.owner)).length
+      const unclaimedRatio = rollableCharacters.length ? unclaimedCount / rollableCharacters.length : 0
       const unclaimedWeightBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
       const weightedCharacters = standardCharacters.map((character) => ({
         character,
@@ -5081,6 +5288,7 @@ handler.help = [
   'rw', 'cajam (requiere 50 monedas; una vez cada 6 h)', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
+  'shenlong libertad <personaje> (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
@@ -5090,7 +5298,7 @@ handler.tags = ['mudae']
 handler.command = [
   'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'ingresarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
-  'rw', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
+  'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',

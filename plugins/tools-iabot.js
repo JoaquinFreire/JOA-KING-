@@ -19,7 +19,7 @@ const CATEGORIAS = {
   FUN: ["#chiste", "#piropo", "#horoscopo", "#afktime", "#fun", "#randomtop", "#screenw", "#anime-reactions", "#ppcouple • #ppcp"],
   PROFILES: ["#profile", "#setprofile", "#pfp", "#marry", "#misex", "#leaderboard • #lboard • #top", "#levelup"],
   GROUPS: ["#tag • #hidetag • #tagall", "%ban • %unban", "#onlyadmin", "#open • #abrir", "#kick", "#promote • #demote", "#link", "#setwelcome", "#setgp", "#infogrupo", "#inactivos", "#linea", "#revoke", "#add", "#delete", "#warns", "#setprimary"],
-  MUDAE: ["%menumudae", "%rw • %quitarpj • %regalarpj • %suertepj", "%claim", "%delchar", "%ginfo", "%giveallharem", "%harem", "%regalar", "%robwaifu", "%rollwaifu", "%serielist", "%setclaim", "%setfav", "%topwaifus", "%trade", "%vote", "%winfo", "%wshop"],
+  MUDAE: ["%menumudae", "%rw", "%votarpj", "%cajam", "%cd", "%pjs", "%albumespj", "%verlibres", "%liberarpj", "%regalarpj", "%cambiarpj", "%wish", "%kiosko", "%shenlong libertad"],
   RPG: ["#adventure", "#balance • #baltop", "#casino", "#coffer", "#coinflip", "#crime", "#daily", "#deposit", "#dungeon", "#einfo", "#fishing", "#givecoins", "#heal", "#hunt", "#mine", "#monthly", "#roulette", "#slot", "#slut", "#steal", "#weekly", "#withdraw", "#work"],
   ANIME: ["#angry • #enojado", "#anime-info", "#anime-pokedex", "#anime-ppcp", "#anime-waifu"],
   OWNER: ["restart, update, backup, caller, banned, addremove, autoadmin, prefix, voip, exec, savefiles, clear"],

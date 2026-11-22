@@ -9,7 +9,6 @@ import ws from "ws"
 import { WAMessageStubType } from "@whiskeysockets/baileys"
 import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-management.js"
 import { getAssignedGroupRole, getGroupRoleRank, getMinimumRoleForCommand, getPluginRoleCapability, hasGroupRoleCapability, isRoleCommandExplicitlyOpen, normalizeRoleCommandSelector } from "./lib/group-roles.js"
-import { captureDragonBallClaim } from "./lib/dragon-balls.js"
 
 const { proto } = (await import("@whiskeysockets/baileys")).default
 const isNumber = x => typeof x === "number" && !isNaN(x)
@@ -620,9 +619,7 @@ chat,
 settings
 }
 try {
-const claimStartedAt = name === 'gacha-claim.js' && ['claim', 'c', 'reclamar'].includes(command) ? Date.now() : 0
 await plugin.call(this, m, extra)
-if (claimStartedAt && captureDragonBallClaim(m, claimStartedAt)) await global.db.write()
 } catch (err) {
 m.error = err
 if (['tools-ejecutar.js', 'games-arkanoid.js'].includes(name)) {

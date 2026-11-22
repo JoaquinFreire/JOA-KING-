@@ -1,6 +1,5 @@
 import { promises as fs } from 'fs'
 import nodeFetch from 'node-fetch'
-import { getDragonBallImagePath } from '../lib/dragon-balls.js'
 
 const charactersFilePath = './lib/characters.json'
 
@@ -87,19 +86,9 @@ const handler = async (m, { conn, usedPrefix, command }) => {
     const characterId = String(selected.id)
     const seriesName = getSeriesNameByCharacter(catalog, characterId)
     let image
-    const localDragonBall = getDragonBallImagePath(characterId)
-
-    if (localDragonBall) {
-      try {
-        await fs.access(localDragonBall)
-        image = localDragonBall
-      } catch {}
-    }
-    if (!image) {
-      const tag = selected.tags?.[0] || ''
-      const images = await searchCharacterImage(tag)
-      image = images[Math.floor(Math.random() * images.length)]
-    }
+    const tag = selected.tags?.[0] || ''
+    const images = await searchCharacterImage(tag)
+    image = images[Math.floor(Math.random() * images.length)]
     if (!image) {
       return m.reply(`ꕥ No se encontró imágenes para el personaje *${selected.name}*.`)
     }
@@ -153,9 +142,9 @@ const handler = async (m, { conn, usedPrefix, command }) => {
   }
 }
 
-handler.help = ['rollwaifu', 'rw']
+handler.help = ['rollwaifu']
 handler.tags = ['gacha']
-handler.command = ['rollwaifu', 'rw']
+handler.command = ['rollwaifu']
 handler.group = true
 
 export default handler

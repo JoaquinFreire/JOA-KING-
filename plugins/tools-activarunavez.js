@@ -256,7 +256,7 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
       const groupJid = scopedSeparator >= 0 ? storedJid.slice(scopedSeparator + 2) : storedJid
       if (!groupJid.endsWith('@g.us')) continue
       const group = groupNames.get(groupJid) || { enabled: false, state: state || {} }
-      group.enabled = group.enabled || state?.captureViewOnce !== false
+      group.enabled = false
       if (!group.state?.subject && (state?.subject || state?.groupName || state?.name)) group.state = state
       groupNames.set(groupJid, group)
     }
@@ -320,99 +320,18 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
   }
 
   const enabled = ['on', 'enable', 'activar'].includes(value)
-  console.log(`[VIEW-ONCE] Comando recibido command=${commandValue} text=${textValue} enabled=${enabled} chat=${m.chat}`)
-  targetChat.captureViewOnce = enabled
+  targetChat.captureViewOnce = false
   await global.db.write()
-  return conn.reply(m.chat, `Captura de mensajes de una sola vez: ${enabled ? 'activada' : 'desactivada'}.`, m)
+  return conn.reply(
+    m.chat,
+    enabled
+      ? 'La captura y el reenvío de mensajes de una sola vez están desactivados; WhatsApp no permite recuperarlos de forma fiable.'
+      : 'La captura y el reenvío de mensajes de una sola vez están desactivados.',
+    m
+  )
 }
 
-handler.all = async function (m, { chat }) {
-  const conn = this
-  const protocolMessage = m.message?.protocolMessage || (m.mtype === 'protocolMessage' ? m.msg : null)
-  const protocolKey = protocolMessage?.key || null
-  if (!chat?.captureViewOnce) return
-  if (protocolKey?.fromMe) return
-  const protocolCacheKey = protocolKey?.id
-    ? `${String(protocolKey.remoteJid || '').replace(/:\d+(?=@)/, '').toLowerCase()}:${protocolKey.id}`
-    : null
-  if (protocolCacheKey && handledProtocolMessages.has(protocolCacheKey)) return
-  const quotedViewOnceSource = !protocolMessage ? getQuotedViewOnceSource(m) : null
-  if (m.fromMe && !quotedViewOnceSource) return
-  const quotedViewOnce = quotedViewOnceSource?.media || null
-  const sourceMessage = protocolKey?.id
-    ? await getCachedOriginalMessage(conn, protocolKey) || m
-    : quotedViewOnceSource
-      ? quotedViewOnceSource.sourceMessage
-      : m
-  const media = protocolMessage
-    ? getViewOnceMediaFromMessage(sourceMessage) || getViewOnceMediaFromMessage(m)
-    : quotedViewOnce || getViewOnceMediaFromOwnMessage(m.message || m.msg || m)
-  if (!media) return
-  const mediaKey = getViewOnceMediaKey(sourceMessage, protocolKey)
-  if (hasAlreadySentViewOnce(conn, mediaKey) || (mediaKey && pendingViewOnceMedia.has(mediaKey))) return
-  if (mediaKey) pendingViewOnceMedia.add(mediaKey)
-  const sourceChat = String(sourceMessage?.key?.remoteJid || sourceMessage?.chat || m.chat || '')
-  const isGroupViewOnce = sourceChat.endsWith('@g.us')
-  const groupMetadata = isGroupViewOnce ? await resolveGroupMetadata(conn, sourceChat) : null
-  const identityMessage = protocolMessage ? m : sourceMessage
-  const identityKey = protocolMessage ? m.key : protocolKey
-  const senderNumber = await resolvePhoneNumber(conn, identityMessage, identityKey, groupMetadata)
-  const mentionJid = await resolveMentionJid(conn, identityMessage, identityKey, groupMetadata, senderNumber)
-  let chatName = groupMetadata?.subject
-  if (!isGroupViewOnce && typeof conn.getName === 'function') {
-    try {
-      chatName = await conn.getName(sourceChat)
-    } catch (error) {
-      console.warn(`[VIEW-ONCE] No se pudo resolver el nombre del chat ${sourceChat}:`, error?.message || error)
-    }
-  }
-  chatName = String(chatName || identityMessage?.pushName || sourceChat.split('@')[0] || 'Chat privado').trim()
-  const configuredTarget = getBotSettings(conn).captureViewOnceTarget
-  const destinations = configuredTarget ? [configuredTarget] : await resolveOwnerJids()
-  console.log(`[VIEW-ONCE] Media detectada type=${media.type} destinos=${destinations.join(',') || 'ninguno'}`)
-  if (!destinations.length) {
-    console.error('[VIEW-ONCE] No se pudo resolver ningún propietario en WhatsApp')
-    if (mediaKey) pendingViewOnceMedia.delete(mediaKey)
-    return
-  }
-
-  try {
-    const currentMedia = await refreshViewOnceMedia(conn, sourceMessage, media)
-    const buffer = await downloadViewOnceMedia(currentMedia.media, currentMedia.type)
-    console.log(`[VIEW-ONCE] Descarga directa bytes=${buffer.length}`)
-    const timestamp = Number((protocolMessage ? m : sourceMessage)?.messageTimestamp)
-    const caption = formatViewOnceCaption(mentionJid, chatName, timestamp)
-    for (const destination of destinations) {
-      const payload = media.type === 'imageMessage'
-        ? { image: buffer, caption, mentions: mentionJid ? [mentionJid] : [] }
-        : media.type === 'audioMessage'
-          ? { audio: buffer, mimetype: media.media.mimetype || 'audio/ogg; codecs=opus', ptt: media.media.ptt || false }
-          : media.type === 'videoMessage'
-            ? { video: buffer, caption, mentions: mentionJid ? [mentionJid] : [], mimetype: media.media.mimetype || 'video/mp4' }
-            : { document: buffer, fileName: media.media.fileName || 'view-once', mimetype: media.media.mimetype || 'application/octet-stream', caption, mentions: mentionJid ? [mentionJid] : [] }
-      if (configuredTarget) {
-        await conn.sendMessage(destination, payload, { ephemeralExpiration: 0 })
-      } else {
-        await sendToOwner(conn, destination, payload, { ephemeralExpiration: 0 })
-      }
-      console.log(`[VIEW-ONCE] Envío completado destino=${destination}`)
-    }
-    await rememberSentViewOnce(conn, mediaKey)
-    if (protocolCacheKey) {
-      handledProtocolMessages.add(protocolCacheKey)
-      if (handledProtocolMessages.size > 100) handledProtocolMessages.delete(handledProtocolMessages.values().next().value)
-      console.log(`[VIEW-ONCE] Mensaje protocolo procesado id=${protocolKey.id} remote=${protocolKey.remoteJid || ''}`)
-    }
-  } catch (error) {
-    console.error(`[VIEW-ONCE] ERROR chat=${sourceChat} sender=${senderNumber} type=${media.type} destinos=${destinations.join(',')}`)
-    console.error(error?.stack || error)
-    for (const destination of destinations) await conn.sendMessage(destination, {
-      text: `No pude recuperar el archivo de un view once de ${chatName}. WhatsApp no entregó un enlace válido; guardé el detalle en la consola del bot.`,
-    }).catch((sendError) => console.error(`[VIEW-ONCE] No se pudo avisar a ${destination}:`, sendError?.stack || sendError))
-  } finally {
-    if (mediaKey) pendingViewOnceMedia.delete(mediaKey)
-  }
-}
+handler.all = async function () {}
 
 handler.help = ['on noveruna', 'off noveruna', 'edit noveruna', 'set noveruna', 'info noveruna', 'activarunavez on/off']
 handler.tags = ['owner']

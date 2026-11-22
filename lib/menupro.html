@@ -115,18 +115,24 @@ body{background:#071720;color:var(--white);font-family:var(--sans)}
 @keyframes introRise{from{opacity:0;transform:translateY(24px) scale(.96);filter:blur(7px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
 @media(max-width:390px){.toc{gap:6px}.toc-card{padding:7px 6px}.toc-card .tt{font-size:9px}.grid{gap:7px}.cmd{padding:11px 8px}.cmd b{font-size:10px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+.ambient{filter:none;animation:none}
+.intro{animation:none}
+.intro:before,.intro:after,.intro .rays,.intro-star,.flash{display:none}
+.intro-inner,.intro-logo span,.intro-tap{animation:none!important;filter:none}
+.intro.out{animation:introOut .28s ease forwards}
+.cmd{animation-duration:.18s;animation-delay:0ms!important}
 </style>
 </head>
 <body>
 <script id="menu-data" type="application/json">__MENUPRO_DATA__</script>
 <div class="app"><div class="ambient"></div><div class="dots"></div>
   <div class="shell" id="root">
-    <header class="hd"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="word" id="brand-word">JOA<em> · MENÚ</em></span></div><div class="hr"><div class="stats"><b id="small-categories">0</b> sec · <b id="small-commands">0</b> cmds</div><button class="snd" id="sound" type="button" aria-label="Activar o silenciar sonido" aria-pressed="true">♫</button></div></header>
+    <header class="hd"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="word" id="brand-word">JOA<em> · MENÚ</em></span></div><div class="hr"><div class="stats"><b id="small-categories">0</b> sec · <b id="small-commands">0</b> fichas</div><button class="snd" id="sound" type="button" aria-label="Activar o silenciar sonido" aria-pressed="true">♫</button></div></header>
     <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
     <main class="stage" id="stage"></main>
   </div>
   <footer class="dock"><button class="nb up" id="prev" aria-label="Sección anterior">‹</button><div class="mid" id="mid"></div><button class="nb down" id="next" aria-label="Sección siguiente">›</button></footer>
-  <div class="intro" id="intro"><i class="rays"></i><i class="intro-star s1">✦</i><i class="intro-star s2">✧</i><i class="intro-star s3">✧</i><i class="intro-star s4">✦</i><div class="intro-inner"><div class="intro-kicker">UNA MANO PARA TODO&nbsp; · &nbsp;JOA-KING</div><div class="intro-logo">JOA<span>KING</span></div><div class="intro-divider">✦</div><div class="intro-tag">MENÚ</div><div class="intro-note">COMANDOS · JUEGOS · ATAJOS</div><div class="intro-tap"><i></i>TOCÁ PARA VER EL MENÚ<b>↓</b></div></div><i class="flash"></i></div>
+  <div class="intro" id="intro"><div class="intro-inner"><div class="intro-logo">JOA<span>KING</span></div><div class="intro-tag">MENÚ</div></div></div>
 </div>
 <script>
 (()=>{
@@ -168,7 +174,7 @@ body{background:#071720;color:var(--white);font-family:var(--sans)}
   function renderIndex(){
     const groups=new Map();for(const key of keys){const label=meta[key]?.[1]||key.toUpperCase();if(!groups.has(label))groups.set(label,[]);groups.get(label).push(key)}
     let toc='';for(const [label,group] of groups){toc+=`<div class="grp">${escape(label)}</div>`;toc+=group.map(key=>{const i=keys.indexOf(key),section=sections[i+1],count=commandsBySection(key).length;return `<button class="toc-card" data-page="${i+1}"><i class="n">${String(i+1).padStart(2,'0')}</i><span class="ic">${escape(section.icon)}</span><span class="tt">${escape(section.name)}</span><span class="dots"></span><span class="ct">${count}</span></button>`}).join('')}
-    return `<section class="page on" data-page="0"><div class="in"><div class="cover"><b class="sfx a">¡DALE!</b><b class="sfx b">✦</b><div class="logo">JOA<span>KING</span></div><p class="tagline">TODO EL BOT, <b>A MANO</b></p><div class="summary"><div><b>${keys.length}</b><span>SECCIONES</span></div><div><b>${data.items.length}</b><span>COMANDOS</span></div></div></div><label class="search" id="search-box"><span>⌕</span><input id="search" type="search" placeholder="buscar comando…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="clear" id="clear" type="button">×</button></label><div class="results" id="results" aria-live="polite"></div><div id="toc-wrap"><div class="rule"><b>SECCIONES</b>TOCÁ UNA PARA ENTRAR</div><div class="toc">${toc}</div><div class="how"><h4>ASÍ SE USA</h4><b>Tocá una sección</b> para ver sus comandos.<br><b>Tocá un comando</b> para leer qué hace y copiarlo.<br><b>Buscá</b> por nombre o descripción.</div><div class="leg">✦ El menú está ordenado por secciones</div></div></div></section>`
+    return `<section class="page on" data-page="0"><div class="in"><div class="cover"><b class="sfx a">¡DALE!</b><b class="sfx b">✦</b><div class="logo">JOA<span>KING</span></div><p class="tagline">TODO EL BOT, <b>A MANO</b></p><div class="summary"><div><b>${keys.length}</b><span>SECCIONES</span></div><div><b>${data.items.length}</b><span>FICHAS</span></div></div></div><label class="search" id="search-box"><span>⌕</span><input id="search" type="search" placeholder="buscar comando…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="clear" id="clear" type="button">×</button></label><div class="results" id="results" aria-live="polite"></div><div id="toc-wrap"><div class="rule"><b>SECCIONES</b>TOCÁ UNA PARA ENTRAR</div><div class="toc">${toc}</div><div class="how"><h4>ASÍ SE USA</h4><b>Tocá una sección</b> para ver sus comandos.<br><b>Tocá un comando</b> para leer qué hace y copiarlo.<br><b>Buscá</b> por nombre o descripción.</div><div class="leg">✦ El menú está ordenado por secciones</div></div></div></section>`
   }
   function makeCommandCard(item,index){
     const aliases=(item.aliases||[]).join(' · ');
@@ -181,7 +187,7 @@ body{background:#071720;color:var(--white);font-family:var(--sans)}
     state.itemPage=Math.max(0,Math.min(state.itemPage,pageCount-1));
     const start=state.itemPage*COMMANDS_PER_PAGE,visible=items.slice(start,start+COMMANDS_PER_PAGE);
     const pager=pageCount>1?`<nav class="cmd-pager" aria-label="Páginas de comandos"><button type="button" data-item-page="prev" ${state.itemPage===0?'disabled':''}>‹ ANTERIOR</button><span class="page-count">${start+1}–${Math.min(start+COMMANDS_PER_PAGE,items.length)} DE ${items.length}<br>PÁGINA ${state.itemPage+1}/${pageCount}</span><button type="button" data-item-page="next" ${state.itemPage>=pageCount-1?'disabled':''}>SIGUIENTE ›</button></nav>`:'';
-    return `<section class="page on" data-page="${page}"><div class="in"><div class="hw"><div class="hero"><span class="big">${String(page).padStart(2,'0')}</span><div class="ico">${escape(section.icon)}</div><div class="ht"><h2>${escape(section.name)}</h2><p>${escape(info[2])}</p><div class="chips"><span class="chip inv">${items.length} COMANDOS</span></div></div></div></div><div class="grid">${visible.map((item,index)=>makeCommandCard(item,data.items.indexOf(item))).join('')}</div>${pager}<div class="more">Mostrando <b>${visible.length}</b> de <b>${items.length}</b> comandos</div><div class="leg">✦ Tocá un comando para ver qué hace y copiarlo</div></div></section>`
+    return `<section class="page on" data-page="${page}"><div class="in"><div class="hw"><div class="hero"><span class="big">${String(page).padStart(2,'0')}</span><div class="ico">${escape(section.icon)}</div><div class="ht"><h2>${escape(section.name)}</h2><p>${escape(info[2])}</p><div class="chips"><span class="chip inv">${items.length} FICHAS</span></div></div></div></div><div class="grid">${visible.map((item,index)=>makeCommandCard(item,data.items.indexOf(item))).join('')}</div>${pager}<div class="more">Mostrando <b>${visible.length}</b> de <b>${items.length}</b> fichas</div><div class="leg">✦ Tocá un comando para ver qué hace y copiarlo</div></div></section>`
   }
   function renderPage(){
     stage.innerHTML=state.page===0?renderIndex():renderSection(state.page);
@@ -219,9 +225,9 @@ body{background:#071720;color:var(--white);font-family:var(--sans)}
   stage.addEventListener('input',event=>{if(event.target.id==='search')search(event.target.value.trim())});
   document.getElementById('prev').addEventListener('click',()=>show(state.page-1));document.getElementById('next').addEventListener('click',()=>show(state.page+1));
   document.getElementById('sound').addEventListener('click',event=>{state.sound=!state.sound;event.currentTarget.classList.toggle('off',!state.sound);event.currentTarget.setAttribute('aria-pressed',String(state.sound));if(state.sound)sound('tap')});
-  document.getElementById('intro').addEventListener('click',event=>{event.currentTarget.classList.add('out');sound('intro');setTimeout(()=>event.currentTarget.remove(),600)});
+  document.getElementById('intro').addEventListener('click',event=>{const intro=event.currentTarget;intro.classList.add('out');sound('intro');setTimeout(()=>intro.remove(),300)});
   let touchX=0,touchY=0;stage.addEventListener('touchstart',event=>{touchX=event.changedTouches[0].clientX;touchY=event.changedTouches[0].clientY},{passive:true});stage.addEventListener('touchend',event=>{const dx=event.changedTouches[0].clientX-touchX,dy=event.changedTouches[0].clientY-touchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.5)show(state.page+(dx<0?1:-1))},{passive:true});
-  renderPage();setTimeout(()=>{const intro=document.getElementById('intro');if(intro){intro.classList.add('out');setTimeout(()=>intro.remove(),600)}},1900);
+  renderPage();setTimeout(()=>{const intro=document.getElementById('intro');if(intro){intro.classList.add('out');setTimeout(()=>intro.remove(),300)}},350);
 })();
 </script>
 </body>

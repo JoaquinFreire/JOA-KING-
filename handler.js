@@ -172,9 +172,6 @@ this.pushMessage(validMessages).catch(error => console.error("Error actualizando
 let m = validMessages[validMessages.length - 1]
 if (!m) return
 const rawMessageKeys = Object.keys(m.message || {})
-if (rawMessageKeys.some(key => /viewOnce|imageMessage|audioMessage|videoMessage|protocolMessage/i.test(key))) {
-console.log(`[RAW-MESSAGE] keys=${rawMessageKeys.join(',')} fromMe=${Boolean(m.key?.fromMe)} remote=${m.key?.remoteJid || ''}`)
-}
 if (global.db.data == null) await global.loadDatabase()
 let ignoredBannedMessage = false
 try {
@@ -282,7 +279,7 @@ if (!("antiLink" in chat)) chat.antiLink = true
 if (!("nsfw" in chat)) chat.nsfw = false
 if (!("economy" in chat)) chat.economy = true;
 if (!("gacha" in chat)) chat.gacha = true
-if (!("captureViewOnce" in chat)) chat.captureViewOnce = true
+chat.captureViewOnce = false
 if (!("rolesEnabled" in chat)) chat.rolesEnabled = true
 } else global.db.data.chats[m.chat] = {
 isBanned: false,
@@ -298,7 +295,7 @@ antiLink: true,
 nsfw: false,
 economy: true,
 gacha: true,
-captureViewOnce: true,
+captureViewOnce: false,
 rolesEnabled: true
 }
 let settings = global.db.data.settings[this.user.jid]

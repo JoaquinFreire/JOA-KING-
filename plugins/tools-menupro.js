@@ -7,6 +7,8 @@ import { AIRich } from '@yudzxml/baileys/lib/MessageBuilder/index.js'
 import mainMenu from './main-menu.js'
 
 const template = readFileSync(fileURLToPath(new URL('../lib/menupro.html', import.meta.url)), 'utf8')
+let cachedDescriptions
+let descriptionsLoaded = false
 
 const escapeForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c')
 const diagnosticHtml = '<meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;min-height:100vh;min-height:100dvh;background:#100b18;color:#fff;font:700 24px system-ui}body{display:grid;place-items:center}.probe{text-align:center;padding:32px}.probe small{display:block;margin-top:12px;color:#f4a8d8;font:12px ui-monospace,monospace}</style><div class="probe">AIRICH OK<small>HTML CARGADO EN LA HOJA</small></div>'
@@ -20,6 +22,7 @@ const makeEmbeddedFragment = (documentHtml) => {
 }
 
 const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
+  if (descriptionsLoaded) return cachedDescriptions
   const messages = []
   const captureConn = {
     user: conn.user,
@@ -32,6 +35,7 @@ const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
       args: [],
       usedPrefix,
     })
+    descriptionsLoaded = true
   } catch (error) {
     console.warn('[MENUPRO] No pude leer las descripciones del menú clásico:', error?.message || error)
   }
@@ -46,6 +50,7 @@ const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
     if (!aliases.length || !description) continue
     for (const alias of aliases) descriptions.set(alias.replace(/^[%!.#]/, '').toLowerCase(), description)
   }
+  cachedDescriptions = descriptions
   return descriptions
 }
 

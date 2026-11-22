@@ -15,6 +15,11 @@ const imageExtensionFromMime = (mime) => ({
   'image/webp': 'webp'
 })[mime]
 
+const parseDragonBallNumber = (value) => {
+  const match = String(value || '').match(/\b([1-7])\b/)
+  return match ? Number(match[1]) : null
+}
+
 const getName = async (conn, jid) => {
   const savedName = global.db.data.users?.[jid]?.name
   if (typeof savedName === 'string' && savedName.trim()) return savedName.trim()
@@ -28,6 +33,34 @@ const getName = async (conn, jid) => {
 }
 
 const handler = async (m, { conn, args, command, usedPrefix, isOwner, isROwner }) => {
+  if (command === 'addimgdragon') {
+    if (!isOwner && !isROwner) {
+      return conn.reply(m.chat, 'Solo el owner puede cambiar las imágenes de las esferas del dragón.', m)
+    }
+    const dragonBallNumber = parseDragonBallNumber(args.join(' '))
+    if (!dragonBallNumber) {
+      return conn.reply(m.chat, `Indica la estrella del 1 al 7.\n> Ejemplo: ${usedPrefix}addimgdragon 1`, m)
+    }
+    const quoted = m.quoted || m
+    const mime = (quoted.msg || quoted).mimetype || ''
+    const extension = imageExtensionFromMime(mime)
+    if (!extension) {
+      return conn.reply(m.chat, `Responde a una imagen PNG, JPG o WEBP con ${usedPrefix}addimgdragon ${dragonBallNumber}.`, m)
+    }
+
+    try {
+      const buffer = await quoted.download()
+      const imagePath = join(process.cwd(), 'img', `dragon-ball-${dragonBallNumber}.${extension}`)
+      await mkdir(join(process.cwd(), 'img'), { recursive: true })
+      await writeFile(imagePath, buffer)
+      await writeFile(join(process.cwd(), 'img', `dragon-ball-${dragonBallNumber}.img`), buffer)
+      return conn.reply(m.chat, `🐉 Imagen de la esfera de ${dragonBallNumber} estrella${dragonBallNumber === 1 ? '' : 's'} guardada.`, m)
+    } catch (error) {
+      console.error('[SHENLONG] No se pudo guardar la imagen de la esfera:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo guardar la imagen de la esfera.\n> ${error.message}`, m)
+    }
+  }
+
   if (command === 'addimgshen') {
     if (!isOwner && !isROwner) {
       return conn.reply(m.chat, 'Solo el owner puede cambiar la imagen de Shenlong.', m)
@@ -145,9 +178,9 @@ const handler = async (m, { conn, args, command, usedPrefix, isOwner, isROwner }
   }
 }
 
-handler.help = ['shenlong libertad <personaje>', 'addimgshen']
+handler.help = ['shenlong libertad <personaje>', 'addimgshen', 'addimgdragon 1|2|3|4|5|6|7']
 handler.tags = ['gacha']
-handler.command = ['shenlong', 'addimgshen']
+handler.command = ['shenlong', 'addimgshen', 'addimgdragon']
 handler.group = true
 
 export default handler

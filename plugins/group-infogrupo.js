@@ -25,6 +25,8 @@ const byeMessage = renderWelcomeTemplate({
   ...templateContext,
   template: sBye || 'Sin mensaje de despedida',
 })
+const botJid = String(conn?.user?.jid || conn?.user?.id || conn?.jid || global.conn?.user?.jid || '').trim()
+const databaseKey = botJid ? `${botJid}::${m.chat}` : m.chat
 
 const text = `「✦」Grupo ◢ ${groupMetadata.subject} ◤
 
@@ -33,6 +35,8 @@ const text = `「✦」Grupo ◢ ${groupMetadata.subject} ◤
 ꕥ *Admins* » ${groupAdmins.length}
 ☆ *Registrados* » ${totalreg.toLocaleString()}
 ❖ *Bot principal* » ${botprimary}
+❖ *JID del grupo* » ${m.chat}
+❖ *Clave en database.json* » ${databaseKey}
 
 *▢ Opciones:*
 > ◆ *${botname}* » ${isBanned ? '✗ Desactivado' : '✓ Activado'}

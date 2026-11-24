@@ -58,7 +58,7 @@ export const MUDAE_CONFIG = Object.freeze({
   VOTE_VALUE_INCREMENT: 113,
   CLAIMED_VOTE_VALUE_INCREMENT: 25,
   LUCKY_BOX_COST: 50,
-  LUCKY_BOX_COOLDOWN: 6 * 60 * 60 * 1000,
+  LUCKY_BOX_COOLDOWN: 4 * 60 * 60 * 1000,
   LUCKY_BOX_REWARD_DURATION: 10 * 60 * 1000,
   LUCKY_BOX_RW_PENALTY: 15 * 60 * 1000,
   LUCKY_BOX_CLAIM_PENALTY: 10 * 60 * 1000,
@@ -1225,6 +1225,37 @@ export const moveMudaeAdminCharacters = async (rawIds, rawAlbum) => withCatalogL
   for (const character of characters) character.album = album
   await saveCatalog(catalog)
   return { album, count: characters.length }
+})
+
+export const deleteMudaeAdminCharacters = async (rawIds) => withCatalogLock(async () => {
+  const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map((id) => String(id || '').trim()).filter(Boolean))]
+  if (!ids.length) throw new Error('Selecciona al menos un personaje.')
+  if (ids.length > 500) throw new Error('Puedes eliminar hasta 500 personajes por vez.')
+  const selectedIds = new Set(ids)
+  const catalog = await loadCatalog()
+  const characters = catalog.characters.filter((character) => selectedIds.has(character.id))
+  if (characters.length !== ids.length) throw new Error('Algunos personajes seleccionados ya no están en el catálogo. Recarga la página e intenta de nuevo.')
+  if (characters.some((character) => dragonBallIdSet.has(character.id))) {
+    throw new Error('Las esferas del dragón forman parte de Mudae y no se pueden eliminar.')
+  }
+
+  catalog.characters = catalog.characters.filter((character) => !selectedIds.has(character.id))
+  for (const id of ids) {
+    if (!catalog.deletedCharacterIds.includes(id)) catalog.deletedCharacterIds.push(id)
+  }
+  await saveCatalog(catalog)
+
+  for (const character of characters) {
+    try {
+      await deleteCloudinaryMedia(character.cloudinaryPublicId, character.mediaType || 'image')
+    } catch (error) {
+      console.warn(`[MUDAE ADMIN] Se eliminó ${character.name} del catálogo, pero no se pudo borrar su medio de Cloudinary: ${error.message}`)
+    }
+    await removeLocalMudaeMedia(character.localMediaPath).catch((error) => {
+      console.warn(`[MUDAE ADMIN] Se eliminó ${character.name} del catálogo, pero no se pudo borrar su medio local: ${error.message}`)
+    })
+  }
+  return { count: characters.length }
 })
 
 export const saveMudaeAdminCharacter = async ({ id = '', name: rawName, album: rawAlbum, value: rawValue, imageBuffer, imageMimeType }) => withCatalogLock(async () => {
@@ -2512,6 +2543,9 @@ const processReaction = async (conn, update) => {
         delete state.claimCooldowns[userJid]
       }
     }
+    const remainingExtraClaims = getAvailableBonusClaim(state, userJid, now)
+    const extraClaimsLeft = Number(state.bonusClaimCredits[userJid] || 0) +
+      remainingExtraClaims.spellCredits.length + remainingExtraClaims.stolenCredits.length
     const rewardSpell = Object.values(state.spellHolders || {}).find((holder) =>
       holder?.spellId === 'recompensa-claim' && Number(holder.expiresAt) > now && normalizeJid(holder.jid) === userJid
     )
@@ -2524,7 +2558,7 @@ const processReaction = async (conn, update) => {
 
     const name = await getDisplayName(conn, userJid)
     await conn.sendMessage(groupId, {
-      text: `🎉 *¡Reclamado!*\n\n🎴 *${character.name}*\n📚 ${character.album} · ${formatMoney(character.value)}\n👑 @${userJid.split('@')[0]}${wishlistBonus ? `\n💎 Bonus wishlist: +${wishlistBonus} ${state.currency.name}.` : ''}${usedBonusClaim ? `\n✨ Usaste un reclamo extra; te quedan ${Number(state.bonusClaimCredits[userJid] || 0)}.` : nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT ? '\n⏳ Agotaste tus 2 reclamos; podés reclamar de nuevo en 1 hora.' : ''}`,
+      text: `🎉 *¡Reclamado!*\n\n🎴 *${character.name}*\n📚 ${character.album} · ${formatMoney(character.value)}\n👑 @${userJid.split('@')[0]}${wishlistBonus ? `\n💎 Bonus wishlist: +${wishlistBonus} ${state.currency.name}.` : ''}${usedBonusClaim ? `\n✨ Usaste un reclamo extra; te quedan ${extraClaimsLeft} extra(s) vigente(s).` : nextClaimCount >= MUDAE_CONFIG.CLAIM_LIMIT ? '\n⏳ Agotaste tus 2 reclamos; podés reclamar de nuevo en 1 hora.' : ''}`,
       mentions: [userJid],
     })
     console.log(`[MUDAE] ${character.id} reclamado por ${userJid} en ${groupId} (${name})`)
@@ -3298,14 +3332,14 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const claimPrice = MUDAE_CONFIG.KIOSK_PRICES.extraClaim
     const firstWishlistPrice = getWishlistUpgradePrice(MUDAE_CONFIG.WISHLIST_LIMIT)
     const dragonBallSection = `\n\n*ESFERAS DEL DRAGÓN*\n• %shenlong libertad <personaje> · usa las siete esferas de Mudae para liberar un personaje de alguien que no haya colaborado.\n• %addimgdragon <1-7> · owner: responde a una imagen para agregarla al álbum.\n• %addimgshen · owner: guarda la imagen que aparecerá al conceder el deseo.`
-    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}; podés ganar el doble o perder la apuesta.\n• %retom <cantidad> · crea un reto desde 10 ${current.currency.emoji} ${current.currency.name}; otro entra con la misma apuesta.\n• %retom iniciar · el creador sortea; si nadie acierta, repite en 3 min con los mismos números.\n• %retom número <1-10> · elige el número para el sorteo.` + (isAdmin || isOwner || isROwner
+    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarpj <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarpj aceptar · acepta los personajes apostados a tu nombre.\n• %apostarpj iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarpj numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '') + dragonBallSection
     const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 6 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos, duracion y quien tiene cada carta.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos, duracion y quien tiene cada carta.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -4320,6 +4354,206 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     })
   }
 
+  if (action === 'apostarpj') {
+    const parts = String(text || '').trim().split(/\s+/)
+    const subcommand = String(parts[0] || '').toLowerCase()
+    const mentionIn = async (value) => {
+      const parsed = typeof conn.parseMention === 'function' ? conn.parseMention(value) : []
+      const fromText = normalizeJid(parsed?.[0] || '')
+      if (fromText) return fromText
+      const directValue = await m.mentionedJid
+      const direct = Array.isArray(directValue) ? directValue : directValue ? [directValue] : []
+      return direct.length === 1 ? normalizeJid(direct[0]) : ''
+    }
+    const usage = `Uso:\n${usedPrefix}apostarpj <tu personaje> + @persona: <personaje 1>, <personaje 2> + @otra: <personaje>\n${usedPrefix}apostarpj aceptar\n${usedPrefix}apostarpj iniciar\n${usedPrefix}apostarpj numero <1-10 o 1-${Math.max(10, 20)}>`
+
+    if (!subcommand || !['aceptar', 'iniciar', 'numero', 'cancelar'].includes(subcommand)) {
+      const stakeParts = String(text || '').split('+').map((part) => part.trim()).filter(Boolean)
+      if (!stakeParts.length) return conn.reply(m.chat, usage, m)
+      return withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        const now = Date.now()
+        const activeBet = current.pendingCharacterBet &&
+          (current.pendingCharacterBet.phase !== 'lobby' || current.pendingCharacterBet.expiresAt > now)
+        if (activeBet) {
+          return conn.reply(m.chat, 'Ya hay una apuesta de personajes pendiente en este grupo.', m)
+        }
+        if (current.pendingCharacterBet) current.pendingCharacterBet = null
+        const players = {}
+        const pledged = new Set()
+        const addStake = (jid, names) => {
+          jid = normalizeJid(jid)
+          if (!jid) throw new Error('No pude identificar a una persona mencionada en la apuesta.')
+          players[jid] ||= { jid, characterIds: [], accepted: jid === actor, number: null }
+          for (const name of names) {
+            const { character, matches } = findCharacter(current, name)
+            if (matches.length > 1) throw new Error(`El nombre *${name}* coincide con varios personajes; agregá el álbum usando «álbum + personaje».`)
+            if (!character) throw new Error(`No encontré el personaje *${name}*.`)
+            if (normalizeJid(character.owner) !== jid) throw new Error(`*${character.name}* no pertenece a la persona que lo está apostando.`)
+            if (pledged.has(character.id)) throw new Error(`*${character.name}* ya está incluido en esta apuesta.`)
+            pledged.add(character.id)
+            players[jid].characterIds.push(character.id)
+          }
+        }
+        try {
+          addStake(actor, [stakeParts[0]])
+          for (const part of stakeParts.slice(1)) {
+            const colon = part.indexOf(':')
+            const mentionedJid = await mentionIn(colon >= 0 ? part.slice(0, colon) : part)
+            if (mentionedJid) {
+              const names = (colon >= 0 ? part.slice(colon + 1) : '')
+                .split(',').map((name) => name.trim()).filter(Boolean)
+              if (!names.length) throw new Error(`Escribí los personajes después de la mención, por ejemplo: @persona: personaje 1, personaje 2.`)
+              addStake(mentionedJid, names)
+            } else {
+              addStake(actor, [part])
+            }
+          }
+        } catch (error) {
+          return conn.reply(m.chat, `${error.message}\n\n${usage}`, m)
+        }
+        const playerJids = Object.keys(players)
+        if (playerJids.length < 2) return conn.reply(m.chat, `La apuesta necesita al menos otra persona.\n${usage}`, m)
+        if (playerJids.length > 20) return conn.reply(m.chat, 'Una apuesta admite como máximo 20 participantes, contando a quien la crea.', m)
+        const pending = {
+          creatorJid: actor,
+          players,
+          phase: 'lobby',
+          createdAt: now,
+          expiresAt: now + 10 * 60 * 1000,
+          round: 0,
+          drawnNumbers: [],
+        }
+        current.pendingCharacterBet = pending
+        await saveState(current)
+        const invited = playerJids.filter((jid) => jid !== actor)
+        const stakeLines = playerJids.map((jid) => {
+          const names = players[jid].characterIds.map((id) => current.characters.find((character) => character.id === id)?.name || id)
+          return `• @${jid.split('@')[0]}: ${names.map((name) => `*${name}*`).join(', ')}${jid === actor ? ' (creador)' : ''}`
+        }).join('\n')
+        return conn.sendMessage(m.chat, {
+          text: `🎴 *APUESTA DE PERSONAJES*\n\n${stakeLines}\n\n${invited.map((jid) => `@${jid.split('@')[0]}, aceptá todos los personajes que pusieron a tu nombre con *${usedPrefix}apostarpj aceptar* antes de 10 minutos. Cuando acepten todos, @${actor.split('@')[0]} puede usar *${usedPrefix}apostarpj iniciar*.`,).join('\n')}\n\nCada persona apuesta todos los personajes que aparecen en su línea.`,
+          mentions: playerJids,
+        }, { quoted: m })
+      }).catch((error) => {
+        console.error('[MUDAE] No se pudo crear la apuesta de personajes:', error?.stack || error)
+        return conn.reply(m.chat, `No se pudo crear la apuesta.\n> ${error.message}`, m)
+      })
+    }
+
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const pending = current.pendingCharacterBet
+      const now = Date.now()
+      if (!pending || pending.phase === 'lobby' && pending.expiresAt <= now) {
+        if (pending) {
+          current.pendingCharacterBet = null
+          await saveState(current)
+        }
+        return conn.reply(m.chat, 'No hay una apuesta de personajes vigente en este grupo.', m)
+      }
+      const players = pending.players || {}
+      const playerJids = Object.keys(players)
+      const allCharacterIds = playerJids.flatMap((jid) => players[jid].characterIds || [])
+      const validOwnership = allCharacterIds.every((id) => {
+        const owner = playerJids.find((jid) => players[jid].characterIds.includes(id))
+        const character = current.characters.find((entry) => entry.id === id)
+        return Boolean(character && normalizeJid(character.owner) === owner)
+      })
+      if (!validOwnership) {
+        current.pendingCharacterBet = null
+        await saveState(current)
+        return conn.reply(m.chat, 'Se canceló la apuesta porque cambió el dueño de uno de los personajes.', m)
+      }
+
+      if (subcommand === 'aceptar') {
+        if (!players[actor] || actor === normalizeJid(pending.creatorJid)) return conn.reply(m.chat, 'Solo las personas invitadas pueden aceptar esta apuesta.', m)
+        if (pending.phase !== 'lobby') return conn.reply(m.chat, 'La apuesta ya empezó y no se puede aceptar ahora.', m)
+        players[actor].accepted = true
+        await saveState(current)
+        const names = players[actor].characterIds.map((id) => current.characters.find((character) => character.id === id)?.name || id)
+        return conn.reply(m.chat, `✅ Aceptaste apostar ${names.map((name) => `*${name}*`).join(', ')}.`, m)
+      }
+
+      if (subcommand === 'cancelar') {
+        if (actor !== normalizeJid(pending.creatorJid)) return conn.reply(m.chat, 'Solo quien creó la apuesta puede cancelarla.', m)
+        current.pendingCharacterBet = null
+        await saveState(current)
+        return conn.reply(m.chat, 'Apuesta de personajes cancelada. No se transfirió ningún personaje.', m)
+      }
+
+      if (subcommand === 'iniciar') {
+        if (actor !== normalizeJid(pending.creatorJid)) return conn.reply(m.chat, 'Solo quien creó la apuesta puede iniciarla.', m)
+        if (pending.phase === 'lobby') {
+          const waiting = playerJids.filter((jid) => !players[jid].accepted)
+          if (waiting.length) return conn.sendMessage(m.chat, { text: `Todavía falta que acepten: ${waiting.map((jid) => `@${jid.split('@')[0]}`).join(', ')}.`, mentions: waiting })
+          pending.phase = 'choosing'
+          pending.range = Math.max(10, playerJids.length)
+          pending.turnOrder = playerJids.slice()
+          for (let index = pending.turnOrder.length - 1; index > 0; index--) {
+            const swapIndex = Math.floor(Math.random() * (index + 1))
+            ;[pending.turnOrder[index], pending.turnOrder[swapIndex]] = [pending.turnOrder[swapIndex], pending.turnOrder[index]]
+          }
+          pending.round = 1
+          for (const player of Object.values(players)) player.number = null
+          await saveState(current)
+          const first = pending.turnOrder[0]
+          return conn.sendMessage(m.chat, {
+            text: `🎲 *APUESTA INICIADA*\nHay ${playerJids.length} participantes. Elijan un número distinto del 1 al ${pending.range}, en este orden aleatorio:\n\nLe toca primero a @${first.split('@')[0]}: *${usedPrefix}apostarpj numero <n>*`,
+            mentions: playerJids,
+          }, { quoted: m })
+        }
+        if (pending.phase === 'choosing') {
+          const missing = pending.turnOrder.filter((jid) => players[jid].number == null)
+          if (missing.length) return conn.sendMessage(m.chat, { text: `Todavía falta que elijan: ${missing.map((jid) => `@${jid.split('@')[0]}`).join(', ')}.`, mentions: missing })
+          pending.phase = 'drawing'
+        } else if (pending.phase !== 'reroll') {
+          return conn.reply(m.chat, 'Esta apuesta no está lista para iniciar el sorteo.', m)
+        }
+        const drawn = Math.floor(Math.random() * pending.range) + 1
+        pending.drawnNumbers ||= []
+        pending.drawnNumbers.push(drawn)
+        const winnerJid = playerJids.find((jid) => Number(players[jid].number) === drawn)
+        if (!winnerJid) {
+          pending.phase = 'reroll'
+          await saveState(current)
+          return conn.reply(m.chat, `🎲 Salió el *${drawn}* y nadie lo eligió. ${usedPrefix}apostarpj iniciar vuelve a sortear con los mismos números.`, m)
+        }
+        for (const id of allCharacterIds) {
+          const character = current.characters.find((entry) => entry.id === id)
+          character.owner = winnerJid
+          character.claimedAt = now
+          delete current.marketplace[id]
+        }
+        current.activeRolls = current.activeRolls.filter((roll) => !allCharacterIds.includes(roll.characterId))
+        current.pendingCharacterBet = null
+        await saveState(current)
+        const wonCharacters = allCharacterIds.map((id) => current.characters.find((character) => character.id === id))
+        return conn.sendMessage(m.chat, {
+          text: `🏆 *APUESTA RESUELTA*\nSalió el número *${drawn}* y lo eligió @${winnerJid.split('@')[0]}. Se lleva los ${wonCharacters.length} personajes apostados:\n${wonCharacters.map((character) => `• *${character.name}* — ${character.album}`).join('\n')}`,
+          mentions: playerJids,
+        }, { quoted: m })
+      }
+
+      if (subcommand === 'numero') {
+        if (pending.phase !== 'choosing') return conn.reply(m.chat, 'Todavía no se están eligiendo números.', m)
+        if (!players[actor]) return conn.reply(m.chat, 'No participás en esta apuesta.', m)
+        if (pending.turnOrder.find((jid) => players[jid].number == null) !== actor) return conn.reply(m.chat, 'Todavía no es tu turno para elegir.', m)
+        const number = Number(parts[1])
+        if (!Number.isInteger(number) || number < 1 || number > pending.range) return conn.reply(m.chat, `Elegí un número del 1 al ${pending.range}: ${usedPrefix}apostarpj numero <n>.`, m)
+        if (playerJids.some((jid) => Number(players[jid].number) === number)) return conn.reply(m.chat, 'Ese número ya fue elegido; cada participante necesita uno distinto.', m)
+        players[actor].number = number
+        await saveState(current)
+        const next = pending.turnOrder.find((jid) => players[jid].number == null)
+        if (next) return conn.sendMessage(m.chat, { text: `🔢 @${actor.split('@')[0]} eligió *${number}*. Ahora le toca a @${next.split('@')[0]}.`, mentions: [actor, next] })
+        return conn.sendMessage(m.chat, { text: `🔢 Todos eligieron. @${actor.split('@')[0]} eligió *${number}*. @${normalizeJid(pending.creatorJid).split('@')[0]}, usá *${usedPrefix}apostarpj iniciar* para sortear.`, mentions: playerJids })
+      }
+    }).catch((error) => {
+      console.error('[MUDAE] Error en la apuesta de personajes:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo procesar la apuesta.\n> ${error.message}`, m)
+    })
+  }
+
   if (action === 'cambiarpj') {
     const tradeParts = String(text || '').split('+').map((part) => part.trim())
     let mode = ''
@@ -4599,7 +4833,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           expiresAt: now + MUDAE_CONFIG.LUCKY_BOX_REWARD_DURATION,
           source: 'cajam',
         })
-        result = '❤️ ¡Ganaste *1 reclamo extra*! Está disponible ahora y vence en 10 minutos.'
+        const grantedCredit = getAvailableBonusClaim(current, actor, now).availableSpell
+        if (!grantedCredit) throw new Error('No se pudo activar el reclamo extra de la caja.')
+        result = '❤️ ¡Ganaste *1 reclamo extra*! Reacciona con ❤️ a un personaje de RW para reclamarlo; vence en 10 minutos.'
       } else if (outcome.type === 'rolls') {
         current.bonusRollCredits ||= {}
         current.bonusRollExpirations ||= {}
@@ -4654,13 +4890,13 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         current.claimCooldowns[actor] = expiresAt
         result = '⛔ ¡Mala suerte! No podrás reclamar por 10 minutos; si ya tenías una espera, se sumó al final.'
       } else {
-        result = '🍃 No apareció nada esta vez… ¡probá suerte de nuevo dentro de 6 horas!'
+        result = '🍃 No apareció nada esta vez… ¡probá suerte de nuevo dentro de 4 horas!'
       }
 
       await saveState(current)
       return conn.reply(
         m.chat,
-        `📦 *CAJA MISTERIOSA*\n\n${result}\n\n💰 Requiere tener: ${MUDAE_CONFIG.LUCKY_BOX_COST} ${current.currency.emoji} ${current.currency.name} · Saldo: ${current.wallets[actor]} ${current.currency.name}\n⏳ Próxima caja en 6 horas.`,
+        `📦 *CAJA MISTERIOSA*\n\n${result}\n\n💰 Requiere tener: ${MUDAE_CONFIG.LUCKY_BOX_COST} ${current.currency.emoji} ${current.currency.name} · Saldo: ${current.wallets[actor]} ${current.currency.name}\n⏳ Próxima caja en 4 horas.`,
         m
       )
     }).catch((error) => {
@@ -4839,7 +5075,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         ? `✨ *${character.name}*\n📜 *Efecto:* ${character.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${current.currency.emoji} ${current.currency.name}\nReaccioná con ❤️ para reclamarlo.`
         : `🎴 *${character.name}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}${wishLine}${ownershipLine}`
       const durationLabel = rollDuration >= 60 * 1000 ? '1 minuto' : `${Math.round(rollDuration / 1000)} segundos`
-      const caption = `✨ *${isSpell ? 'HECHIZO TEMPORAL' : 'PERSONAJE'}*\n\n${rollInfo}\n\n⏳ *Disponible por:* ${durationLabel}.${diamondLine}${rollCount + 1 >= rollLimit && !usingBonusRoll ? `\nAgotaste tus ${rollLimit} tiradas RW; volves a tirar en 30 minutos.` : ''}`
+      const availabilityLine = isSpell || !owner ? `\n\n⏳ *Disponible por:* ${durationLabel}.` : ''
+      const caption = `✨ *${isSpell ? 'HECHIZO TEMPORAL' : 'PERSONAJE'}*\n\n${rollInfo}${availabilityLine}${diamondLine}${rollCount + 1 >= rollLimit && !usingBonusRoll ? `\nAgotaste tus ${rollLimit} tiradas RW; volves a tirar en 30 minutos.` : ''}`
         if ((character.isGift || character.mediaType === 'video') && !owner) {
           await conn.sendMessage(m.chat, {
             text: `🎁 *PERSONAJE CON IMAGEN OCULTA DESBLOQUEADO*\n\n🎴 *${character.name}* apareció...\n⏳ En 5 segundos revelamos su GIF. ¡Atentos!`,
@@ -5314,8 +5551,9 @@ handler.help = [
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
   'editimgpj <álbum> + <nombre> (alias: editimpj; responde a una imagen nueva; owner)',
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
-  'rw', 'cajam (requiere 50 monedas; una vez cada 6 h)', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
+  'rw', 'cajam (requiere 50 monedas; una vez cada 4 h)', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
+  'apostarpj <tu pj> + @persona: <pj1>, <pj2> / aceptar / iniciar / numero <n> / cancelar',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
   'shenlong libertad <personaje> (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
@@ -5327,7 +5565,7 @@ handler.tags = ['mudae']
 handler.command = [
   'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'ingresarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
-  'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
+  'apostarpj', 'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',

@@ -150,6 +150,10 @@ const mudaeAdminRequest = async (request, response, requestUrl) => {
 			const body = await readJsonBody(request, 1024 * 1024)
 			return sendJson(response, 200, await mudae.moveMudaeAdminCharacters(body.ids, body.album))
 		}
+		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/characters/delete') {
+			const body = await readJsonBody(request, 1024 * 1024)
+			return sendJson(response, 200, await mudae.deleteMudaeAdminCharacters(body.ids))
+		}
 		if (request.method === 'POST' && requestUrl.pathname === '/api/mudae-admin/characters') {
 			const body = await readJsonBody(request)
 			let imageBuffer

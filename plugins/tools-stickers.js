@@ -1,4 +1,5 @@
 import { getStickerMetadata, sticker, addExif } from '../lib/sticker.js'
+import { extractSoundStickerAudio, sendSoundSticker } from '../lib/sound-sticker.js'
 import axios from 'axios'
 import fetch from 'node-fetch'
 
@@ -44,6 +45,31 @@ await m.react('🕒')
 const videoBuffer = await fetchStickerVideo(text)
 const stickerBuffer = await sticker(videoBuffer, null, texto1, texto2)
 await conn.sendMessage(m.chat, { sticker: stickerBuffer }, { quoted: m })
+await m.react('✔️')
+break
+}
+case 's2': case 'sticker2': {
+const quoted = m.quoted
+if (!quoted || quoted.mtype !== 'videoMessage') {
+return conn.reply(m.chat, `❀ Respondé a un video con *${usedPrefix + command}* para convertirlo en sticker animado.`, m)
+}
+if (!global.support?.ffmpeg) {
+return conn.reply(m.chat, '❀ No está disponible FFmpeg, que hace falta para convertir videos a WebP animado.', m)
+}
+await m.react('🕒')
+const videoBuffer = await quoted.download()
+if (!Buffer.isBuffer(videoBuffer) || !videoBuffer.length) throw new Error('No pude descargar el video citado.')
+const [audioBuffer, stickerBuffer] = await Promise.all([
+extractSoundStickerAudio(videoBuffer, { durationSeconds: 4 }),
+sticker(videoBuffer, null, texto1, texto2, ['🎬'], { duration: 5, fps: 8, quality: 45, maxSize: 500 * 1024 })
+])
+if (!Buffer.isBuffer(stickerBuffer) || !stickerBuffer.length) throw new Error('No se pudo convertir el video a WebP animado.')
+if (stickerBuffer.length > 500 * 1024) throw new Error('El video convertido supera los 500 KB. Probá con un fragmento más corto o de menor resolución.')
+if (audioBuffer) {
+await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m })
+} else {
+await conn.sendMessage(m.chat, { sticker: stickerBuffer, isAnimated: true }, { quoted: m })
+}
 await m.react('✔️')
 break
 }
@@ -98,7 +124,7 @@ conn.sendMessage(m.chat, { text: `⚠︎ Se ha producido un problema.\n> Usa *${
 }}
 
 handler.tags = ['sticker']
-handler.help = ['brat', 'bratv', 'emojimix', 'qc', 'take', 'robar', 'wm']
-handler.command = ['brat', 'bratv', 'emojimix', 'qc', 'take', 'wm']
+handler.help = ['brat', 'bratv', 's2 (responde a un video)', 'sticker2 (responde a un video)', 'emojimix', 'qc', 'take', 'robar', 'wm']
+handler.command = ['brat', 'bratv', 's2', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
 
 export default handler

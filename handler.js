@@ -70,7 +70,20 @@ const groupStubReactions = new Map([
 [WAMessageStubType.GROUP_PARTICIPANT_LEAVE, '👋'],
 [WAMessageStubType.GROUP_PARTICIPANT_PROMOTE, '🎉'],
 [WAMessageStubType.GROUP_PARTICIPANT_DEMOTE, '⬇️'],
+[WAMessageStubType.GROUP_PARTICIPANT_CHANGE_NUMBER, 'ℹ️'],
+[WAMessageStubType.GROUP_MEMBERSHIP_JOIN_APPROVAL_REQUEST_NON_ADMIN_ADD, '📨'],
 ])
+for (const [stubType] of groupStubReactions) if (!Number.isInteger(stubType) || stubType <= 0) groupStubReactions.delete(stubType)
+for (const [stubType, emoji] of [
+[WAMessageStubType.GROUP_CHANGE_SUBJECT, '\u270F\uFE0F'],
+[WAMessageStubType.GROUP_CHANGE_ICON, '\uD83D\uDDBC\uFE0F'],
+[WAMessageStubType.GROUP_CHANGE_INVITE_LINK, '\uD83D\uDD17'],
+[WAMessageStubType.GROUP_CHANGE_DESCRIPTION, '\uD83D\uDCDD'],
+[WAMessageStubType.GROUP_CHANGE_RESTRICT, '\u2699\uFE0F'],
+[WAMessageStubType.GROUP_CHANGE_ANNOUNCE, '\uD83D\uDCE2'],
+[WAMessageStubType.GROUP_MEMBER_ADD_MODE, '\uD83D\uDC65'],
+[WAMessageStubType.GROUP_MEMBERSHIP_JOIN_APPROVAL_MODE, '\u2705'],
+]) if (Number.isInteger(stubType) && stubType > 0) groupStubReactions.set(stubType, emoji)
 const reactToGroupParticipantStubs = async (conn, messages) => {
 if (!conn.__groupStubReactionCache) conn.__groupStubReactionCache = new Set()
 const seen = conn.__groupStubReactionCache
@@ -78,6 +91,7 @@ for (const message of messages) {
 const chat = String(message?.key?.remoteJid || '')
 const reaction = groupStubReactions.get(message?.messageStubType)
 if (!reaction || !chat.endsWith('@g.us')) continue
+if (getBotChat(conn, chat).detect === false) continue
 const id = String(message?.key?.id || '')
 const cacheKey = `${chat}:${id}:${message.messageStubType}`
 if (!id || seen.has(cacheKey)) continue
@@ -86,10 +100,10 @@ if (seen.size > 500) seen.delete(seen.values().next().value)
 const targets = Array.isArray(message.messageStubParameters)
 ? message.messageStubParameters.map((target) => {
 if (typeof target === 'string') return target
-return target?.phoneNumber || target?.id || target?.jid || target?.lid || ''
+return target?.phoneNumber || target?.pn || target?.id || target?.jid || target?.lid || ''
 }).filter(Boolean).join(',')
 : ''
-console.info(`[GROUP-MEMBER] aviso=${WAMessageStubType[message.messageStubType] || message.messageStubType} group=${chat} affected=${targets || 'unknown'}`)
+console.log(`[GROUP-MEMBER] aviso=${WAMessageStubType[message.messageStubType] || message.messageStubType} group=${chat} affected=${targets || 'unknown'}`)
 try {
 await conn.sendMessage(chat, { react: { text: reaction, key: message.key } })
 } catch (error) {
@@ -101,14 +115,14 @@ console.error(`[GROUP-MEMBER] No se pudo reaccionar al aviso ${id} en ${chat}:`,
 export async function handler(chatUpdate) {
 this.msgqueque = this.msgqueque || []
 this.uptime = this.uptime || Date.now()
-if (!chatUpdate || chatUpdate.type !== 'notify') return
+if (!chatUpdate) return
 let messages = Array.isArray(chatUpdate.messages) ? chatUpdate.messages : []
 const ignoreMessagesBefore = Number(this.ignoreMessagesBefore)
 if (Number.isFinite(ignoreMessagesBefore)) {
 	const cutoff = ignoreMessagesBefore
 	messages = messages.filter(message => {
 		const timestamp = message?.messageTimestamp
-		if (timestamp == null || timestamp === '') return false
+		if (timestamp == null || timestamp === '') return groupStubReactions.has(message?.messageStubType) && message?.key?.remoteJid?.endsWith('@g.us')
 		const messageTime = typeof timestamp?.toNumber === 'function' ? timestamp.toNumber() : Number(timestamp)
 		return Number.isFinite(messageTime) && messageTime >= cutoff
 	})
@@ -119,7 +133,8 @@ const summaries = messages.map(message => {
 const remoteJid = message?.key?.remoteJid || ''
 const destination = remoteJid === 'status@broadcast' ? 'status' : remoteJid.endsWith('@g.us') ? 'group' : 'direct/other'
 const keys = Object.keys(message?.message || {}).join(',') || 'no-message'
-return `fromMe=${Boolean(message?.key?.fromMe)} destination=${destination} keys=${keys}`
+const stub = message?.messageStubType == null ? '' : ` stub=${WAMessageStubType[message.messageStubType] || message.messageStubType} params=${JSON.stringify(message.messageStubParameters || [])}`
+return `fromMe=${Boolean(message?.key?.fromMe)} destination=${destination} keys=${keys}${stub}`
 })
 console.log(`[WA-DEBUG] upsert=${chatUpdate.type || 'unknown'} count=${messages.length} ${summaries.join(' | ')}`)
 }
@@ -130,13 +145,15 @@ await handler.call(this, { ...chatUpdate, messages: [message] })
 return
 }
 await reactToGroupParticipantStubs(this, messages)
+if (chatUpdate.type !== 'notify') return
+if (global.pluginLoadPromise) await global.pluginLoadPromise.catch(error => console.error('[STARTUP] No se pudieron terminar de cargar todos los plugins:', error?.stack || error))
 const unparsedGroupStubs = messages.filter(message =>
 !message?.message && message?.key?.remoteJid?.endsWith('@g.us') && groupStubReactions.has(message?.messageStubType)
 )
 if (unparsedGroupStubs.length && typeof this.pushMessage === 'function') {
 this.pushMessage(unparsedGroupStubs).catch(error => console.error("Error procesando avisos de miembros:", error))
 }
-const validMessages = messages.filter(message => message?.message)
+const validMessages = messages.filter(message => message?.message && !message.message.messageHistoryNotice)
 if (!validMessages.length) return
 const antideleteMap = global.__antideleteMessages || (global.__antideleteMessages = loadAntideleteCache())
 for (const message of validMessages) {
@@ -333,7 +350,11 @@ m.exp += Math.ceil(Math.random() * 10)
 let usedPrefix
 // Keep message handling off the live group-metadata query path. Baileys and
 // lib/store.js maintain this cache from startup and participant update events.
-const rawGroupMetadata = m.isGroup ? conn.chats?.[m.chat]?.metadata || {} : {}
+let rawGroupMetadata = m.isGroup ? this.chats?.[m.chat]?.metadata || {} : {}
+const messageNeedsGroupAdmin = chat.modoadmin || /^[@%&#]/.test(m.text || '')
+if (m.isGroup && messageNeedsGroupAdmin && typeof this.getGroupMetadataCached === 'function') {
+rawGroupMetadata = await this.getGroupMetadataCached(m.chat).catch(() => null) || rawGroupMetadata
+}
 const groupMetadata = m.isGroup ? {
 ...rawGroupMetadata,
 participants: (rawGroupMetadata.participants || []).map(participant => ({
@@ -430,6 +451,7 @@ await this.reply(m.chat, 'Recibí tu pedido de rol, pero ocurrió un error al pr
 }
 return
 }
+if (chat.modoadmin && m.isGroup && !isAdmin && !isOwner && !isROwner) return
 if (chat.isBanned && !(isBotResumeCommand && canResumeBot)) return
 const roleRestrictedCommand = commandPrefix ? m.text.slice(commandPrefix.length).trim() : ''
 const minimumRole = getMinimumRoleForCommand(chat, roleRestrictedCommand)
@@ -538,7 +560,7 @@ if ((m.id.startsWith("NJX-") || (m.id.startsWith("BAE5") && m.id.length === 16) 
 
 if (chat.primaryBot && chat.primaryBot !== this.user.jid) {
 const primaryBotConn = global.conns.find(conn => conn.user.jid === chat.primaryBot && conn.ws.socket && conn.ws.socket.readyState !== ws.CLOSED)
-const participants = m.isGroup ? (conn.chats?.[m.chat]?.metadata?.participants || []) : []
+const participants = m.isGroup ? (this.chats?.[m.chat]?.metadata?.participants || []) : []
 const primaryBotInGroup = participants.some(p => p.jid === chat.primaryBot)
 if (primaryBotConn && primaryBotInGroup || chat.primaryBot === global.conn.user.jid) {
 throw !1
@@ -556,7 +578,7 @@ const wa = plugin.botAdmin || plugin.admin || plugin.group || plugin || noPrefix
 const roleCapability = getPluginRoleCapability(name, plugin)
 const roleAuthorized = Boolean(roleCapability && hasRoleCapability(roleCapability))
 const roleCommandAuthorized = hasRoleCommandAccess(command, name)
-if (adminMode && !isOwner && !isROwner && m.isGroup && !isAdmin && !roleAuthorized && !roleCommandAuthorized && wa) return
+if (adminMode && !isOwner && !isROwner && m.isGroup && !isAdmin && wa) return
 if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) {
 fail("owner", m, this)
 continue

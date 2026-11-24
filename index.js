@@ -521,6 +521,7 @@ global.reloadHandler = async function (restatConn) {
 	global.plugins?.['geocapi.js']?.init?.(global.conn)
 	global.plugins?.['parejavotada.js']?.init?.(global.conn)
 	global.plugins?.['games-retom.js']?.init?.(global.conn)
+	global.plugins?.['_infomessage.js']?.init?.(global.conn)
 	for (const socket of new Set([global.conn, ...(global.conns || [])].filter(Boolean))) {
 		global.plugins?.['_welcome.js']?.init?.(socket)
 	}
@@ -585,11 +586,13 @@ async function filesInit() {
 	global.plugins['geocapi.js']?.init?.(global.conn)
 	global.plugins['parejavotada.js']?.init?.(global.conn)
 	global.plugins['games-retom.js']?.init?.(global.conn)
+	global.plugins['_infomessage.js']?.init?.(global.conn)
 	for (const socket of new Set([global.conn, ...(global.conns || [])].filter(Boolean))) {
 		global.plugins['_welcome.js']?.init?.(socket)
 	}
 }
 const pluginLoadPromise = filesInit()
+global.pluginLoadPromise = pluginLoadPromise
 
 global.reload = async (_ev, filename) => {
 	if (pluginFilter(filename)) {
@@ -639,6 +642,10 @@ global.reload = async (_ev, filename) => {
 					const activeSockets = new Set([global.conn, ...(global.conns || [])].filter(Boolean))
 					for (const socket of activeSockets) global.plugins[filename]?.init?.(socket)
 				}
+				if (filename === '_infomessage.js') {
+					const activeSockets = new Set([global.conn, ...(global.conns || [])].filter(Boolean))
+					for (const socket of activeSockets) global.plugins[filename]?.init?.(socket)
+				}
 			} catch (e) {
 				conn.logger.error(`[PLUGIN RELOAD] No se pudo cargar '${filename}': ${format(e)}`)
 				global.pluginLoadErrors[filename] = format(e).slice(0, 1200)
@@ -658,10 +665,11 @@ pluginLoadPromise
 	.catch(console.error)
 await global.reloadHandler()
 async function _quickTest() {
+	const ffmpegCommand = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
 	const test = await Promise.all([
-		spawn('ffmpeg'),
+		spawn(ffmpegCommand),
 		spawn('ffprobe'),
-		spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-filter_complex', 'color', '-frames:v', '1', '-f', 'webp', '-']),
+		spawn(ffmpegCommand, ['-hide_banner', '-loglevel', 'error', '-filter_complex', 'color', '-frames:v', '1', '-f', 'webp', '-']),
 		spawn('convert'),
 		spawn('magick'),
 		spawn('gm'),

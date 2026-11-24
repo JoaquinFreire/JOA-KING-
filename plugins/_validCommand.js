@@ -14,7 +14,6 @@ return true
 return false
 }
 let owner = global.owner.map(number => number.replace(/[^0-9]/g, "") + "@s.whatsapp.net").includes(m.sender)
-if (chat.modoadmin) return
 if (settings.self) return
 if (command === 'mute') return
 if (chat.isMute && !owner) return

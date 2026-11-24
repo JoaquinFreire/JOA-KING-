@@ -23,6 +23,7 @@ global.dfail('group', m, conn)
 return
 }
 const type = aliases[requestedType] || requestedType
+const displayName = { modoadmin: 'solo administradores', detect: 'alertas de grupo' }[type] || type
 if (type === 'roles') {
 if (!isROwner) return conn.reply(m.chat, 'Solo los owners del bot pueden prender o apagar el sistema de roles.', m)
 const requestedAction = toggleCommand ? command.toLowerCase() : String(args[0] || '').toLowerCase()
@@ -139,7 +140,7 @@ break
 }}
 chat[type] = isEnable
 await global.db.write()
-return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el aviso de *${type}* para este grupo.`, m)
+return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* *${displayName}* para este grupo.`, m)
 }
 
 handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'on onlyadmin', 'off onlyadmin', 'on soloadmin', 'off soloadmin', 'onlyadmin', 'soloadmin', 'on alertas', 'off alertas', 'alertas', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'antilink', 'antienlace']

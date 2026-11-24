@@ -297,6 +297,7 @@ global.plugins?.['confess.js']?.init?.(sock)
 global.plugins?.['botamigo.js']?.init?.(sock)
 global.plugins?.['geocapi.js']?.init?.(sock)
 global.plugins?.['parejavotada.js']?.init?.(sock)
+global.plugins?.['_infomessage.js']?.init?.(sock)
 global.plugins?.['_welcome.js']?.init?.(sock)
 isInit = false
 return true

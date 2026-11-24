@@ -137,6 +137,10 @@ let txt = `
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
 > 𓃦 Convertir una imagen/video a sticker
+ ✿  *%s2 • %sticker2* + {responder a un video}
+> 𓃦 Crear un sticker animado de hasta 6 segundos; conserva el audio del video como sonido integrado cuando esta presente.
+ ✿  *%repoststicker • %copiarsticker* + {responder a un sticker}
+> 𓃦 Reenviar el sticker citado conservando su adjunto original.
  ✿  *#toimg • #img* + {citar sticker}
 > 𓃦 Convertir un sticker/imagen de una vista a imagen.
  ✿  *%leerqr* + {imagen con QR} • *%createqr* + [texto o enlace]
@@ -320,7 +324,7 @@ let txt = `
  ✿  *#tag • #hidetag • %todos • %invocar • %tagall* + [mensaje]
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
  ✿  *%on alertas • %off alertas*
-> 𓃦 Avisar cuando alguien entra, sale, cambia de admin o cambia el nombre, foto, enlace o ajustes del grupo.
+> 𓃦 Avisar y reaccionar cuando alguien entra, sale, cambia de admin o cambia el nombre, foto, enlace o ajustes del grupo.
  ✿  *#antilink • #antienlace* + [enable/disable]
 > 𓃦 Activar/desactivar el antienlace
  ✿  *%off bot • %on bot*
@@ -358,7 +362,7 @@ let txt = `
  ✿  *%unban* + <@usuario> | {responder mensaje}
 > 𓃦 Restaurar el acceso a los comandos del bot.
  ✿  *%on onlyadmin • %off onlyadmin*
-> 𓃦 Permitir que solo los administradores puedan utilizar los comandos.
+> 𓃦 Hacer que el bot solo responda a administradores y owners del grupo.
  ✿  *#open • #abrir*
 > 𓃦 Abrir el grupo para que todos los usuarios puedan enviar mensajes.
  ✿  *#promote* + <@usuario> | {mencion}

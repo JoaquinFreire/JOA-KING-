@@ -18,6 +18,11 @@ body{min-height:100vh;min-height:100dvh}
 .halo:after{inset:20%;border-color:#9df8df35;transform:rotateX(68deg) rotate(-35deg)}
 .planet{position:absolute;top:15%;left:18%;width:13px;height:13px;border-radius:50%;background:#aaf1ff;box-shadow:0 0 24px 8px #62d7ff70;animation:orbit 18s linear infinite}
 .content{position:relative;z-index:1;width:min(88%,520px);padding:34px 22px;text-align:center}
+.topbar{position:absolute;z-index:2;top:max(18px,env(safe-area-inset-top,0px));left:clamp(16px,5vw,42px);right:clamp(16px,5vw,42px);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;border:1px solid #b5caff24;border-radius:14px;background:#0a1026a8;backdrop-filter:blur(12px);box-shadow:0 10px 32px #03071355}
+.top-brand{display:flex;align-items:center;gap:9px;font-size:11px;font-weight:900;letter-spacing:.18em}.top-mark{display:grid;width:25px;height:25px;place-items:center;border:1px solid #8ce4ff88;border-radius:8px;color:#8ce4ff;font-size:14px}.top-meta{color:#aab8df;font-size:9px;font-weight:700;letter-spacing:.12em;text-align:right}.top-live{display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:#83f4d0;box-shadow:0 0 10px #83f4d0}
+.top-line,.bottom-line{position:absolute;z-index:1;left:clamp(20px,7vw,72px);right:clamp(20px,7vw,72px);height:1px;background:linear-gradient(90deg,transparent,#8ce4ff44,#c48dff55,#ff83cf33,transparent)}.top-line{top:82px}.bottom-line{bottom:105px}
+.bottom-dock{position:absolute;z-index:2;left:clamp(16px,5vw,42px);right:clamp(16px,5vw,42px);bottom:max(16px,env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:13px 15px;border:1px solid #b5caff24;border-radius:14px;background:#0a1026a8;backdrop-filter:blur(12px);box-shadow:0 10px 32px #03071355}
+.dock-copy{color:#aab8df;font-size:9px;font-weight:750;letter-spacing:.14em;line-height:1.5}.dock-copy strong{display:block;color:#edf2ff;font-size:10px;letter-spacing:.12em}.dock-center{display:flex;gap:5px;align-items:center}.dock-center i{width:4px;height:4px;border-radius:50%;background:#89eaff;box-shadow:0 0 9px #89eaff}.dock-center i:nth-child(2){background:#c48dff;box-shadow:0 0 9px #c48dff}.dock-center i:nth-child(3){background:#ff83cf;box-shadow:0 0 9px #ff83cf}.dock-right{text-align:right}
 .eyebrow{margin:0 0 18px;color:#8ce4ff;font-size:11px;font-weight:800;letter-spacing:.34em;text-transform:uppercase}
 .logo{margin:0;font-size:clamp(38px,12vw,76px);font-weight:950;letter-spacing:.04em;line-height:1;text-shadow:0 0 28px #5b8eff88,0 4px 0 #111936}
 .logo span{color:#86eaff}
@@ -30,10 +35,13 @@ body{min-height:100vh;min-height:100dvh}
 @keyframes turn{to{transform:rotate(360deg)}}
 @keyframes orbit{to{transform:rotate(360deg) translateX(min(36vw,190px)) rotate(-360deg)}}
 @keyframes pulse{50%{opacity:.35;transform:scale(.7)}}
+@media(max-height:520px){.topbar{top:8px;padding:7px 10px}.top-line{top:53px}.bottom-dock{bottom:8px;padding:7px 10px}.bottom-line{bottom:63px}.content{padding:14px}.eyebrow{margin-bottom:9px}.rule{margin:14px auto}.hint{margin-top:16px}}
 </style>
 </head>
 <body>
 <main class="stage" id="stage" aria-label="Salvapantallas de JOA-KING">
+  <header class="topbar"><div class="top-brand"><span class="top-mark">✦</span>JOA-KING</div><div class="top-meta"><span class="top-live"></span>EN LÍNEA · SALA DE JUEGOS</div></header>
+  <div class="top-line" aria-hidden="true"></div>
   <div class="stars"></div>
   <div class="halo"><span class="planet"></span></div>
   <section class="content">
@@ -43,6 +51,8 @@ body{min-height:100vh;min-height:100dvh}
     <p class="phrase" id="phrase" aria-live="polite">Siempre hay otra partida por jugar.</p>
     <p class="hint"><span class="pulse"></span>Toca la pantalla para otra frase</p>
   </section>
+  <div class="bottom-line" aria-hidden="true"></div>
+  <footer class="bottom-dock"><div class="dock-copy"><strong>UN CHAT, MUCHAS PARTIDAS</strong>Comandos · juegos · comunidad</div><div class="dock-center" aria-hidden="true"><i></i><i></i><i></i></div><div class="dock-copy dock-right"><strong>TOCÁ PARA CAMBIAR</strong>Una frase nueva te espera</div></footer>
 </main>
 <script>
 (() => {

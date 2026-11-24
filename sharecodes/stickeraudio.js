@@ -101,38 +101,84 @@ function run(command, args, capture = false) {
 const ffmpeg = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
 const ffprobe = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe'
 
-async function convertVideo(input, stickerPath, audioPath) {
+async function convertVideo(input, stickerPath, audioPath, includeSourceAudio = true) {
   const hasAudio = Boolean(await run(ffprobe, [
     '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'csv=p=0', input,
   ], true))
   const stickerJob = run(ffmpeg, [
-    '-v', 'error', '-y', '-i', input, '-t', '5', '-an',
-    '-vf', 'fps=8,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,setsar=1',
-    '-c:v', 'libwebp', '-loop', '0', '-q:v', '50', '-compression_level', '3', stickerPath,
+    '-v', 'error', '-y', '-i', input, '-t', '10', '-an',
+    '-vf', 'setpts=PTS-STARTPTS,fps=8,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,setsar=1',
+    '-c:v', 'libwebp', '-loop', '0', '-q:v', '30', '-compression_level', '3', stickerPath,
   ])
-  const audioJob = hasAudio ? run(ffmpeg, [
-    '-v', 'error', '-y', '-i', input, '-map', '0:a:0', '-vn', '-t', '4', '-ac', '1', '-ar', '48000',
+  const audioJob = hasAudio && includeSourceAudio ? run(ffmpeg, [
+    '-v', 'error', '-y', '-i', input, '-map', '0:a:0', '-vn', '-t', '4.8', '-ac', '1', '-ar', '48000',
+    '-af', 'aresample=48000:async=1:first_pts=0', '-application', 'voip',
     '-c:a', 'libopus', '-b:a', '64k', '-vbr', 'on', '-f', 'ogg', audioPath,
   ]) : Promise.resolve()
   await Promise.all([stickerJob, audioJob])
-  return hasAudio
+  return hasAudio && includeSourceAudio
 }
 
-async function sendStickerAudio(conn, chat, sticker, audio, quoted) {
+const markedAudio = new Map()
+const markedAudioTtl = 10 * 60 * 1000
+const audioKey = (chat, sender) => `${chat}:${sender}`
+
+async function encodeSelectedAudio(buffer) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'sticker-audio-mark-'))
+  try {
+    const input = path.join(directory, 'audio.input')
+    const output = path.join(directory, 'audio.ogg')
+    await writeFile(input, buffer)
+    const hasAudio = Boolean(await run(ffprobe, [
+      '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'csv=p=0', input,
+    ], true))
+    if (!hasAudio) throw new Error('El archivo citado no contiene audio.')
+    await run(ffmpeg, [
+      '-v', 'error', '-y', '-i', input, '-map', '0:a:0', '-vn', '-t', '4.8', '-ac', '1', '-ar', '48000',
+      '-af', 'aresample=48000:async=1:first_pts=0', '-application', 'voip',
+      '-c:a', 'libopus', '-b:a', '64k', '-vbr', 'on', '-f', 'ogg', output,
+    ])
+    return await readFile(output)
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+async function getAudioSeconds(buffer) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'sticker-audio-duration-'))
+  try {
+    const input = path.join(directory, 'audio.ogg')
+    await writeFile(input, buffer)
+    const duration = Number(await run(ffprobe, [
+      '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', input,
+    ], true))
+    return Number.isFinite(duration) ? Math.round(duration) : undefined
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+async function sendStickerAudio(conn, chat, sticker, audio, quoted, isAnimated = true) {
   patchStickerAudioProto()
   const mediaOptions = {
     upload: conn.waUploadToServer,
     logger: conn.logger || console,
     options: conn.config?.options,
   }
-  const stickerMedia = { sticker, isAnimated: true }
+  const stickerMedia = { sticker, isAnimated }
   const media = audio
     ? await Promise.all([
         prepareWAMessageMedia(stickerMedia, mediaOptions),
         prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: true }, mediaOptions),
       ])
     : [await prepareWAMessageMedia(stickerMedia, mediaOptions)]
-  if (audio) media[0].stickerMessage.audioMessage = proto.Message.AudioMessage.fromObject(media[1].audioMessage)
+  if (audio) {
+    const seconds = await getAudioSeconds(audio).catch(() => undefined)
+    if (Number.isFinite(seconds)) media[1].audioMessage.seconds = seconds
+    const audioMessage = proto.Message.AudioMessage.fromObject(media[1].audioMessage)
+    if (Number.isFinite(audioMessage.seconds)) audioMessage.seconds = Math.round(audioMessage.seconds)
+    media[0].stickerMessage.audioMessage = audioMessage
+  }
   const outgoing = generateWAMessageFromContent(chat, media[0], {
     quoted,
     userJid: conn.user?.id,
@@ -141,31 +187,75 @@ async function sendStickerAudio(conn, chat, sticker, audio, quoted) {
   await conn.relayMessage(chat, outgoing.message, { messageId: outgoing.key.id })
 }
 
-const handler = async (m, { conn }) => {
-  const quoted = m.quoted
-  if (!quoted || quoted.mtype !== 'videoMessage') {
-    return conn.reply(m.chat, 'Respondé a un video con %s2 para crear un sticker con audio.', m)
-  }
-  const video = await quoted.download()
-  if (!Buffer.isBuffer(video) || !video.length) throw new Error('No se pudo descargar el video citado.')
-
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'sticker-audio-'))
-  try {
-    const input = path.join(directory, 'video.mp4')
-    const stickerPath = path.join(directory, 'sticker.webp')
-    const audioPath = path.join(directory, 'audio.ogg')
-    await writeFile(input, video)
-    const hasAudio = await convertVideo(input, stickerPath, audioPath)
-    const sticker = await readFile(stickerPath)
-    if (sticker.length > 500 * 1024) throw new Error('El sticker supera los 500 KB; probá con un video más corto.')
-    const audio = hasAudio ? await readFile(audioPath) : null
-    await sendStickerAudio(conn, m.chat, sticker, audio, m)
-  } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => {})
-  }
+async function convertStillSticker(input, output) {
+  await run(ffmpeg, ['-v','error','-y','-i',input,'-frames:v','1','-vf','scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,setsar=1','-vcodec','libwebp','-q:v','55',output])
 }
 
-handler.help = ['s2 (responde a un video)']
+function isAnimatedWebP(buffer) {
+  if (buffer.length < 16 || buffer.toString('ascii',0,4)!=='RIFF' || buffer.toString('ascii',8,12)!=='WEBP') return false
+  for (let offset=12; offset+8<=buffer.length;) {
+    const tag=buffer.toString('ascii',offset,offset+4), size=buffer.readUInt32LE(offset+4)
+    if (tag==='ANIM' || tag==='ANMF') return true
+    offset += 8 + size + (size & 1)
+  }
+  return false
+}
+
+const handler = async (m, { conn, command, usedPrefix }) => {
+  const key = audioKey(m.chat, m.sender)
+  if (command === 'audiosticker') {
+    if (/(?:^|\s)(borrar|limpiar|clear)$/i.test(String(m.text || '').trim())) {
+      const previous=markedAudio.get(key)
+      if (previous) clearTimeout(previous.timer)
+      markedAudio.delete(key)
+      return conn.reply(m.chat, previous ? 'Audio marcado borrado.' : 'No tenias ningun audio marcado.', m)
+    }
+    const quoted=m.quoted
+    if (!quoted || !['audioMessage','videoMessage'].includes(quoted.mtype)) return conn.reply(m.chat, 'Responde a un audio o video con '+usedPrefix+'audiosticker; luego usa '+usedPrefix+'s2 audio sobre un video, imagen o sticker. La marca dura 10 minutos y se usa una vez.', m)
+    const source=await quoted.download()
+    if (!Buffer.isBuffer(source)||!source.length) throw new Error('No se pudo descargar el audio citado.')
+    const audio=await encodeSelectedAudio(source)
+    const previous=markedAudio.get(key)
+    if (previous) clearTimeout(previous.timer)
+    const entry={audio,timer:null}
+    entry.timer=setTimeout(()=>markedAudio.delete(key),markedAudioTtl);entry.timer.unref?.();markedAudio.set(key,entry)
+    return conn.reply(m.chat, 'Audio marcado por 10 minutos. Usa '+usedPrefix+'s2 audio sobre un video, imagen o sticker; se borra al enviarlo.', m)
+  }
+
+  const quoted=m.quoted
+  const useMarkedAudio=/\baudio\b/i.test(String(m.text || '')+' '+String(m.args?.join(' ') || ''))
+  const validTypes=useMarkedAudio?['videoMessage','imageMessage','stickerMessage']:['videoMessage']
+  if (!quoted || !validTypes.includes(quoted.mtype)) return conn.reply(m.chat, useMarkedAudio?'Responde a un video, imagen o sticker con '+usedPrefix+command+' audio; primero marca el audio con '+usedPrefix+'audiosticker.':'Responde a un video con '+usedPrefix+command+' para usar el audio de ese video. Agrega audio para usar una pista marcada.',m)
+  const selected=useMarkedAudio?markedAudio.get(key):null
+  if (useMarkedAudio&&!selected) return conn.reply(m.chat,'No hay audio marcado vigente. Usa '+usedPrefix+'audiosticker y luego '+usedPrefix+command+' audio.',m)
+  const source=await quoted.download()
+  if (!Buffer.isBuffer(source)||!source.length) throw new Error('No se pudo descargar el contenido citado.')
+  const directory=await mkdtemp(path.join(os.tmpdir(),'sticker-audio-'))
+  try {
+    const input=path.join(directory,'source.input'), stickerPath=path.join(directory,'sticker.webp'), audioPath=path.join(directory,'audio.ogg')
+    let sticker, audio=null, isAnimated=false
+    if (quoted.mtype==='videoMessage') {
+      await writeFile(input,source)
+      const sourceHasAudio=await convertVideo(input,stickerPath,audioPath,!selected)
+      isAnimated=true
+      if (selected) { await writeFile(audioPath,selected.audio); audio=selected.audio }
+      else if (sourceHasAudio) audio=await readFile(audioPath)
+      sticker=await readFile(stickerPath)
+    } else if (quoted.mtype==='stickerMessage') {
+      sticker=source;isAnimated=isAnimatedWebP(source);audio=selected.audio
+    } else {
+      await writeFile(input,source)
+      await convertStillSticker(input,stickerPath)
+      sticker=await readFile(stickerPath);audio=selected.audio
+    }
+    if (sticker.length>500*1024) throw new Error('El sticker supera los 500 KB.')
+    if (audio) await sendStickerAudio(conn,m.chat,sticker,audio,m,isAnimated)
+    else await conn.sendMessage(m.chat,{sticker,isAnimated:true},{quoted:m})
+    if (selected) { clearTimeout(selected.timer);markedAudio.delete(key) }
+  } finally { await rm(directory,{recursive:true,force:true}).catch(()=>{}) }
+}
+
+handler.help = ['audiosticker (responde a audio/video)', 's2 (responde a video/GIF)', 's2 audio (usa audio marcado en video/imagen/sticker)']
 handler.tags = ['sticker']
-handler.command = ['s2', 'sticker2']
+handler.command = ['audiosticker', 's2', 'sticker2']
 export default handler

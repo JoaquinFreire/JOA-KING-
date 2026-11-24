@@ -4563,7 +4563,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 
       const balance = Number(current.wallets?.[actor] || 0)
       if (balance < MUDAE_CONFIG.LUCKY_BOX_COST) {
-        return conn.reply(m.chat, `Necesitás al menos ${MUDAE_CONFIG.LUCKY_BOX_COST} ${current.currency.emoji} ${current.currency.name} para abrir la caja.`, m)
+        return conn.reply(m.chat, `No te cobra nada, pero tenes que tener al menos ${MUDAE_CONFIG.LUCKY_BOX_COST} ${current.currency.emoji} ${current.currency.name} para abrir la caja.`, m)
       }
 
       pruneBonusRollCredits(current, actor, now)

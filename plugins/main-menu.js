@@ -137,8 +137,10 @@ let txt = `
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
 > 𓃦 Convertir una imagen/video a sticker
- ✿  *%s2 • %sticker2* + {responder a un video}
-> 𓃦 Crear un sticker animado de hasta 6 segundos; conserva el audio del video como sonido integrado cuando esta presente.
+ ✿  *%s2 • %sticker2* + {responder a un video/GIF}
+> Crear un sticker animado de hasta 10 segundos; integra hasta 4,8 segundos de audio si está disponible.
+ ✿  *%audiosticker* + {responder a un audio; después usar %s2 audio en video/imagen/sticker}
+> Marcar una pista de audio para integrarla en el próximo sticker. Dura 10 minutos, se usa una vez; *%audiosticker borrar* la quita.
  ✿  *%repoststicker • %copiarsticker* + {responder a un sticker}
 > 𓃦 Reenviar el sticker citado conservando su adjunto original.
  ✿  *#toimg • #img* + {citar sticker}

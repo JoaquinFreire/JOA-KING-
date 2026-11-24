@@ -319,8 +319,8 @@ let txt = `
 > ✿ Comandos para *Administradores* de grupos.
  ✿  *#tag • #hidetag • %todos • %invocar • %tagall* + [mensaje]
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
- ✿  *#detect • #alertas* + [enable/disable]
-> 𓃦 Activar/desactivar las alertas de promote/demote
+ ✿  *%on alertas • %off alertas*
+> 𓃦 Avisar cuando alguien entra, sale, cambia de admin o cambia el nombre, foto, enlace o ajustes del grupo.
  ✿  *#antilink • #antienlace* + [enable/disable]
 > 𓃦 Activar/desactivar el antienlace
  ✿  *%off bot • %on bot*
@@ -357,7 +357,7 @@ let txt = `
 > 𓃦 Ver usuarios y chats baneados.
  ✿  *%unban* + <@usuario> | {responder mensaje}
 > 𓃦 Restaurar el acceso a los comandos del bot.
- ✿  *#onlyadmin* + [enable/disable]
+ ✿  *%on onlyadmin • %off onlyadmin*
 > 𓃦 Permitir que solo los administradores puedan utilizar los comandos.
  ✿  *#open • #abrir*
 > 𓃦 Abrir el grupo para que todos los usuarios puedan enviar mensajes.
@@ -437,8 +437,8 @@ let txt = `
 > 𓃦 Consultar perfil, estadísticas y mazo actual de Clash Royale.
  ✿  *%cd • %votarpj <personaje>*
 > 𓃦 Ver cooldowns y votos para habilitar tiradas.
- ✿  *%probabilidad gift [nombre] + subir|bajar*
-> 𓃦 Consultar la probabilidad de gifts y ajustarla (owner).
+ ✿  *%probabilidad gift [nombre] + subir|bajar* · *%probabilidad esfera + subir|bajar*
+> 𓃦 Consultar o ajustar la probabilidad de gifts y esferas (owner).
  ✿  *%adivinarpj*
 > 𓃦 Adiviná el personaje en 10 minutos; quien gane puede volver a votar.
  ✿  *%cambiarpj <tu pj> + <pj ajeno> • %aceptarcambio*
@@ -448,7 +448,7 @@ let txt = `
  ✿  *%personajes [página] [@usuario] • %pjs [página] [@usuario]*
 > 𓃦 Ver tu colección o consultar la de otra persona, en partes de hasta 100 (ej.: *%pjs 2 @usuario*).
  ✿  *%toppj • %gpjs • %verpj <personaje> • %overpj <personaje>*
-> 𓃦 Ver rankings y fichas; %gpjs muestra el top 20 por valor y oculta los GIF no reclamados; %overpj muestra GIF antes del reclamo (owner).
+> 𓃦 Ver rankings y fichas; %gpjs muestra el top 50 por valor y oculta los GIF no reclamados; %overpj muestra GIF antes del reclamo (owner).
  ✿  *%info mudae • %infomudae • %infopj <personaje>*
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
  ✿  *%ainfo <álbum> [página] • %albumespj*

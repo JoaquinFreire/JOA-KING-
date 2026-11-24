@@ -55,8 +55,7 @@ const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
 }
 
 const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
-  const items = []
-  const seen = new Set()
+  const itemsByCommand = new Map()
   const categoryAliases = {
     group: 'groups',
     tool: 'tools',
@@ -81,26 +80,31 @@ const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
       const firstAlias = label.split(/[\u2022\u00b7]/, 1)[0].trim()
       const command = firstAlias.replace(/^[#%!.]+/, '').split(/\s+/, 1)[0]
       if (!command) continue
-      const key = `${command.toLowerCase()}|${categories.join(',')}`
-      if (seen.has(key)) continue
-      seen.add(key)
       const commandPosition = firstAlias.toLowerCase().indexOf(command.toLowerCase())
       const inlineUsage = commandPosition >= 0 ? firstAlias.slice(commandPosition + command.length).trim() : ''
       const usage = inlineUsage || (/\+\s*(.+)$/.exec(label)?.[1] || '').trim()
+      const key = `${command.toLowerCase()}|${usage.toLowerCase()}`
       const aliases = label.split(/[\u2022\u00b7]/).slice(1).map((alias) => alias.split('+')[0].trim()).filter(Boolean)
       const description = descriptions.get(command.toLowerCase()) || String(plugin.description || plugin.desc || '').trim()
-      items.push({
+      const item = {
         label,
         command,
         usage,
         aliases,
         description: description || `Revisa la ficha de ${usedPrefix}help ${command} para ver la forma de uso.`,
-        categories,
-      })
+        // Cada comando aparece en una sola sección aunque el plugin declare
+        // varias etiquetas equivalentes o comparta comandos con otro plugin.
+        categories: [categories[0]],
+      }
+      if (!itemsByCommand.has(key)) itemsByCommand.set(key, item)
+      else {
+        const existing = itemsByCommand.get(key)
+        existing.aliases = [...new Set([...existing.aliases, command, ...aliases])].filter((alias) => alias.toLowerCase() !== existing.command.toLowerCase())
+      }
     }
   }
 
-  return items.sort((left, right) => left.categories[0].localeCompare(right.categories[0], 'es') || left.command.localeCompare(right.command, 'es'))
+  return [...itemsByCommand.values()].sort((left, right) => left.categories[0].localeCompare(right.categories[0], 'es') || left.command.localeCompare(right.command, 'es'))
 }
 
 const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {

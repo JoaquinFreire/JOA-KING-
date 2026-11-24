@@ -8,6 +8,7 @@ const aliases = {
   bye: 'bye',
   despedida: 'bye',
   onlyadmin: 'modoadmin',
+  soloadmin: 'modoadmin',
   alertas: 'detect',
   antienlace: 'antiLink',
   modohorny: 'nsfw',
@@ -39,7 +40,7 @@ return conn.reply(m.chat, enableRoles
 ? '✅ El sistema de roles quedó *activado*. Se restauraron los permisos y restricciones guardados para este grupo.'
 : '✅ El sistema de roles quedó *apagado*. Los roles y sus restricciones quedan inactivos; el bot vuelve a sus permisos normales.', m)
 }
-if (toggleCommand && !['welcome', 'bye'].includes(type)) return
+if (toggleCommand && !['welcome', 'bye', 'modoadmin', 'detect', 'antiLink', 'nsfw', 'economy', 'gacha'].includes(type)) return
 let isEnable = Boolean(chat[type])
 const requestedAction = toggleCommand ? command.toLowerCase() : String(args[0] || '').toLowerCase()
 if (['on', 'enable'].includes(requestedAction)) {
@@ -141,7 +142,7 @@ await global.db.write()
 return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* el aviso de *${type}* para este grupo.`, m)
 }
 
-handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace']
+handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'on onlyadmin', 'off onlyadmin', 'on soloadmin', 'off soloadmin', 'onlyadmin', 'soloadmin', 'on alertas', 'off alertas', 'alertas', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'antilink', 'antienlace']
 handler.tags = ['nable']
-handler.command = ['roles', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
+handler.command = ['roles', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'soloadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
 export default handler

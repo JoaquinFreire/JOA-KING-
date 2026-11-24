@@ -11,7 +11,8 @@ handler.before = async function (m, { conn, participants, groupMetadata, chat })
 if (!m.messageStubType || !m.isGroup) return
 const primaryBot = chat.primaryBot
 if (primaryBot && conn.user.jid !== primaryBot) throw !1
-const users = m.messageStubParameters[0]
+const rawUser = m.messageStubParameters?.[0]
+const users = typeof rawUser === 'string' ? rawUser : rawUser?.phoneNumber || rawUser?.jid || rawUser?.id || rawUser?.lid || ''
 const usuario = await resolveLidToRealJid(m?.sender, conn, m?.chat)
 const groupAdmins = participants.filter(p => p.admin)
 const rcanal = { contextInfo: { externalAdReply: { title: "𐔌 . ⋮ ᗩ ᐯ I Տ O .ᐟ ֹ ₊ ꒱", body: textbot, mediaUrl: null, description: null, previewType: "PHOTO", thumbnail: await (await fetch(icono)).buffer(), sourceUrl: redes, mediaType: 1, renderLargerThumbnail: false }, mentionedJid: null }}
@@ -23,6 +24,24 @@ const newlink = `> ❀ El enlace del grupo ha sido restablecido.\n> ✦ Acción 
 const status = `> ❀ El grupo ha sido ${m.messageStubParameters[0] == 'on' ? '*cerrado*' : '*abierto*'} Por @${usuario.split('@')[0]}\n> ✦ Ahora ${m.messageStubParameters[0] == 'on' ? '*solo admins*' : '*todos*'} pueden enviar mensaje.`
 const admingp = `> ❀ @${users.split('@')[0]} Ahora es admin del grupo.\n> ✦ Acción hecha por:\n> » @${usuario.split('@')[0]}`
 const noadmingp = `> ❀ @${users.split('@')[0]} Deja de ser admin del grupo.\n> ✦ Acción hecha por:\n> » @${usuario.split('@')[0]}`
+const memberChangeTypes = new Set([
+WAMessageStubType.GROUP_PARTICIPANT_ADD,
+WAMessageStubType.GROUP_PARTICIPANT_INVITE,
+WAMessageStubType.GROUP_PARTICIPANT_REMOVE,
+WAMessageStubType.GROUP_PARTICIPANT_LEAVE,
+WAMessageStubType.GROUP_PARTICIPANT_ADD_REQUEST_JOIN,
+])
+if (chat.detect && memberChangeTypes.has(m.messageStubType) && users) {
+const adding = [WAMessageStubType.GROUP_PARTICIPANT_ADD, WAMessageStubType.GROUP_PARTICIPANT_INVITE].includes(m.messageStubType)
+const requesting = m.messageStubType === WAMessageStubType.GROUP_PARTICIPANT_ADD_REQUEST_JOIN
+const text = requesting
+? `> 👋 @${users.split('@')[0]} pidió unirse al grupo.`
+: adding
+? `> 👋 @${users.split('@')[0]} se unió o fue añadido al grupo.`
+: `> 👋 @${users.split('@')[0]} salió o fue quitado del grupo.`
+await this.sendMessage(m.chat, { text, mentions: [users, usuario].filter(Boolean) }, { quoted: null })
+return
+}
 if (chat.detect && m.messageStubType == 2) {
 const uniqid = (m.isGroup ? m.chat : m.sender).split('@')[0]
 const sessionPath = `./${sessions}/`

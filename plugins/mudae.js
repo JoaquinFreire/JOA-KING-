@@ -30,6 +30,9 @@ export const MUDAE_CONFIG = Object.freeze({
   GIFT_ROLL_PROBABILITY: 0.001,
   GIFT_ROLL_PROBABILITY_STEP: 0.0005,
   GIFT_ROLL_PROBABILITY_MAX: 0.01,
+  DRAGON_BALL_ROLL_PROBABILITY: 0.005,
+  DRAGON_BALL_ROLL_PROBABILITY_STEP: 0.001,
+  DRAGON_BALL_ROLL_PROBABILITY_MAX: 0.1,
   GIFT_ROLL_WEIGHT_STEP: 0.2,
   SPELL_CLAIM_COST: 5,
   CLAIM_LIMIT: 2,
@@ -665,6 +668,11 @@ const loadState = async (groupId) => {
       migrated = true
     }
     state.giftRollProbability = Math.min(MUDAE_CONFIG.GIFT_ROLL_PROBABILITY_MAX, Math.max(0, Number(state.giftRollProbability)))
+    if (!Number.isFinite(Number(state.dragonBallRollProbability))) {
+      state.dragonBallRollProbability = MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY
+      migrated = true
+    }
+    state.dragonBallRollProbability = Math.min(MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY_MAX, Math.max(0, Number(state.dragonBallRollProbability)))
     state.currency = {
       name: String(state.currency?.name || 'diamantes').trim().slice(0, 24) || 'diamantes',
       emoji: String(state.currency?.emoji || '💎').trim().slice(0, 32) || '💎',
@@ -2710,6 +2718,24 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if (action === 'probabilidad') {
     const input = normalizeMudaeIdentity(text)
+    const sphereParsed = input.match(/^esfera(?:\s+(.+))?$/)
+    if (sphereParsed) {
+      const adjustment = String(sphereParsed[1] || '').trim().match(/^(?:\+\s*)?(subir|bajar)$/)
+      const direction = adjustment?.[1] || ''
+      if (direction && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo el owner del bot puede cambiar la probabilidad de las esferas.', m)
+      return withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        if (direction) {
+          const change = direction === 'subir' ? MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY_STEP : -MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY_STEP
+          current.dragonBallRollProbability = Math.min(MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY_MAX, Math.max(0,
+            Number(current.dragonBallRollProbability ?? MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY) + change))
+          await saveState(current)
+        }
+        const probability = Number(current.dragonBallRollProbability ?? MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY)
+        const available = current.characters.filter((character) => dragonBallIdSet.has(character.id) && isMudaeRollableCharacter(character) && !character.owner).length
+        return conn.reply(m.chat, `${direction ? `✅ Probabilidad de esfera ${direction === 'subir' ? 'subida' : 'bajada'}.` : '🐉 Probabilidad actual de las esferas:'}\n${(probability * 100).toFixed(2)}% por RW · ${available} esfera(s) disponibles.\n\nUsa *${usedPrefix}probabilidad esfera + subir* o *${usedPrefix}probabilidad esfera + bajar*. Solo el owner puede modificarla.`, m)
+      })
+    }
     const giftParsed = input.match(/^gift(?:\s+(.+))?$/)
     if (giftParsed) {
       let query = String(giftParsed[1] || '').trim()
@@ -3279,7 +3305,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 6 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 20 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos, duracion y quien tiene cada carta.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 6 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos, duracion y quien tiene cada carta.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -4726,9 +4752,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         (rankById.get(second.character.id) ?? Number.MAX_SAFE_INTEGER)
       )
       const totalStandardWeight = weightedCharacters.reduce((total, item) => total + item.weight, 0)
-      const giftRollProbability = getGiftRollProbability(giftCharacters.length, current)
+        const giftRollProbability = getGiftRollProbability(giftCharacters.length, current)
+      const availableDragonBalls = standardCharacters.filter((character) => dragonBallIdSet.has(character.id) && !character.owner)
       let character
-      if (giftCharacters.length && Math.random() < giftRollProbability) {
+      if (availableDragonBalls.length && Math.random() < Number(current.dragonBallRollProbability ?? MUDAE_CONFIG.DRAGON_BALL_ROLL_PROBABILITY)) {
+        character = availableDragonBalls[Math.floor(Math.random() * availableDragonBalls.length)]
+      } else if (giftCharacters.length && Math.random() < giftRollProbability) {
         const weightedGifts = giftCharacters.map((gift) => ({ character: gift, weight: getGiftRollWeight(current, gift) }))
         const totalGiftWeight = weightedGifts.reduce((total, item) => total + item.weight, 0)
         let randomGiftWeight = Math.random() * totalGiftWeight
@@ -5052,14 +5081,14 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   if (action === 'gpjs') {
     const top = [...state.characters]
       .sort((a, b) => Number(b.value || 0) - Number(a.value || 0) || a.name.localeCompare(b.name, 'es'))
-      .slice(0, 20)
+      .slice(0, 50)
     if (!top.length) return conn.reply(m.chat, '🎴 *TODAVÍA NO HAY PERSONAJES*', m)
     const lines = top.map((character, index) => {
       const isLockedGift = !character.owner && (character.isGift || character.mediaType === 'video')
       const label = isLockedGift ? '🔒 *Bloqueado*' : `*${character.name}*`
       return `${index + 1}. ${label} · 💰 ${formatMoney(character.value)} · ${character.owner ? '🔒 Reclamado' : '✨ Disponible'}`
     })
-    return conn.reply(m.chat, `🏆 *TOP 20 PERSONAJES POR VALOR*\n\n${lines.join('\n')}`, m)
+    return conn.reply(m.chat, `🏆 *TOP 50 PERSONAJES POR VALOR*\n\n${lines.join('\n')}`, m)
   }
 
   if (action === 'verhechizo') {
@@ -5287,7 +5316,7 @@ handler.help = [
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'cajam (requiere 50 monedas; una vez cada 6 h)', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario',
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
-  'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
+  'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
   'shenlong libertad <personaje> (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',

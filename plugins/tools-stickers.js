@@ -73,7 +73,7 @@ const expiresAt = markSoundStickerAudio(m.chat, m.sender, audioBuffer)
 await m.react('\u2705')
 return conn.reply(m.chat, 'Audio marcado por 10 minutos. Usa *' + usedPrefix + 's2 audio* sobre un video, imagen o sticker; se consume al enviarlo. Vence ' + new Date(expiresAt).toLocaleTimeString('es-AR') + '.', m)
 }
-case 's2': case 'sticker2': {
+case 's2': case 'sa2': case 'sticker2': {
 const quoted = m.quoted
 const useMarkedAudio = /\baudio\b/i.test(String(text || '') + ' ' + (args || []).join(' '))
 if (!global.support?.ffmpeg) {
@@ -171,7 +171,7 @@ conn.sendMessage(m.chat, { text: `âš ï¸Ž Se ha producido un problema.\n> U
 }}
 
 handler.tags = ['sticker']
-handler.help = ['brat', 'bratv', 'audiosticker (responde a audio/video)', 's2 (responde a video/GIF)', 's2 audio (audio marcado + video/imagen/sticker)', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
-handler.command = ['brat', 'bratv', 'audiosticker', 's2', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
+handler.help = ['brat', 'bratv', 'audiosticker (responde a audio/video)', 's2 (responde a video/GIF)', 's2 audio / sa2 audio (audio marcado + video/imagen/sticker)', 'sa2 (sticker animado con audio AAC)', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
+handler.command = ['brat', 'bratv', 'audiosticker', 's2', 'sa2', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
 
 export default handler

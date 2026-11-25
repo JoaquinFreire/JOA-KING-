@@ -78,6 +78,7 @@ export const MUDAE_CONFIG = Object.freeze({
 const SEARCH_CHARACTER_LIMIT = 100
 const mudaePluginDirectory = path.dirname(fileURLToPath(import.meta.url))
 const SPELL_DURATION_DAY = 24 * 60 * 60 * 1000
+const DRAGON_BALL_SET_DURATION = 2 * 24 * 60 * 60 * 1000
 const SPELL_CARDS = Object.freeze([
   { id: 'spell-boleto-rw', name: '🎟️ Boleto de RW', album: 'Hechizos', value: 1000, effect: 'Suma 5 RW a cada recarga durante 1 día.', usage: 'No requiere comando: se activa automáticamente y suma 5 RW a tus recargas.', spell: 'boleto-rw', image: 'images/spells/boleto-rw.svg' },
   { id: 'spell-reclamo-extra', name: '💗 Reclamo extra', album: 'Hechizos', value: 1000, effect: 'Otorga 1 reclamo cada 12 h durante 1 día.', usage: 'No requiere comando: recibís un reclamo ahora y otro dentro de 12 h; ambos vencen al terminar el día.', spell: 'reclamo-extra', image: 'images/spells/reclamo-extra.svg' },
@@ -206,6 +207,7 @@ let catalogLoad = null
 const DEFAULT_CHARACTER_CREATOR = '5493513117202@s.whatsapp.net'
 const reactionListenerSymbol = Symbol.for('joa-king.mudae.reaction-listener')
 const guessGameTimers = new Map()
+const dragonBallSetTimers = new Map()
 const imageSearchSessions = new Map()
 const localMediaCache = new Map()
 const LOCAL_MEDIA_CACHE_LIMIT = 16 * 1024 * 1024
@@ -269,6 +271,8 @@ const defaultState = (groupId) => ({
   enabledAt: null,
   lastRollAt: 0,
   activeRolls: [],
+  dragonBallSet: null,
+  dragonBallExpiryNotice: null,
   pendingTrade: null,
   guessGame: null,
   createdAt: Date.now(),
@@ -777,6 +781,145 @@ const saveState = async (state) => {
     await fs.unlink(temporaryFile).catch(() => {})
     stateCache.delete(state.groupId)
     throw new Error(`No se pudo guardar el estado de Mudae: ${error.message}`)
+  }
+}
+
+const getDragonBallSetStatus = (state) => {
+  const spheres = dragonBallCharacters.map((sphere) =>
+    state.characters.find((character) => character.id === sphere.id)
+  )
+  const claimed = spheres.filter((sphere) => normalizeJid(sphere?.owner)).length
+  return { spheres, claimed, missing: spheres.length - claimed, complete: spheres.length > 0 && claimed === spheres.length }
+}
+
+const scheduleDragonBallSetExpiry = (conn, groupId, expiresAt) => {
+  const previous = dragonBallSetTimers.get(groupId)
+  if (previous) clearTimeout(previous)
+  if (!Number.isFinite(Number(expiresAt)) || !expiresAt) {
+    dragonBallSetTimers.delete(groupId)
+    return
+  }
+  const timer = setTimeout(() => {
+    dragonBallSetTimers.delete(groupId)
+    void expireDragonBallSet(conn, groupId).catch((error) => {
+      console.error('[MUDAE] No se pudo liberar el set vencido de esferas:', error?.stack || error)
+      scheduleDragonBallSetExpiry(conn, groupId, Date.now() + 60 * 1000)
+    })
+  }, Math.max(0, Number(expiresAt) - Date.now()))
+  timer.unref?.()
+  dragonBallSetTimers.set(groupId, timer)
+}
+
+const sendDragonBallExpiryNotice = async (conn, groupId) => {
+  const state = await loadState(groupId)
+  const notice = state.dragonBallExpiryNotice
+  if (!notice) return false
+  const socket = global.conn?.sendMessage ? global.conn : conn
+  if (!socket?.sendMessage) throw new Error('No hay una conexión de WhatsApp disponible para avisar al grupo.')
+  const mentions = [...new Set((notice.owners || []).map(normalizeJid).filter(Boolean))]
+  await socket.sendMessage(groupId, {
+    text: `🐉⏳ Pasaron 2 días sin invocar a Shenlong. Las siete esferas del dragón quedaron libres y ya pueden reclamarse de nuevo.${mentions.length ? `\n\nLas tenían: ${mentions.map((jid) => `@${jid.split('@')[0]}`).join(', ')}` : ''}`,
+    ...(mentions.length ? { mentions } : {}),
+  })
+  await withGroupLock(groupId, async () => {
+    const current = await loadState(groupId)
+    if (Number(current.dragonBallExpiryNotice?.expiredAt) === Number(notice.expiredAt)) {
+      current.dragonBallExpiryNotice = null
+      await saveState(current)
+    }
+  })
+  return true
+}
+
+const expireDragonBallSet = async (conn, groupId) => {
+  let shouldNotify = false
+  await withGroupLock(groupId, async () => {
+    const state = await loadState(groupId)
+    if (state.dragonBallExpiryNotice) {
+      shouldNotify = true
+      return
+    }
+    const expiry = Number(state.dragonBallSet?.expiresAt || 0)
+    if (!expiry) return
+    if (expiry > Date.now()) {
+      scheduleDragonBallSetExpiry(conn, groupId, expiry)
+      return
+    }
+
+    const { spheres, complete } = getDragonBallSetStatus(state)
+    if (!complete) {
+      state.dragonBallSet = null
+      await saveState(state)
+      return
+    }
+    const owners = [...new Set(spheres.map((sphere) => normalizeJid(sphere?.owner)).filter(Boolean))]
+    for (const sphere of spheres) {
+      sphere.owner = null
+      delete sphere.claimedAt
+      delete sphere.dragonBallClaimedBy
+      delete state.marketplace[sphere.id]
+    }
+    state.activeRolls = state.activeRolls.filter((roll) => !dragonBallIdSet.has(roll.characterId))
+    state.dragonBallSet = null
+    state.dragonBallExpiryNotice = { expiredAt: Date.now(), owners }
+    await saveState(state)
+    shouldNotify = true
+  })
+
+  if (shouldNotify) {
+    try {
+      await sendDragonBallExpiryNotice(conn, groupId)
+    } catch (error) {
+      console.error('[MUDAE] No se pudo enviar el aviso de vencimiento de las esferas:', error?.stack || error)
+      scheduleDragonBallSetExpiry(conn, groupId, Date.now() + 60 * 1000)
+    }
+  }
+}
+
+const refreshDragonBallSetExpiry = async (conn, groupId, state = null) => {
+  const current = state || await loadState(groupId)
+  if (current.dragonBallExpiryNotice) {
+    try {
+      await sendDragonBallExpiryNotice(conn, groupId)
+    } catch (error) {
+      console.error('[MUDAE] El aviso de las esferas sigue pendiente:', error?.message || error)
+      scheduleDragonBallSetExpiry(conn, groupId, Date.now() + 60 * 1000)
+    }
+  }
+  const { complete } = getDragonBallSetStatus(current)
+  if (!complete) {
+    if (current.dragonBallSet) {
+      current.dragonBallSet = null
+      await saveState(current)
+    }
+    scheduleDragonBallSetExpiry(conn, groupId, 0)
+    return
+  }
+  if (!Number.isFinite(Number(current.dragonBallSet?.expiresAt)) || !Number(current.dragonBallSet.expiresAt)) {
+    const startedAt = Date.now()
+    current.dragonBallSet = { startedAt, expiresAt: startedAt + DRAGON_BALL_SET_DURATION }
+    await saveState(current)
+  }
+  const expiresAt = Number(current.dragonBallSet.expiresAt)
+  if (expiresAt <= Date.now()) return expireDragonBallSet(conn, groupId)
+  scheduleDragonBallSetExpiry(conn, groupId, expiresAt)
+}
+
+const restoreDragonBallSetTimers = async (conn) => {
+  try {
+    const files = await fs.readdir(dataDirectory)
+    for (const file of files.filter((name) => /^group-[a-f0-9]+\.json$/i.test(name))) {
+      try {
+        const state = JSON.parse(await fs.readFile(path.join(dataDirectory, file), 'utf8'))
+        if (isGroupJid(state?.groupId) && Array.isArray(state.characters)) {
+          await refreshDragonBallSetExpiry(conn, state.groupId, state)
+        }
+      } catch (error) {
+        console.warn(`[MUDAE] No se pudo restaurar el vencimiento de ${file}:`, error?.message || error)
+      }
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') console.error('[MUDAE] No se pudieron restaurar los vencimientos de esferas:', error?.stack || error)
   }
 }
 
@@ -2555,6 +2698,7 @@ const processReaction = async (conn, update) => {
     }
     state.activeRolls.splice(rollIndex, 1)
     await saveState(state)
+    await refreshDragonBallSetExpiry(conn, groupId, state)
 
     const name = await getDisplayName(conn, userJid)
     await conn.sendMessage(groupId, {
@@ -2585,6 +2729,11 @@ const registerReactionListener = (conn) => {
 const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, usedPrefix, groupMetadata }) => {
   if (!requireGroup(m)) return conn.reply(m.chat, 'Los comandos de Mudae solo funcionan en grupos.', m)
   registerReactionListener(conn)
+  try {
+    await refreshDragonBallSetExpiry(conn, m.chat)
+  } catch (error) {
+    console.error('[MUDAE] No se pudo revisar el vencimiento de las esferas:', error?.stack || error)
+  }
 
   const commandName = String(command || '').toLowerCase()
   const action = commandName === 'wishl' ? 'wishlist'
@@ -2728,6 +2877,9 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         delete sphere.dragonBallClaimedBy
         delete current.marketplace[sphere.id]
       }
+      current.dragonBallSet = null
+      current.dragonBallExpiryNotice = null
+      scheduleDragonBallSetExpiry(conn, m.chat, 0)
       current.activeRolls = current.activeRolls.filter((roll) =>
         roll.characterId !== target.id && !dragonBallIdSet.has(roll.characterId)
       )

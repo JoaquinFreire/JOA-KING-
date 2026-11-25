@@ -137,10 +137,14 @@ let txt = `
 > 𓃦 Establecer el pack y autor por defecto para tus stickers.
  ✿  *#sticker • #s • #wm* + {citar una imagen/video}
 > 𓃦 Convertir una imagen/video a sticker
- ✿  *%s2 • %sticker2* + {responder a un video/GIF}
-> Crear un sticker animado de hasta 10 segundos; integra hasta 4,8 segundos de audio si está disponible.
- ✿  *%audiosticker* + {responder a un audio; después usar %s2 audio en video/imagen/sticker}
+ ✿  *%s2 • %sa2 • %sticker2* + {responder a un video/GIF}
+> Crear un sticker animado de hasta 10 segundos; integra hasta 4,8 segundos de audio AAC si está disponible.
+ ✿  *%audiosticker* + {responder a un audio; después usar %s2 audio o %sa2 audio en video/imagen/sticker}
 > Marcar una pista de audio para integrarla en el próximo sticker. Dura 10 minutos, se usa una vez; *%audiosticker borrar* la quita.
+ ✿  *%stickerreact guardar* + {responder al sticker que querés guardar}
+> Guardar un sticker fijo (owner). Luego respondé al mensaje deseado con *%stickerreact* o *%rst* para agregarlo como reacción nativa. *%stickerreact borrar* lo elimina.
+ ✿  *%add reaccion <palabra o frase>* + {responder a un sticker · admin}
+> Guardar una reacción automática por grupo (hasta 20). *%edit reaccion número + frase* cambia la frase y el sticker; *%del reaccion número* la elimina y *%list reaccion* muestra los números. Coincide sin distinguir mayúsculas ni tildes y solo si el mensaje es exactamente la frase.
  ✿  *%repoststicker • %copiarsticker* + {responder a un sticker}
 > 𓃦 Reenviar el sticker citado conservando su adjunto original.
  ✿  *#toimg • #img* + {citar sticker}

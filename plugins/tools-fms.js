@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { getStickerMetadata, sticker } from '../lib/sticker.js'
+import { getStickerMetadata, parseStickerFraming, sticker } from '../lib/sticker.js'
 
 const QUOTE_API = 'https://bot.lyo.su/quote/generate'
 const FALLBACK_AVATAR = 'https://telegra.ph/file/a2ae6cbfa40f6eeea0cf1.jpg'
@@ -36,7 +36,8 @@ const getQuotedText = (quoted) =>
 const handler = async (m, { conn, text, args }) => {
   const quoted = m.quoted
   const quoteText = args?.join(' ').trim() || String(text || '').trim()
-  const messageText = quoteText || String(getQuotedText(quoted)).trim() || 'HOLA'
+  const parsedText = parseStickerFraming(quoteText)
+  const messageText = parsedText.text || String(getQuotedText(quoted)).trim() || 'HOLA'
   if (messageText.length > MAX_TEXT_LENGTH) {
     return conn.reply(m.chat, `El texto no puede superar los ${MAX_TEXT_LENGTH} caracteres.`, m)
   }
@@ -83,7 +84,9 @@ const handler = async (m, { conn, text, args }) => {
       image,
       false,
       packname,
-      author
+      author,
+      [''],
+      parsedText.framing
     )
     if (!webpSticker) throw new Error('No se pudo convertir la imagen en sticker.')
     return conn.sendMessage(m.chat, { sticker: webpSticker }, { quoted: m })
@@ -93,7 +96,7 @@ const handler = async (m, { conn, text, args }) => {
   }
 }
 
-handler.help = ['fms [texto]']
+handler.help = ['fms [texto] [+ cuadro [+ arriba|centro|abajo]]']
 handler.tags = ['sticker']
 handler.command = ['fms']
 

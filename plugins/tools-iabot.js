@@ -4,8 +4,8 @@ const BOT_INFO = {
   nombre: "✿JOA-KING✿",
   version: "^1.8.2|Latest",
   libreria: "Baileys Multi Device",
-  desarrollador: "JoaquinFreire (Joaquin.F)",
-  moneda: "kingcoins",
+  desarrollador: "@joako_freire (Joaquin.F)",
+  moneda: "pesos",
   owner: "5493513117202",
   tipo: "WhatsApp Multi Device",
   subbots: true,
@@ -39,7 +39,7 @@ const RESTRICCIONES = {
 const FAQ = [
   {
     q: ["qué eres", "quién eres", "qué sos", "quién sos", "qué es joa-king", "qué bot es este"],
-    a: "Che, soy *✿JOA-KING✿*, un bot de WhatsApp Multi Device creado por *JoaquinFreire*. Estoy basado en Baileys y ando en la versión *^1.8.2|Latest*. Te mando files, música, videos, gacha, juegos de rol y más, todo con buena onda argentina. 🇦🇷"
+    a: "Che, soy *✿JOA-KING✿*, un bot de WhatsApp Multi Device creado por *Joaquin Freire*. Estoy basado en Baileys y ando en la versión *^1.8.2|Latest*. Te mando files, música, videos, gacha, juegos de rol y más, todo con buena onda argentina. 🇦🇷"
   },
   {
     q: ["qué puedo hacer", "qué funciones tenés", "qué comandos hay", "qué se puede hacer", "menú completo", "todo lo que tenés"],
@@ -51,7 +51,7 @@ const FAQ = [
   },
   {
     q: ["quién es el dueño", "quién es el owner", "quién te creó", "quién es el creador"],
-    a: "El dueño de todo este quilombo es *JoaquinFreire* (Joaquin.F), número *5493513117202*. Él es el que manda, el que configura y el que puede usar comandos de owner."
+    a: "El dueño de todo este quilombo es *Joaquin Freire* (Joaquin.F), número *5493513117202*. Él es el que manda, el que configura y el que puede usar comandos de owner."
   },
   {
     q: ["qué son los kingcoins", "qué es la moneda", "cómo gano kingcoins"],

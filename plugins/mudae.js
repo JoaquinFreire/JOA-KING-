@@ -87,7 +87,7 @@ const SPELL_CARDS = Object.freeze([
   { id: 'spell-recompensa-claim', name: '🪙 Recompensa por claim', album: 'Hechizos', value: 1000, effect: 'Recibís 10 monedas por cada personaje reclamado durante 12 h.', usage: 'No requiere comando: recibís las monedas automáticamente al reclamar personajes durante 12 h.', spell: 'recompensa-claim', image: 'images/spells/recompensa-claim.svg' },
   { id: 'spell-robarvalor', name: '💎 Robo de valor', album: 'Hechizos', value: 1000, effect: 'Traslada 167 de valor entre personajes; un uso en 1 día.', usage: 'Usalo con %robarvalor <personaje ajeno> + <personaje tuyo>.', spell: 'robarvalor', image: 'images/spells/robarvalor.svg' },
   { id: 'spell-anticlaim', name: '🛡️ Amuleto anticlaim', album: 'Hechizos', value: 1000, effect: 'Protege tus deseados de reclamos ajenos durante 3 h.', usage: 'No requiere comando: agregá personajes a tu wishlist con %wish <personaje>; el amuleto los protege automáticamente.', spell: 'anticlaim', image: 'images/spells/anticlaim.svg' },
-  { id: 'spell-iman-album', name: '🧲 Imán de álbum', album: 'Hechizos', value: 1000, effect: 'Aumenta 15% la probabilidad de un álbum durante 1 día.', usage: 'Elegí el álbum con %imanalb <álbum>.', spell: 'iman-album', image: 'images/spells/iman-album.svg' },
+  { id: 'spell-iman-album', name: '🧲 Imán de álbum', album: 'Hechizos', value: 1000, effect: 'Quintuplica la probabilidad de un álbum durante 1 día.', usage: 'Elegí el álbum con %imanalb <álbum>.', spell: 'iman-album', image: 'images/spells/iman-album.svg' },
   { id: 'spell-robarmoneda', name: '🪙 Robo de monedas', album: 'Hechizos', value: 1000, effect: 'Permite robar 45 monedas; un uso en 1 día.', usage: 'Usalo con %robarmoneda @persona.', spell: 'robarmoneda', image: 'images/spells/robarmoneda.svg' },
   { id: 'spell-embrujar', name: '🌑 Embrujo de RW', album: 'Hechizos', value: 1000, effect: 'Impide que una persona tire RW durante 1 h; un uso en 1 día.', usage: 'Usalo con %embrujar @persona.', spell: 'embrujar', image: 'images/spells/embrujar.svg' },
 ])
@@ -2752,6 +2752,44 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     return ownerAccess
   }
 
+  if (action === 'omoverpj') {
+    const phoneJid = await resolvePhoneJid(conn, m.chat, actor)
+    if (getPhoneNumber(phoneJid || actor) !== '5493513117202') {
+      return conn.reply(m.chat, 'Solo el owner principal +5493513117202 puede mover personajes con este comando.', m)
+    }
+    const textWithoutRecipient = String(text || '').replace(/@\d{7,16}/g, '').replace(/\+\s*$/g, '').trim()
+    const parts = parseMudaeParts(textWithoutRecipient, 2)
+    if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}omoverpj <álbum> + <personaje> [@persona]\nSi no mencionás a nadie, el personaje se mueve a tu cuenta.`, m)
+    const mentions = await getMentionedJids(m, conn, text)
+    const textualMention = /@(\d{7,16})/.exec(String(text || ''))?.[1]
+    const recipient = normalizeJid(mentions[0] || (textualMention ? `${textualMention}@s.whatsapp.net` : actor))
+    if (!recipient) return conn.reply(m.chat, 'No pude identificar a quién asignar el personaje.', m)
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const matches = current.characters.filter((item) =>
+        normalizeMudaeIdentity(item.album) === normalizeMudaeIdentity(parts[0]) &&
+        normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(parts[1])
+      )
+      if (matches.length > 1) return conn.reply(m.chat, 'Hay personajes repetidos en ese álbum; no cambié ningún propietario.', m)
+      const character = matches[0]
+      if (!character) {
+        return conn.reply(m.chat, `No encontré *${parts[1]}* en el álbum *${parts[0]}* de este grupo.`, m)
+      }
+      character.owner = recipient
+      character.claimedAt = Date.now()
+      delete current.marketplace[character.id]
+      current.activeRolls = current.activeRolls.filter((roll) => roll.characterId !== character.id)
+      await saveState(current)
+      return conn.sendMessage(m.chat, {
+        text: `🛠️ *PERSONAJE MOVIDO*\n🎴 *${character.name}* — ${character.album}\n👑 Ahora pertenece a @${recipient.split('@')[0]}.`,
+        mentions: [recipient],
+      }, { quoted: m })
+    }).catch((error) => {
+      console.error('[MUDAE] No se pudo mover el personaje:', error?.stack || error)
+      return conn.reply(m.chat, `No se pudo mover el personaje.\n> ${error.message}`, m)
+    })
+  }
+
   if (action === 'addimgdragon') {
     if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner puede cambiar las imágenes de las esferas del dragón.', m)
     const number = /^([1-7])$/.exec(String(text || '').trim())?.[1]
@@ -3030,7 +3068,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         .reduce((total, character) => total + getRollWeight(rankById.get(character.id)) *
           (!normalizeJid(character.owner) ? unclaimedBoost : 1) *
           (radar?.jid === actor && current.users?.[actor]?.wishlist?.includes(character.id) ? 1.3 : 1) *
-          (magnet?.jid === actor && normalizeMudaeIdentity(magnet.album) === normalizeMudaeIdentity(character.album) ? 1.15 : 1), 0)
+          (magnet?.jid === actor && normalizeMudaeIdentity(magnet.album) === normalizeMudaeIdentity(character.album) ? 5 : 1), 0)
       const spellWeight = spells.reduce((total, spell) => total + getSpellRollWeight(current, spell), 0)
       const giftCount = current.characters.filter((character) => !activeIds.has(character.id) && (character.isGift || character.mediaType === 'video')).length
       const estimatedChance = regularWeight + spellWeight > 0
@@ -3248,7 +3286,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         if (!match) return conn.reply(m.chat, `Uso: ${usedPrefix}imanalb <álbum existente>. Consultá %albumespj.`, m)
         holder.album = match
         await saveState(current)
-        return conn.reply(m.chat, `🧲 *${match}* quedó imantado: +15% de probabilidad durante 1 día.`, m)
+        return conn.reply(m.chat, `🧲 *${match}* quedó imantado: probabilidad quintuplicada durante 1 día.`, m)
       }
       if (action === 'robarvalor') {
         const [sourceQuery, targetQuery] = String(text || '').split('+').map((part) => part.trim())
@@ -5134,7 +5172,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         weight: (isSpellCard(character) ? getSpellRollWeight(current, character) : getRollWeight(rankById.get(character.id))) *
           (!isSpellCard(character) && !normalizeJid(character.owner) ? unclaimedWeightBoost : 1) *
           (getActiveSpellHolder(current, 'spell-radar-deseo', now)?.jid === actor && current.users?.[actor]?.wishlist?.includes(character.id) ? 1.3 : 1) *
-          (getActiveSpellHolder(current, 'spell-iman-album', now)?.jid === actor && normalizeMudaeIdentity(getActiveSpellHolder(current, 'spell-iman-album', now)?.album) === normalizeMudaeIdentity(character.album) ? 1.15 : 1),
+          (getActiveSpellHolder(current, 'spell-iman-album', now)?.jid === actor && normalizeMudaeIdentity(getActiveSpellHolder(current, 'spell-iman-album', now)?.album) === normalizeMudaeIdentity(character.album) ? 5 : 1),
       })).sort((first, second) =>
         (rankById.get(first.character.id) ?? Number.MAX_SAFE_INTEGER) -
         (rankById.get(second.character.id) ?? Number.MAX_SAFE_INTEGER)
@@ -5211,7 +5249,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         isMutedOwnerAlias(jid) ? ownerDisplay.label : `@${jid.split('@')[0]}`
       ))
       const wishLine = visibleWishers.length
-        ? `\n💖 *Deseado por:* ${visibleWishers.join(', ')}`
+        ? `\n✨💖 *Deseado por:* ${visibleWishers.join(' · ')} 💖✨`
         : ''
       const ownershipLine = owner
         ? `\n👑 *Reclamado por:* ${mutedOwner ? ownerDisplay.label : `@${owner.split('@')[0]}`}\n🚫 Personaje ya reclamado.`
@@ -5711,7 +5749,7 @@ handler.help = [
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish',
-  'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>',
+  'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>', 'omoverpj <álbum> + <personaje> [@persona] (owner principal)',
 ]
 handler.tags = ['mudae']
 handler.command = [
@@ -5721,7 +5759,7 @@ handler.command = [
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
-  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad', 'penelizar', 'delpena',
+  'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad', 'penelizar', 'delpena', 'omoverpj',
 ]
 handler.group = true
 handler.getEnabledState = async (groupId) => Boolean((await loadState(groupId)).enabled)

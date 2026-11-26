@@ -1,4 +1,4 @@
-import { getStickerMetadata, sticker } from '../lib/sticker.js'
+import { getStickerMetadata, parseStickerFraming, sticker } from '../lib/sticker.js'
 
 const allowedZooms = new Set(Array.from({ length: 10 }, (_, index) => (index + 1) * 20))
 export const parseStickerOptions = (args) => {
@@ -13,7 +13,8 @@ export const parseStickerOptions = (args) => {
 let handler = async (m, { conn, args }) => {
   let stickerBuffer = false
   try {
-    const { zoom, text } = parseStickerOptions(args)
+    const { zoom, text: rawText } = parseStickerOptions(args)
+    const { text, framing } = parseStickerFraming(rawText)
     const { packname, author } = await getStickerMetadata(m, conn)
     const quoted = m.quoted || m
     const mime = (quoted.msg || quoted).mimetype || quoted.mediaType || ''
@@ -32,7 +33,7 @@ let handler = async (m, { conn, args }) => {
         metadata[0] || packname,
         metadata[1] || author,
         [""],
-        { zoom }
+        { zoom, ...framing }
       )
     } else {
       const url = text.split(/\s+/)[0]
@@ -40,7 +41,7 @@ let handler = async (m, { conn, args }) => {
         return conn.reply(m.chat, '❀ Por favor, envía una *imagen* o *video* para hacer un sticker.', m)
       }
       await m.react('🕓')
-      stickerBuffer = await sticker(false, url, packname, author, [""], { zoom })
+      stickerBuffer = await sticker(false, url, packname, author, [""], { zoom, ...framing })
     }
 
     if (!Buffer.isBuffer(stickerBuffer)) throw new Error('No se pudo convertir el archivo en sticker.')
@@ -52,7 +53,7 @@ let handler = async (m, { conn, args }) => {
   }
 }
 
-handler.help = ['sticker [zoom%]']
+handler.help = ['sticker [zoom%] [+ cuadro [+ arriba|centro|abajo]]']
 handler.tags = ['sticker']
 handler.command = ['s', 'sticker']
 

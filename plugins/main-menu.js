@@ -81,11 +81,35 @@ let txt = `
 > 𓃦 Cambiar el nombre de usuario
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
+╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('STICKER')}✰*.:｡✧*.｡:｡*.｡✱ ───
+> Comandos para crear, editar y compartir stickers.
+ ✿  *#editmeta* + [autor] | [pack] • *#delmeta*
+> Cambiar o restablecer el pack y autor por defecto.
+ ✿  *#sticker • #s • #wm* + {citar imagen/video}
+> Convertir una imagen o video a sticker.
+ ✿  *%s2 • %sa2 • %sticker2* + {responder a video/GIF}
+> Crear un sticker animado de hasta 10 segundos.
+ ✿  *%audiosticker* + {responder a un audio/video}
+> Marcar una pista por 5 minutos; se usa una vez.
+ ✿  *%sa2 audio • %sa3 audio* + {video, imagen o sticker citado}
+> Crear stickers sonoros; SA2 es premium y SA3 no.
+ ✿  *+ cuadro [+ arriba|centro|abajo]* al final de un comando compatible
+> Recortar el medio a un sticker cuadrado; si omitís la posición, usa el centro.
+ ✿  *%stickerreact • %rst • %add reaccion • %edit reaccion • %del reaccion • %list reaccion*
+> Guardar stickers como reacciones automáticas o nativas.
+ ✿  *%repoststicker • %copiarsticker • #toimg • #img • #take • #wm*
+> Reenviar, convertir o cambiar el pack de un sticker.
+ ✿  *#brat • #bratv • #qc • #emojimix • .fms*
+> Crear stickers con texto, emojis o diseño de mensaje.
+╰×…───────────────────────────────
+
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('UTILITIES')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Comandos de *Útilidades*.
  ✿  *#help • #menu*
 > 𓃦 Ver el menú de comandos.
  ✿  *#menu <sección>*
+ ✿  *%uactualizacion*
+> Ver las últimas novedades del bot.
 > 𓃦 Ver una parte del menú, por ejemplo *#menu descargar* o *#menu mudae*.
  ✿  *#sc • #script*
 > 𓃦 Link del repositorio oficial del Bot.
@@ -95,8 +119,6 @@ let txt = `
 > 𓃦 Reportar fallas o problemas del bot.
  ✿  *#calcular • #cal*
 > 𓃦 Calcular tipos de ecuaciones.
- ✿  *#delmeta*
-> 𓃦 Restablecer el pack y autor por defecto para tus stickers.
  ✿  *#getpic • #pfp* + [@usuario]
 > 𓃦 Ver la foto de perfil de un usuario.
  ✿  *#say* + [texto]
@@ -133,28 +155,8 @@ let txt = `
 > 𓃦 Recuperar en el grupo destino los mensajes borrados en este grupo, con el nombre del grupo y de quien lo borró (admin).
  ✿  *%set antideleteprivate • %info antideleteprivate*
 > 𓃦 Usá %set dentro del grupo donde querés recibirlos; %info muestra el destino. Luego activá antidelete private en cada grupo vigilado (owner).
- ✿  *#editmeta* + [autor] | [pack] • *#edit meta* + [autor] | [pack]
-> 𓃦 Establecer el pack y autor por defecto para tus stickers.
- ✿  *#sticker • #s • #wm* + {citar una imagen/video}
-> 𓃦 Convertir una imagen/video a sticker
- ✿  *%s2 • %sa2 • %sticker2* + {responder a un video/GIF}
-> Crear un sticker animado de hasta 10 segundos; integra hasta 4,8 segundos de audio AAC si está disponible.
- ✿  *%audiosticker* + {responder a un audio; después usar %s2 audio o %sa2 audio en video/imagen/sticker}
-> Marcar una pista de audio para integrarla en el próximo sticker. Dura 10 minutos, se usa una vez; *%audiosticker borrar* la quita.
- ✿  *%stickerreact guardar* + {responder al sticker que querés guardar}
-> Guardar un sticker fijo (owner). Luego respondé al mensaje deseado con *%stickerreact* o *%rst* para agregarlo como reacción nativa. *%stickerreact borrar* lo elimina.
- ✿  *%add reaccion <palabra o frase>* + {responder a un sticker · admin}
-> Guardar una reacción automática por grupo (hasta 20). *%edit reaccion número + frase* cambia la frase y el sticker; *%del reaccion número* la elimina y *%list reaccion* muestra los números. Coincide sin distinguir mayúsculas ni tildes y solo si el mensaje es exactamente la frase.
- ✿  *%repoststicker • %copiarsticker* + {responder a un sticker}
-> 𓃦 Reenviar el sticker citado conservando su adjunto original.
- ✿  *#toimg • #img* + {citar sticker}
-> 𓃦 Convertir un sticker/imagen de una vista a imagen.
  ✿  *%leerqr* + {imagen con QR} • *%createqr* + [texto o enlace]
 > 𓃦 Leer el contenido de un QR o crear un código QR como imagen.
- ✿  *#brat* • *#bratv* • *#qc* • *#emojimix*
-> 𓃦 Crear stickers con texto.
- ✿  *.fms [texto]*
-> 𓃦 Crear un sticker con diseño de mensaje de WhatsApp; también puedes responder a un mensaje.
  ✿  *#gitclone* + [Link]
 > 𓃦 Descargar un repositorio de Github.
  ✿  *#enhance • #remini • #hd*
@@ -609,6 +611,8 @@ const requestedSection = Array.isArray(args) ? args.join(' ').trim().toLowerCase
 if (requestedSection) {
 const sectionAliases = {
 descargar: 'DESCARGAS',
+sticker: 'STICKER',
+stickers: 'STICKER',
 descargas: 'DESCARGAS',
 download: 'DESCARGAS',
 downloads: 'DESCARGAS',
@@ -636,7 +640,7 @@ const sectionName = sectionAliases[requestedSection]
 if (!sectionName) {
 return conn.reply(
   m.chat,
-  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor* o *${usedPrefix}menu mudae*.`,
+  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sticker*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor* o *${usedPrefix}menu mudae*.`,
   m
 )
 }

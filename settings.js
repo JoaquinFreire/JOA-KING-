@@ -57,10 +57,10 @@ global.JoaKingSubBots = true
 
 global.botname = "✿JOA-KING✿"
 global.textbot = "✿JOA-KING✿ "
-global.dev = "JoaquinFreire"
+global.dev = "@joako_freire"
 global.author = "Joaquin.F"
 global.etiqueta = ""
-global.currency = "kingcoins"
+global.currency = "pesos"
 global.banner = "https://qu.ax/x/LGStZ.jpg"
 global.icono = "https://qu.ax/x/nfiZd.png"
 const catalogoPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib', 'catalogo.jpg')

@@ -1,10 +1,12 @@
-﻿import { getStickerMetadata, sticker, addExif } from '../lib/sticker.js'
+﻿import { getStickerMetadata, parseStickerFraming, sticker, addExif } from '../lib/sticker.js'
 import { clearMarkedSoundStickerAudio, extractSoundStickerAudio, getMarkedSoundStickerAudio, isAnimatedStickerWebP, markSoundStickerAudio, normalizeSoundStickerAudio, sendSoundSticker } from '../lib/sound-sticker.js'
 import { fileTypeFromBuffer } from 'file-type'
 import axios from 'axios'
 import fetch from 'node-fetch'
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+const soundStickerCooldowns = new Map()
+const SOUND_STICKER_COOLDOWNS = { sa2: 3 * 60 * 1000, sa3: 2 * 60 * 1000 }
 const fetchSticker = async (text, attempt = 1) => {
 try {
 const response = await axios.get(`https://skyzxu-brat.hf.space/brat`, { params: { text }, responseType: 'arraybuffer' })
@@ -30,10 +32,12 @@ const { packname: texto1, author: texto2 } = await getStickerMetadata(m, conn)
 switch (command) {
 case 'brat': {
 text = m.quoted?.text || text
+const { text: stickerText, framing } = parseStickerFraming(text)
+text = stickerText
 if (!text) return conn.sendMessage(m.chat, { text: 'â€ Por favor, responde a un mensaje o ingresa un texto para crear el Sticker.' }, { quoted: m })
 await m.react('ðŸ•’')
 const buffer = await fetchSticker(text)
-const stiker = await sticker(buffer, false, texto1, texto2)
+const stiker = await sticker(buffer, false, texto1, texto2, [''], framing)
 if (!stiker) throw new Error('ê•¥ No se pudo generar el sticker.')
 await conn.sendFile(m.chat, stiker, 'sticker.webp', '', m)
 await m.react('âœ”ï¸')
@@ -41,10 +45,12 @@ break
 }
 case 'bratv': {
 text = m.quoted?.text || text
+const { text: stickerText, framing } = parseStickerFraming(text)
+text = stickerText
 if (!text) return conn.sendMessage(m.chat, { text: 'â€ Por favor, responde a un mensaje o ingresa un texto para crear el Sticker.' }, { quoted: m })
 await m.react('ðŸ•’')
 const videoBuffer = await fetchStickerVideo(text)
-const stickerBuffer = await sticker(videoBuffer, null, texto1, texto2)
+const stickerBuffer = await sticker(videoBuffer, null, texto1, texto2, [''], framing)
 await conn.sendMessage(m.chat, { sticker: stickerBuffer }, { quoted: m })
 await m.react('âœ”ï¸')
 break
@@ -56,7 +62,7 @@ return conn.reply(m.chat, cleared ? 'Listo, borre el audio marcado.' : 'No tenia
 }
 const quoted = m.quoted
 if (!quoted || !['audioMessage', 'videoMessage'].includes(quoted.mtype)) {
-return conn.reply(m.chat, 'Responde a un audio (o video) con *' + usedPrefix + 'audiosticker*. Despues usa *' + usedPrefix + 's2 audio* sobre un video, imagen o sticker. Dura 10 minutos y se usa una vez.', m)
+ return conn.reply(m.chat, 'Responde a un audio (o video) con *' + usedPrefix + 'audiosticker*. Despues usa *' + usedPrefix + 'sa2 audio* o *' + usedPrefix + 'sa3 audio* sobre un video, imagen o sticker. Dura 5 minutos y se usa una vez.', m)
 }
 await m.react('\u23F3')
 const source = await quoted.download()
@@ -71,11 +77,13 @@ audioBuffer = await normalizeSoundStickerAudio(source, { ext: type?.ext || 'ogg'
 }
 const expiresAt = markSoundStickerAudio(m.chat, m.sender, audioBuffer)
 await m.react('\u2705')
-return conn.reply(m.chat, 'Audio marcado por 10 minutos. Usa *' + usedPrefix + 's2 audio* sobre un video, imagen o sticker; se consume al enviarlo. Vence ' + new Date(expiresAt).toLocaleTimeString('es-AR') + '.', m)
+return conn.reply(m.chat, 'Audio marcado por 5 minutos. Usa *' + usedPrefix + 'sa2 audio* o *' + usedPrefix + 'sa3 audio* sobre un video, imagen o sticker; se consume al enviarlo. Vence ' + new Date(expiresAt).toLocaleTimeString('es-AR') + '.', m)
 }
-case 's2': case 'sa2': case 'sticker2': {
+case 's2': case 'sa2': case 'sa3': case 'sticker2': {
 const quoted = m.quoted
 const useMarkedAudio = /\baudio\b/i.test(String(text || '') + ' ' + (args || []).join(' '))
+const soundStickerType = command === 'sa3' ? 'sa3' : command === 'sa2' ? 'sa2' : null
+const { framing } = parseStickerFraming(text)
 if (!global.support?.ffmpeg) {
 return conn.reply(m.chat, 'No esta disponible FFmpeg, que hace falta para crear stickers.', m)
 }
@@ -89,6 +97,13 @@ const markedAudio = useMarkedAudio ? getMarkedSoundStickerAudio(m.chat, m.sender
 if (useMarkedAudio && !markedAudio) {
 return conn.reply(m.chat, 'No hay un audio marcado vigente. Usa *' + usedPrefix + 'audiosticker* y despues *' + usedPrefix + command + ' audio*.', m)
 }
+const cooldownKey = soundStickerType ? `${m.chat}:${m.sender}:${soundStickerType}` : null
+const cooldownMs = soundStickerType ? SOUND_STICKER_COOLDOWNS[soundStickerType] : 0
+const cooldownExpiresAt = cooldownKey ? Number(soundStickerCooldowns.get(cooldownKey) || 0) : 0
+if (cooldownExpiresAt > Date.now()) {
+const remaining = Math.ceil((cooldownExpiresAt - Date.now()) / 1000)
+return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(remaining / 60)} min antes de volver a crear un ${soundStickerType.toUpperCase()}.`, m)
+}
 await m.react('\u23F3')
 const sourceBuffer = await quoted.download()
 if (!Buffer.isBuffer(sourceBuffer) || !sourceBuffer.length) throw new Error('No pude descargar el contenido citado.')
@@ -98,7 +113,7 @@ let isAnimated = false
 if (quoted.mtype === 'videoMessage') {
 const [sourceAudio, convertedSticker] = await Promise.all([
 useMarkedAudio ? Promise.resolve(markedAudio) : extractSoundStickerAudio(sourceBuffer),
-sticker(sourceBuffer, null, texto1, texto2, [''], { duration: 10, fps: 8, quality: 30, maxSize: 500 * 1024 })
+sticker(sourceBuffer, null, texto1, texto2, [''], { duration: 10, fps: 8, quality: 30, maxSize: 500 * 1024, ...framing })
 ])
 audioBuffer = sourceAudio
 stickerBuffer = convertedSticker
@@ -106,14 +121,28 @@ isAnimated = true
 } else if (quoted.mtype === 'stickerMessage') {
 stickerBuffer = sourceBuffer
 isAnimated = isAnimatedStickerWebP(stickerBuffer)
+if (framing.square) {
+try {
+const cropped = await sticker(sourceBuffer, null, texto1, texto2, [''], { duration: 10, fps: 8, quality: 30, maxSize: 500 * 1024, ...framing })
+if (Buffer.isBuffer(cropped) && cropped.length && (!isAnimated || isAnimatedStickerWebP(cropped))) stickerBuffer = cropped
+} catch {}
+}
 } else {
-stickerBuffer = await sticker(sourceBuffer, null, texto1, texto2, [''], { quality: 55, maxSize: 500 * 1024 })
+stickerBuffer = await sticker(sourceBuffer, null, texto1, texto2, [''], { quality: 55, maxSize: 500 * 1024, ...framing })
 }
 if (!Buffer.isBuffer(stickerBuffer) || !stickerBuffer.length) throw new Error('No se pudo preparar el sticker citado.')
 if (stickerBuffer.length > 500 * 1024) throw new Error('El sticker supera los 500 KB.')
 if (audioBuffer) {
-await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m, isAnimated })
+await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m, isAnimated, premium: soundStickerType !== 'sa3' })
 if (useMarkedAudio) clearMarkedSoundStickerAudio(m.chat, m.sender)
+if (cooldownKey) {
+const expiresAt = Date.now() + cooldownMs
+soundStickerCooldowns.set(cooldownKey, expiresAt)
+const timer = setTimeout(() => {
+if (soundStickerCooldowns.get(cooldownKey) === expiresAt) soundStickerCooldowns.delete(cooldownKey)
+}, cooldownMs)
+timer.unref?.()
+}
 } else {
 await conn.sendMessage(m.chat, { sticker: stickerBuffer, isAnimated: true }, { quoted: m })
 }
@@ -121,13 +150,14 @@ await m.react('\u2705')
 break
 }
 case 'emojimix': {
+const parsedEmojiText = parseStickerFraming(text)
 if (!args[0]) return m.reply(`â€ Ingresa 2 emojis para combinar.\n> Ejemplo: *${usedPrefix + command}* ðŸ‘»+ðŸ‘€`)
-let [emoji1, emoji2] = text.split`+`
+let [emoji1, emoji2] = parsedEmojiText.text.split`+`
 await m.react('ðŸ•’')
 const res = await fetchJson(`https://tenor.googleapis.com/v2/featured?key=AIzaSyAyimkuYQYF_FXVALexPuGQctUWRURdCYQ&contentfilter=high&media_filter=png_transparent&component=proactive&collection=emoji_kitchen_v5&q=${encodeURIComponent(emoji1)}_${encodeURIComponent(emoji2)}`)
 if (!res.results || res.results.length === 0) throw new Error('ê•¥ No se encontraron stickers para esos emojis.')
 for (let result of res.results) {
-let stiker = await sticker(false, result.url, texto1, texto2)
+let stiker = await sticker(false, result.url, texto1, texto2, [''], parsedEmojiText.framing)
 await conn.sendFile(m.chat, stiker, null, { asSticker: true }, m)
 }
 await m.react('âœ”ï¸')
@@ -135,6 +165,8 @@ break
 }
 case 'qc': {
 let textFinal = args.join(' ') || m.quoted?.text
+const parsedText = parseStickerFraming(textFinal)
+textFinal = parsedText.text
 if (!textFinal) return conn.reply(m.chat, `â€ Ingresa un texto para crear el sticker.`, m)
 let target = m.quoted ? await m.quoted.sender : m.sender
 const pp = await conn.profilePictureUrl(target).catch((_) => 'https://telegra.ph/file/24fa902ead26340f3df2c.png')
@@ -146,7 +178,7 @@ await m.react('ðŸ•’')
 const quoteObj = { type: 'quote', format: 'png', backgroundColor: '#000000', width: 512, height: 768, scale: 2, messages: [{ entities: [], avatar: true, from: { id: 1, name: nombre, photo: { url: pp } }, text: frase, replyMessage: {} }]}
 const json = await axios.post('https://bot.lyo.su/quote/generate', quoteObj, { headers: { 'Content-Type': 'application/json' }})
 const buffer = Buffer.from(json.data.result.image, 'base64')
-const stiker = await sticker(buffer, false, texto1, texto2)
+const stiker = await sticker(buffer, false, texto1, texto2, [''], parsedText.framing)
 if (stiker) {
 await m.react('âœ”ï¸')
 await conn.sendFile(m.chat, stiker, 'sticker.webp', '', m)
@@ -171,7 +203,7 @@ conn.sendMessage(m.chat, { text: `âš ï¸Ž Se ha producido un problema.\n> U
 }}
 
 handler.tags = ['sticker']
-handler.help = ['brat', 'bratv', 'audiosticker (responde a audio/video)', 's2 (responde a video/GIF)', 's2 audio / sa2 audio (audio marcado + video/imagen/sticker)', 'sa2 (sticker animado con audio AAC)', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
-handler.command = ['brat', 'bratv', 'audiosticker', 's2', 'sa2', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
+handler.help = ['brat', 'bratv', 'audiosticker (responde a audio/video; dura 5 min)', 's2 (responde a video/GIF)', 'sa2 (sticker con audio premium; espera 3 min)', 'sa3 (sticker con audio sin premium; espera 2 min)', 'sa2 audio / sa3 audio (audio marcado + video/imagen/sticker)', 'agrega + cuadro [+ arriba|centro|abajo] a s, s2, sa2, sa3, qc, brat, bratv o emojimix', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
+handler.command = ['brat', 'bratv', 'audiosticker', 's2', 'sa2', 'sa3', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
 
 export default handler

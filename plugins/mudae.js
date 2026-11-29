@@ -72,7 +72,8 @@ export const MUDAE_CONFIG = Object.freeze({
   }),
   DEFAULT_CHARACTER_VALUE: 1000,
   GUESS_GAME_LIVES: 3,
-  GUESS_GAME_DURATION: 10 * 60 * 1000,
+  GUESS_GAME_DURATION: 4 * 60 * 1000,
+  GUESS_GAME_COOLDOWN: 2 * 60 * 1000,
 })
 
 const SEARCH_CHARACTER_LIMIT = 100
@@ -1767,49 +1768,65 @@ export const makeMudaeSilhouette = async (imageUrl) => {
     addIfBackground(y * width + width - 1)
   }
   while (readIndex < writeIndex) {
-    const pixel = queue[readIndex++]
-    const x = pixel % width
-    if (x > 0) addIfBackground(pixel - 1)
-    if (x + 1 < width) addIfBackground(pixel + 1)
-    if (pixel >= width) addIfBackground(pixel - width)
-    if (pixel + width < pixelCount) addIfBackground(pixel + width)
+    const batchEnd = Math.min(writeIndex, readIndex + 24000)
+    while (readIndex < batchEnd) {
+      const pixel = queue[readIndex++]
+      const x = pixel % width
+      if (x > 0) addIfBackground(pixel - 1)
+      if (x + 1 < width) addIfBackground(pixel + 1)
+      if (pixel >= width) addIfBackground(pixel - width)
+      if (pixel + width < pixelCount) addIfBackground(pixel + width)
+    }
+    if (readIndex < writeIndex) await new Promise((resolve) => setImmediate(resolve))
   }
 
-  image.scan(0, 0, width, height, (x, y, offset) => {
-    const pixel = y * width + x
-    const isBackground = background[pixel] || data[offset + 3] <= 12
-    const color = isBackground ? 0xff : 0x12
-    data[offset] = color
-    data[offset + 1] = color
-    data[offset + 2] = color
-    data[offset + 3] = 255
-  })
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const pixel = y * width + x
+      const offset = pixel * 4
+      const isBackground = background[pixel] || data[offset + 3] <= 12
+      const color = isBackground ? 0xff : 0x12
+      data[offset] = color
+      data[offset + 1] = color
+      data[offset + 2] = color
+      data[offset + 3] = 255
+    }
+    if (y % 80 === 79) await new Promise((resolve) => setImmediate(resolve))
+  }
   return image.getBufferAsync(Jimp.MIME_PNG)
 }
 
+let guessChallengeFontsPromise
 export const renderGuessChallengeCard = async (silhouetteBuffer) => {
   const silhouette = await Jimp.read(silhouetteBuffer)
   const width = 900
   const height = 1100
   const card = await Jimp.create(width, height, 0xff101827)
-  card.scan(0, 0, width, height, (_x, y, index) => {
+  for (let y = 0; y < height; y++) {
     const blend = Math.round(18 + 34 * (y / height))
-    card.bitmap.data[index] = 12 + blend / 3
-    card.bitmap.data[index + 1] = 17 + blend / 2
-    card.bitmap.data[index + 2] = 34 + blend
-  })
+    for (let x = 0; x < width; x++) {
+      const index = (y * width + x) * 4
+      card.bitmap.data[index] = 12 + blend / 3
+      card.bitmap.data[index + 1] = 17 + blend / 2
+      card.bitmap.data[index + 2] = 34 + blend
+    }
+    if (y % 80 === 79) await new Promise((resolve) => setImmediate(resolve))
+  }
   const accent = await Jimp.create(8, 170, 0xffc084fc)
   card.composite(accent, 70, 74)
-  const titleFont = await Jimp.loadFont(Jimp.FONT_SANS_32_WHITE)
-  const subtitleFont = await Jimp.loadFont(Jimp.FONT_SANS_16_WHITE)
+  guessChallengeFontsPromise ||= Promise.all([
+    Jimp.loadFont(Jimp.FONT_SANS_32_WHITE),
+    Jimp.loadFont(Jimp.FONT_SANS_16_WHITE),
+    Jimp.loadFont(Jimp.FONT_SANS_16_WHITE),
+  ])
+  const [titleFont, subtitleFont, footerFont] = await guessChallengeFontsPromise
   card.print(titleFont, 105, 85, { text: '¿QUIÉN ES ESTE PERSONAJE?', alignmentX: Jimp.HORIZONTAL_ALIGN_LEFT }, 700, 45)
-  card.print(subtitleFont, 106, 145, 'ADIVINÁ · 3 VIDAS · 10 MINUTOS')
+  card.print(subtitleFont, 106, 145, 'ADIVINÁ · 3 VIDAS · 4 MINUTOS')
 
   const panel = await Jimp.create(760, 760, 0xff1b2638)
   card.composite(panel, 70, 260)
   silhouette.contain(650, 650)
   card.composite(silhouette, Math.round((width - silhouette.bitmap.width) / 2), 315)
-  const footerFont = await Jimp.loadFont(Jimp.FONT_SANS_16_WHITE)
   card.print(footerFont, 80, 1050, 'Respondé citando esta imagen · Si acertás, podés volver a votar', 740, 30)
   return card.getBufferAsync(Jimp.MIME_PNG)
 }
@@ -1825,6 +1842,7 @@ const revealGuessGame = async (conn, state, game, winner = '') => {
   guessGameTimers.delete(state.groupId)
   const character = state.characters.find((item) => item.id === game.characterId)
   state.guessGame = null
+  state.guessGameCooldownUntil = Date.now() + MUDAE_CONFIG.GUESS_GAME_COOLDOWN
   if (winner) {
     state.guessVoteCredits = state.guessVoteCredits && typeof state.guessVoteCredits === 'object' ? state.guessVoteCredits : {}
     state.guessVoteCredits[winner] = Number(state.guessVoteCredits[winner] || 0) + 1
@@ -1832,7 +1850,7 @@ const revealGuessGame = async (conn, state, game, winner = '') => {
   await saveState(state)
   if (!character) return conn.reply(state.groupId, 'Terminó la ronda, pero el personaje ya no está en el catálogo.', null)
   const winLine = winner
-    ? `🎉 @${winner.split('@')[0]} adivinó correctamente y ganó la ronda. Puede volver a votar con *%votarpj*.`
+    ? `🎉 @${winner.split('@')[0]} adivinó correctamente y ganó la ronda. Puede volver a votar con *%votarp*.`
     : '⏰ Se terminó la ronda. ¡Acá está la respuesta:'
   return conn.sendMessage(state.groupId, {
     image: await getCharacterMedia(character),
@@ -1865,27 +1883,37 @@ const startGuessGame = async (m, conn, state) => {
     return conn.reply(m.chat, `Ya hay una ronda activa. Respondan a la imagen con su intento. Cada persona empieza con ${MUDAE_CONFIG.GUESS_GAME_LIVES} vidas.`, m)
   }
   if (existing) await revealGuessGame(conn, state, existing)
+  const cooldown = Number(state.guessGameCooldownUntil || 0) - Date.now()
+  if (cooldown > 0) return conn.reply(m.chat, `La próxima ronda se puede iniciar en ${Math.ceil(cooldown / 1000)} segundos.`, m)
 
   const candidates = state.characters.filter((character) =>
     isMudaeRollableCharacter(character) && !character.isGift && character.mediaType !== 'video'
   )
   if (!candidates.length) return conn.reply(m.chat, 'Todavía no hay personajes con imágenes normales para iniciar el juego.', m)
   const character = candidates[Math.floor(Math.random() * candidates.length)]
+  const gameId = crypto.randomUUID()
+  state.guessGame = { id: gameId, characterId: character.id, challengeMessageId: '', startedAt: Date.now(), expiresAt: Date.now() + MUDAE_CONFIG.GUESS_GAME_DURATION, lives: {}, preparing: true }
+  await saveState(state)
       const challengeImage = await makeGuessChallengeCard(await getCharacterMedia(character))
   const challenge = await conn.sendMessage(m.chat, {
     image: challengeImage,
     mimetype: 'image/png',
-    caption: `🔎 *¿QUIÉN ES ESTE PERSONAJE?*\n\nRespondé a esta imagen con tu intento. Cada jugador tiene *${MUDAE_CONFIG.GUESS_GAME_LIVES} vidas*; cada error consume una.\n\n🏆 Quien acierte gana y puede volver a votar con *%votarpj*.\n⏳ Tenés *10 minutos* para adivinar.`,
+    caption: `🔎 *¿QUIÉN ES ESTE PERSONAJE?*\n\nRespondé a esta imagen con tu intento. Cada jugador tiene *${MUDAE_CONFIG.GUESS_GAME_LIVES} vidas*; cada error consume una.\n\n🏆 Quien acierte gana y puede volver a votar con *%votarp*.\n⏳ Tenés *4 minutos* para adivinar.`,
   }, { quoted: m })
-  state.guessGame = {
-    characterId: character.id,
-    challengeMessageId: challenge?.key?.id || '',
-    startedAt: Date.now(),
-    expiresAt: Date.now() + MUDAE_CONFIG.GUESS_GAME_DURATION,
-    lives: {},
-  }
-  await saveState(state)
-  scheduleGuessGameTimeout(conn, state, state.guessGame)
+  await withGroupLock(m.chat, async () => {
+    const current = await loadState(m.chat)
+    if (current.guessGame?.id !== gameId) return
+    current.guessGame = {
+      id: gameId,
+      characterId: character.id,
+      challengeMessageId: challenge?.key?.id || '',
+      startedAt: Date.now(),
+      expiresAt: Date.now() + MUDAE_CONFIG.GUESS_GAME_DURATION,
+      lives: {},
+    }
+    await saveState(current)
+    scheduleGuessGameTimeout(conn, current, current.guessGame)
+  })
   return challenge
 }
 
@@ -2454,7 +2482,7 @@ const processReaction = async (conn, update) => {
             })
           } else {
             await conn.sendMessage(groupId, {
-              text: `✅ *ÁLBUM CARGADO*\n📚 *${imported.album}*\n🎴 ${imported.added}/${pendingImport.names.length} personajes agregados sin imagen.${imported.renamed ? `\n✏️ ${imported.renamed} nombre(s) se diferenciaron por coincidir con personajes existentes.` : ''}${imported.skipped ? `\n⏭️ ${imported.skipped} omitido(s) por duplicados o eliminaciones anteriores.` : ''}\nUsa %pjsimg + ${imported.album} para verlos y %imgpj <nombre> para agregar imágenes.`,
+              text: `✅ *ÁLBUM CARGADO*\n📚 *${imported.album}*\n🎴 ${imported.added}/${pendingImport.names.length} personajes agregados sin imagen.${imported.renamed ? `\n✏️ ${imported.renamed} nombre(s) se diferenciaron por coincidir con personajes existentes.` : ''}${imported.skipped ? `\n⏭️ ${imported.skipped} omitido(s) por duplicados o eliminaciones anteriores.` : ''}\nUsa %pjsimg + ${imported.album} para verlos y %imgp <nombre> para agregar imágenes.`,
             })
           }
         } catch (error) {
@@ -2514,7 +2542,7 @@ const processReaction = async (conn, update) => {
         await saveState(state)
         clearImageSearchSession(imageSession)
         await conn.sendMessage(groupId, {
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %imgpj o %addimg.${formatImageContributionReward(contribution, userJid)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %imgp o %addimg.${formatImageContributionReward(contribution, userJid)}`,
           mentions: [userJid],
         })
       } catch (error) {
@@ -2736,12 +2764,17 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   }
 
   const commandName = String(command || '').toLowerCase()
-  const action = commandName === 'wishl' ? 'wishlist'
-    : commandName === 'wishr' ? 'wishremove'
-      : commandName === 'aprobarpj' ? 'aceptarpj'
-        : commandName === 'denegarpj' ? 'denegarpj'
-          : commandName === 'denegarb' ? 'denegaralb'
-            : commandName
+  const canonicalAlias = Object.fromEntries([
+    ...handler.command.filter((name) => name.endsWith('pj')).map((name) => [name.slice(0, -1), name]),
+    ['tradepj', 'cambiarpj'], ['vp', 'verpj'],
+  ])
+  const resolvedCommand = canonicalAlias[commandName] || commandName
+  const action = resolvedCommand === 'wishl' ? 'wishlist'
+    : resolvedCommand === 'wishr' ? 'wishremove'
+      : resolvedCommand === 'aprobarpj' ? 'aceptarpj'
+        : resolvedCommand === 'denegarpj' ? 'denegarpj'
+          : resolvedCommand === 'denegarb' ? 'denegaralb'
+            : resolvedCommand
   const actor = getActorJid(m)
   let ownerAccess
   const hasOwnerAccess = async () => {
@@ -3146,7 +3179,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       await m.react?.('✅')
       return conn.reply(
         m.chat,
-        `✅ *ÁLBUM CARGADO*\n📚 *${album}*\n🎴 ${imported.added}/${searchResult.names.length} personajes agregados sin imagen.\n${imported.renamed ? `✏️ ${imported.renamed} nombre(s) se diferenciaron por coincidir con personajes existentes.\n` : ''}${imported.skipped ? `⏭️ ${imported.skipped} omitido(s) por duplicados o eliminaciones anteriores.\n` : ''}Usa %pjsimg + ${album} para verlos y %imgpj <nombre> para agregar imágenes.`,
+        `✅ *ÁLBUM CARGADO*\n📚 *${album}*\n🎴 ${imported.added}/${searchResult.names.length} personajes agregados sin imagen.\n${imported.renamed ? `✏️ ${imported.renamed} nombre(s) se diferenciaron por coincidir con personajes existentes.\n` : ''}${imported.skipped ? `⏭️ ${imported.skipped} omitido(s) por duplicados o eliminaciones anteriores.\n` : ''}Usa %pjsimg + ${album} para verlos y %imgp <nombre> para agregar imágenes.`,
         m
       )
     } catch (error) {
@@ -3283,7 +3316,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       if (action === 'imanalb') {
         const album = String(text || '').trim()
         const match = current.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(album))
-        if (!match) return conn.reply(m.chat, `Uso: ${usedPrefix}imanalb <álbum existente>. Consultá %albumespj.`, m)
+        if (!match) return conn.reply(m.chat, `Uso: ${usedPrefix}imanalb <álbum existente>. Consultá %albumesp.`, m)
         holder.album = match
         await saveState(current)
         return conn.reply(m.chat, `🧲 *${match}* quedó imantado: probabilidad quintuplicada durante 1 día.`, m)
@@ -3494,7 +3527,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       ? `Activado desde: *${enabledDate}*`
       : `Estado: *Desactivado*${enabledDate !== 'Sin registro' ? `\nÚltima activación: *${enabledDate}*` : ''}`
     const resetStatus = String(current.resetMessage || '').trim() || (remaining
-      ? `Cuando se me cante o si llenan los albumes que tiene pocos con _%albumespj 1_ verán por pagina.`
+      ? `Cuando se me cante o si llenan los albumes que tiene pocos con _%albumesp 1_ verán por pagina.`
       : 'Los personajes actuales ya están reclamados; listo para reiniciar.')
 
     return conn.reply(
@@ -3522,14 +3555,14 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const claimPrice = MUDAE_CONFIG.KIOSK_PRICES.extraClaim
     const firstWishlistPrice = getWishlistUpgradePrice(MUDAE_CONFIG.WISHLIST_LIMIT)
     const dragonBallSection = `\n\n*ESFERAS DEL DRAGÓN*\n• %shenlong libertad <personaje> · usa las siete esferas de Mudae para liberar un personaje de alguien que no haya colaborado.\n• %addimgdragon <1-7> · owner: responde a una imagen para agregarla al álbum.\n• %addimgshen · owner: guarda la imagen que aparecerá al conceder el deseo.`
-    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarpj <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarpj aceptar · acepta los personajes apostados a tu nombre.\n• %apostarpj iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarpj numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
+    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarp <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarp aceptar · acepta los personajes apostados a tu nombre.\n• %apostarp iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarp numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '') + dragonBallSection
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgpj [nombre] o %imgp [nombre] · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addp <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgp [nombre] o %imgp · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
     const ownerSection = await hasOwnerAccess()
-      ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugpj · revisa propuestas de personajes.\n• %aprobarpj / %denegarpj · aprueba o rechaza personajes; %aceptarpj sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editpj / %editimgpj · edita datos e imagen.\n• %delpj / %delalbum · elimina personajes o álbumes.\n• %overpj <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
+      ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugp · revisa propuestas de personajes.\n• %aprobarp / %denegarp · aprueba o rechaza personajes; %aceptarp sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editp / %editimgp · edita datos e imagen.\n• %delp / %delalbum · elimina personajes o álbumes.\n• %overp <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarpj <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarpj · adivina el personaje +1voto.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumespj [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %verpj / %infopj <nombre> · consulta imagen y datos.\n• %liberarpj <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarpj <nombre> @usuario · transfiere un personaje.\n• %suertepj <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %toppj · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarpj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarpj <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarpj <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderpj <personaje> + <precio> · publica uno.\n• %comprarpj <personaje> · compra uno publicado.\n• %rventapj <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos, duracion y quien tiene cada carta.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarp <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarp <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas; %list nosex: integrantes sin sexo registrado.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n\n${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -3917,14 +3950,18 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           return revealGuessGame(conn, current, current.guessGame)
         })
       } else {
-        await withGroupLock(m.chat, async () => {
-          const current = await loadState(m.chat)
-          return startGuessGame(m, conn, current)
-        })
+        await startGuessGame(m, conn, await loadState(m.chat))
       }
       await m.react?.('✅')
     } catch (error) {
       await m.react?.('❌')
+      await withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        if (current.guessGame?.preparing) {
+          current.guessGame = null
+          await saveState(current)
+        }
+      })
       console.error('[MUDAE] No se pudo iniciar adivinarpj:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo iniciar la ronda.\n> ${error.message}`, m)
     } finally {
@@ -4039,7 +4076,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const cooldownRemaining = getImageCooldownRemaining(actor, now)
     if (cooldownRemaining > 0) {
       await m.react?.('⏳')
-      return conn.reply(m.chat, `⏳ Ya usaste %imgpj recientemente. Esperá ${formatSpellWait(cooldownRemaining)} para volver a buscar una imagen.`, m)
+      return conn.reply(m.chat, `⏳ Ya usaste %imgp recientemente. Esperá ${formatSpellWait(cooldownRemaining)} para volver a buscar una imagen.`, m)
     }
     imageSearchCooldowns.set(actor, now + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
     const catalog = await loadCatalog()
@@ -4115,7 +4152,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const cooldownRemaining = getImageCooldownRemaining(actor)
     if (cooldownRemaining > 0) {
       await m.react?.('⏳')
-      return conn.reply(m.chat, `⏳ Esperá ${formatSpellWait(cooldownRemaining)} antes de volver a usar %addimg o %imgpj.`, m)
+      return conn.reply(m.chat, `⏳ Esperá ${formatSpellWait(cooldownRemaining)} antes de volver a usar %addimg o %imgp.`, m)
     }
     try {
       return await withGroupLock(m.chat, async () => {
@@ -4147,7 +4184,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         await saveState(current)
         imageSearchCooldowns.set(actor, Date.now() + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
         return conn.sendMessage(m.chat, {
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %addimg o %imgpj.${formatImageContributionReward(contribution, actor)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %addimg o %imgp.${formatImageContributionReward(contribution, actor)}`,
           mentions: actor ? [actor] : [],
         }, { quoted: m })
       })
@@ -4167,7 +4204,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     if (!quotedMedia) return conn.reply(m.chat, 'No detecte una imagen o video. Los gifts solo puede agregarlos el owner respondiendo a un GIF/video.', m)
     const isMudaeOwner = await hasOwnerAccess()
     if (isGift && !isMudaeOwner) {
-      return conn.reply(m.chat, 'Solo el owner puede agregar personajes gift. Responde a un GIF/video con %addpj <album> + <nombre>.', m)
+      return conn.reply(m.chat, 'Solo el owner puede agregar personajes gift. Responde a un GIF/video con %addp <album> + <nombre>.', m)
     }
     if (isGift) {
       const phoneJid = await resolvePhoneJid(conn, m.chat, actor)
@@ -4197,7 +4234,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const availableAt = addCharacterCooldowns.get(actor) || 0
         if (availableAt > now) {
           const remainingSeconds = Math.ceil((availableAt - now) / 1000)
-          return conn.reply(m.chat, `⏳ Esperá ${remainingSeconds} segundos antes de volver a usar %addpj.`, m)
+          return conn.reply(m.chat, `⏳ Esperá ${remainingSeconds} segundos antes de volver a usar %addp.`, m)
         }
         if (actor) addCharacterCooldowns.set(actor, now + MUDAE_CONFIG.ADD_CHARACTER_COOLDOWN)
         const media = typeof quotedMedia.download === 'function'
@@ -4277,31 +4314,46 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 
   if (action === 'editpj' || action === 'editchar') {
     if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo los administradores del grupo pueden editar personajes.', m)
-    const parts = parseMudaeParts(text, 4)
-    if (!parts) return conn.reply(m.chat, `Uso: ${usedPrefix}editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>`, m)
+    const parts = parseMudaeParts(text, String(text || '').split('+').length)
+    if (!parts || ![2, 4].includes(parts.length)) return conn.reply(m.chat, `Uso: ${usedPrefix}editpj <álbum> + <nombre> + <álbum nuevo> + <nombre nuevo>\nO solo el nombre: ${usedPrefix}editpj <nombre exacto> + <nombre nuevo>.`, m)
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
       const catalog = await loadCatalog()
-      const original = catalog.characters.find((item) => makeCharacterIdentity(item.album, item.name) === makeCharacterIdentity(parts[0], parts[1]))
+      const originalMatches = parts.length === 4
+        ? catalog.characters.filter((item) => makeCharacterIdentity(item.album, item.name) === makeCharacterIdentity(parts[0], parts[1]))
+        : catalog.characters.filter((item) => normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(parts[0]))
+      if (originalMatches.length > 1) return conn.reply(m.chat, `Encontré ${originalMatches.length} personajes con ese nombre exacto. No edité ninguno para evitar cambiar el incorrecto; usa álbum + nombre para identificarlo.`, m)
+      const original = originalMatches[0]
       if (dragonBallIdSet.has(original?.id)) {
         return conn.reply(m.chat, 'Las esferas forman parte del álbum de Mudae y no se pueden editar.', m)
       }
       if (!original) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
-      const album = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(parts[2]))
-      if (!album) return conn.reply(m.chat, `No existe el álbum "${parts[2]}".`, m)
-      if (catalog.characters.some((item) => item.id !== original.id && normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(parts[3]))) {
+      const requestedAlbum = parts.length === 4 ? parts[2] : original.album
+      const requestedName = parts.length === 4 ? parts[3] : parts[1]
+      const album = catalog.albums.find((item) => normalizeMudaeIdentity(item) === normalizeMudaeIdentity(requestedAlbum))
+      if (!album) return conn.reply(m.chat, `No existe el álbum "${requestedAlbum}".`, m)
+      if (catalog.characters.some((item) => item.id !== original.id && normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(requestedName))) {
         return conn.reply(m.chat, 'Ya existe un personaje con ese nombre en el catálogo global; no se realizaron cambios.', m)
       }
-      await withCatalogLock(async () => {
+      const editResult = await withCatalogLock(async () => {
         const lockedCatalog = await loadCatalog()
         const lockedOriginal = lockedCatalog.characters.find((item) => item.id === original.id)
+        if (parts.length === 2) {
+          const exactNameMatches = lockedCatalog.characters.filter((item) => normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(parts[0]))
+          if (exactNameMatches.length > 1) return { error: `Encontré ${exactNameMatches.length} personajes con ese nombre exacto. No edité ninguno; usa álbum + nombre para identificarlo.` }
+        }
+        if (lockedCatalog.characters.some((item) => item.id !== original.id && normalizeMudaeIdentity(item.name) === normalizeMudaeIdentity(requestedName))) {
+          return { error: 'Ya existe un personaje con ese nombre en el catálogo global; no se realizaron cambios.' }
+        }
         if (!lockedOriginal) throw new Error('El personaje ya no existe en el catálogo global.')
         lockedOriginal.album = album
-        lockedOriginal.name = normalizeMudaeLabel(parts[3])
+        lockedOriginal.name = normalizeMudaeLabel(requestedName)
         addCatalogAlbum(lockedCatalog, album)
         await saveCatalog(lockedCatalog)
         syncStateWithCatalog(current, lockedCatalog)
+        return { ok: true }
       })
+      if (editResult?.error) return conn.reply(m.chat, editResult.error, m)
       await saveState(current)
       return conn.reply(m.chat, `✅ *PERSONAJE ACTUALIZADO*\n🎴 *${original.name}*\n📚 ${original.album}`, m)
     })
@@ -4833,7 +4885,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         ...(offered ? { offeredCharacterId: offered.id } : {}),
         ...(requested ? { requestedCharacterId: requested.id } : {}),
         ...(currencyTransfer ? { currencyTransfer } : {}),
-        expiresAt: now + 30 * 1000,
+        expiresAt: now + 60 * 1000,
       }
       await saveState(current)
       const proposal = mode === 'character-exchange'
@@ -4842,7 +4894,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           ? `pagar ${amount} ${current.currency.name} por *${requested.name}*`
           : `cambiar *${offered.name}* por ${amount} ${current.currency.name}`
       return conn.sendMessage(m.chat, {
-        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone ${proposal}.\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 30 segundos para aceptar.`,
+        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone ${proposal}.\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 1 minuto para aceptar.`,
         mentions: [actor, recipient],
       }, { quoted: m })
     }).catch((error) => {
@@ -4933,7 +4985,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const availableAt = Number(current.tradeCooldowns[actor] || 0)
       if (availableAt > now) {
         const hours = Math.ceil((availableAt - now) / (60 * 60 * 1000))
-        return conn.reply(m.chat, `⏳ Ya usaste la suerte hace poco. Podés volver a usar %suertepj en aproximadamente ${hours} h.`, m)
+        return conn.reply(m.chat, `⏳ Ya usaste la suerte hace poco. Podés volver a usar %suertep en aproximadamente ${hours} h.`, m)
       }
 
       const { character: unwanted, matches } = findCharacter(current, query)
@@ -4966,7 +5018,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       await saveState(current)
       return conn.sendMessage(m.chat, {
         image: await getCharacterMedia(replacement),
-        caption: `🍀 *CAMBIO POR SUERTE*\n🎴 *${unwanted.name}* — ${unwanted.album} quedó libre.\n✨ Recibiste *${replacement.name}* — ${replacement.album} (${formatMoney(replacement.value)}).\n⏳ Podés volver a usar %suertepj en 12 horas.`,
+        caption: `🍀 *CAMBIO POR SUERTE*\n🎴 *${unwanted.name}* — ${unwanted.album} quedó libre.\n✨ Recibiste *${replacement.name}* — ${replacement.album} (${formatMoney(replacement.value)}).\n⏳ Podés volver a usar %suertep en 12 horas.`,
       }, { quoted: m })
     }).catch((error) => {
       console.error('[MUDAE] No se pudo cambiar un personaje:', error?.stack || error)
@@ -5055,7 +5107,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       } else if (outcome.type === 'vote-reset') {
         delete current.voteCooldowns[actor]
         delete current.pendingVotes[actor]
-        result = '🗳️ ¡La caja te dio un voto nuevo! Usá %votarpj para votar antes de volver a tirar RW.'
+        result = '🗳️ ¡La caja te dio un voto nuevo! Usá %votarp para votar antes de volver a tirar RW.'
       } else if (outcome.type === 'currency-loss') {
         const loss = Math.min(outcome.amount, Number(current.wallets[actor] || 0))
         current.wallets[actor] -= loss
@@ -5546,7 +5598,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   if (action === 'verpj' || action === 'overpj') {
     const ownerView = action === 'overpj'
     if (ownerView && !(await hasOwnerAccess())) {
-      return conn.reply(m.chat, 'Solo el owner del bot puede usar %overpj para ver personajes especiales antes de reclamarlos.', m)
+      return conn.reply(m.chat, 'Solo el owner del bot puede usar %overp para ver personajes especiales antes de reclamarlos.', m)
     }
     const query = String(text || '').trim()
     if (!query) return conn.reply(m.chat, `Uso: ${usedPrefix}${action} <personaje>`, m)
@@ -5761,6 +5813,10 @@ handler.command = [
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
   'list', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad', 'penelizar', 'delpena', 'omoverpj',
 ]
+handler.command.push(
+  ...handler.command.filter((name) => name.endsWith('pj')).map((name) => name.slice(0, -1)),
+  'tradepj', 'vp',
+)
 handler.group = true
 handler.getEnabledState = async (groupId) => Boolean((await loadState(groupId)).enabled)
 

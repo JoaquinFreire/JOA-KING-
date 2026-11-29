@@ -441,51 +441,54 @@ let txt = `
 > Quien creó el reto inicia la ronda; se reparte el pozo entre quienes acierten.
  ✿  *%list mudae hechizos*
 > Ver las diez cartas temporales, sus efectos y quien las tiene.
- ✿  *%rw • %quitarpj • %regalarpj • %suertepj*
+ ✿  *%list nosex*
+> Listar integrantes del grupo sin sexo registrado.
+ ✿  *%rw • %quitarp • %regalarp • %suertep*
 > 𓃦 Votá y tirá; reclamá, liberá, regalá o cambiá uno propio por suerte cada 12 horas.
  ✿  *%muterw • %unmuterw • %topk*
 > 𓃦 Ocultar o reactivar menciones de tus reclamos y ver el ranking de monedas.
  ✿  *%clashr <tag de jugador>*
 > 𓃦 Consultar perfil, estadísticas y mazo actual de Clash Royale.
- ✿  *%cd • %votarpj <personaje>*
+ ✿  *%cd • %votarp <personaje>*
 > 𓃦 Ver cooldowns y votos para habilitar tiradas.
  ✿  *%probabilidad gift [nombre] + subir|bajar* · *%probabilidad esfera + subir|bajar*
 > 𓃦 Consultar o ajustar la probabilidad de gifts y esferas (owner).
- ✿  *%adivinarpj*
-> 𓃦 Adiviná el personaje en 10 minutos; quien gane puede volver a votar.
- ✿  *%cambiarpj <tu pj> + <pj ajeno> • %aceptarcambio*
-> 𓃦 Intercambiá personajes; solo la otra persona puede aceptar en 30 segundos.
- ✿  *%cambiarpj <cantidad> + <pj ajeno> • %cambiarpj <tu pj> + <cantidad> + @usuario*
+ ✿  *%adivinarp*
+> 𓃦 Adiviná el personaje en 4 minutos; al terminar, esperá 2 minutos para iniciar otra ronda.
+ ✿  *%cambiarp • %tradepj • %aceptarcambio*
+> 𓃦 Intercambiá personajes; la otra persona tiene 1 minuto para aceptar.
+ ✿  *%cambiarp <cantidad> + <pj ajeno> • %cambiarp <tu pj> + <cantidad> + @usuario*
 > 𓃦 Ofrecé moneda por un personaje o tu personaje por moneda.
  ✿  *%personajes [página] [@usuario] • %pjs [página] [@usuario]*
 > 𓃦 Ver tu colección o consultar la de otra persona, en partes de hasta 100 (ej.: *%pjs 2 @usuario*).
- ✿  *%toppj • %gpjs • %verpj <personaje> • %overpj <personaje>*
-> 𓃦 Ver rankings y fichas; %gpjs muestra el top 50 por valor y oculta los GIF no reclamados; %overpj muestra GIF antes del reclamo (owner).
- ✿  *%info mudae • %infomudae • %infopj <personaje>*
+ ✿  *%topp • %gpjs • %vp <personaje> • %overp <personaje>*
+> 𓃦 Ver rankings y fichas; %gpjs muestra el top 50 por valor y oculta los GIF no reclamados; %overp muestra GIF antes del reclamo (owner).
+ ✿  *%info mudae • %infomudae • %infop <personaje>*
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.
- ✿  *%ainfo <álbum> [página] • %albumespj*
+ ✿  *%ainfo <álbum> [página] • %albumesp*
 > 𓃦 Consultar personajes de un álbum y ver los álbumes con sus cantidades.
  ✿  *%buscarpjs <serie>*
 > 𓃦 Buscar una serie en Mudae.net y mostrar hasta 100 nombres de personajes.
  ✿  *%nuevoalbum [nombre]*
 > 𓃦 Owner: responde al resultado de %buscarpjs para crear un álbum con esos personajes sin imagen.
- ✿  *%addalbum <nombre> • %addpj <álbum> + <nombre>*
+ ✿  *%addalbum <nombre> • %addp <álbum> + <nombre>*
 > 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada 8 aceptados suma progreso para un reclamo extra.
  ✿  *%pjsimg [página] • %pjsimg + <álbum>*
 > 𓃦 Listar personajes pendientes de imagen, en general o por álbum.
- ✿  *%imgpj [nombre] • %imgp [nombre]*
+ ✿  *%imgp [nombre] • %imgp [nombre]*
 > 𓃦 Buscar una imagen aleatoria o para ese personaje; reaccioná ❤️ para guardar cualquiera de las imágenes mostradas o 😂 para ver otra durante 1 minuto.
  ✿  *%addimg <nombre>*
 > 𓃦 Responde a una imagen para completar personajes pendientes; cada 15 imágenes aceptadas suma progreso para un reclamo extra.
- ✿  *%albumespj*
+ ✿  *%albumesp*
 > 𓃦 Ver todos los álbumes y cuántos personajes tiene cada uno.
  ✿  *%wish • %wishremove • %wishlist*
 > 𓃦 Guardar hasta 3 deseados y ganar monedas extra si lo reclamás cuando aparece.
- ✿  *%votarpj <personaje>*
+ ✿  *%votarp <personaje>*
 > 𓃦 Votar una vez cada 24 horas para sumar 125 (50 si ya está reclamado) y habilitar una tirada.
- ✿  *%sugpj / %aprobarpj / %denegarpj • %sugalb / %aprobaralb / %denegaralb*
+ ✿  *%sugp / %aprobarp / %denegarp • %sugalb / %aprobaralb / %denegaralb*
 > 𓃦 Los owners revisan y resuelven las sugerencias de personajes y álbumes.
- ✿  *%editpj / %delpj / %delalbum*
+ ✿  *%editp álbum + nombre + álbum nuevo + nombre nuevo / nombre exacto + nombre nuevo*
+ ✿  *%delp / %delalbum*
 > 𓃦 Administrar personajes y álbumes (owner); agregar gifts con GIF/video es exclusivo del owner principal +5493513117202.
  ✿  *%penelizar @usuario + razón • %delpena @usuario*
 > 𓃦 Owner: bloquear a una persona de %rw durante 50 minutos o quitar la penalización.
@@ -595,7 +598,21 @@ let txt = `
 > 𓃦 Genera imágenes para amistades o parejas.
 ╰ׅ͜─֟͜─͜─ٞ͜─͜─๊͜─͜─๋͜─⃔═̶፝֟͜═̶⃔─๋͜─͜─͜─๊͜─ٞ͜─͜─֟͜┈ࠢ͜╯
 
-`.trim()
+
+╭───✱*.｡:｡✱*.:｡✧*✰GACHA✰*.:｡✧*.｡:｡*.｡✱ ───
+> Gacha clásica: estos comandos no funcionan mientras esté desactivada. Un administrador puede activarla con *${usedPrefix}on gacha*.
+ ✿  *%rollwaifu · %claim · %c · %reclamar*
+ ✿  *%harem · %waifus · %claims · %giveallharem*
+ ✿  *%givechar · %givewaifu · %regalar · %robwaifu · %robarwaifu*
+ ✿  *%trade · %intercambiar · %vote · %votar*
+ ✿  *%ginfo · %infogacha · %gachainfo · %serielist · %slist · %animelist · %serieinfo · %animeinfo*
+ ✿  *%charinfo · %winfo · %waifuinfo · %charimage · %waifuimage · %cimage · %wimage · %charvideo · %waifuvideo · %cvideo · %wvideo*
+ ✿  *%setclaimmsg · %setclaim · %delclaimmsg · %resetclaimmsg*
+ ✿  *%setfav · %wfav · %favtop · %favoritetop · %favboard · %deletefav · %delfav*
+ ✿  *%waifusboard · %waifustop · %topwaifus · %wtop*
+ ✿  *%delchar · %deletewaifu · %delwaifu*
+ ✿  *%sell · %vender · %removesale · %removerventa · %haremshop · %tiendawaifus · %wshop · %buycharacter · %buychar · %buyc*
+╰×…─✱*.｡:｡✱*.:｡✧*.｡:｡*.｡✱ ───`.trim()
 txt = txt.replace(/[^\n]*#(?:pokedex|infoanime)[^\n]*\n>[^\n]*\n/g, '')
 const removeMenuSection = (title) => {
 const sectionIndex = txt.indexOf(title)
@@ -634,6 +651,7 @@ grupo: 'GROUPS',
 grupos: 'GROUPS',
 groups: 'GROUPS',
 mudae: 'MUDAE',
+gacha: 'GACHA',
 impostor: 'IMPOSTOR',
 }
 const sectionName = sectionAliases[requestedSection]
@@ -644,7 +662,8 @@ return conn.reply(
   m
 )
 }
-const headingIndex = txt.indexOf(`${toRegionalText(sectionName)}✰`)
+const regionalHeadingIndex = txt.indexOf(`${toRegionalText(sectionName)}✰`)
+const headingIndex = regionalHeadingIndex >= 0 ? regionalHeadingIndex : txt.indexOf(`${sectionName}✰`)
 const sectionStart = txt.lastIndexOf('\n╭', headingIndex)
 const sectionEnd = txt.indexOf('\n╰', headingIndex)
 const firstSectionStart = txt.indexOf('\n╭')

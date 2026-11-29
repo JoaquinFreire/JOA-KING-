@@ -1,6 +1,6 @@
 import { applyMudaeWalletChanges, getMudaeWalletInfo } from './mudae.js'
 
-const LOBBY_DURATION = 3 * 60 * 1000
+const LOBBY_DURATION = 5 * 60 * 1000
 const timerStoreKey = Symbol.for('joa-king.retom.timers')
 const lockStoreKey = Symbol.for('joa-king.retom.locks')
 
@@ -63,7 +63,7 @@ const resolveRound = async (conn, chatId, chat, game) => {
     game.expiresAt = Date.now() + LOBBY_DURATION
     await global.db.write()
     scheduleExpiry(conn, chatId, chat, game)
-    return conn.sendMessage(chatId, { text: `🎲 Salió el *${number}*. Nadie acertó.\nPara repetir: *%retom iniciar* (espera: 3 min).` })
+    return conn.sendMessage(chatId, { text: `🎲 Salió el *${number}*. Nadie acertó.\nPara repetir: *%retom iniciar* (espera: 5 min).` })
   }
 
   const players = Object.values(game.players)
@@ -112,7 +112,7 @@ const handler = async (m, { conn, text, chat, usedPrefix }) => {
       if (!['lobby', 'reroll'].includes(game.status)) return conn.reply(m.chat, 'El reto ya está esperando los números.', m)
       if (game.status === 'reroll') return resolveRound(conn, m.chat, currentChat, game)
       const players = Object.values(game.players || {})
-      if (players.length < 2) return conn.reply(m.chat, 'Esperá a que entre otra persona; vence en 3 min.', m)
+      if (players.length < 2) return conn.reply(m.chat, 'Esperá a que entre otra persona; vence en 5 min.', m)
       clearExpiry(conn, m.chat)
       game.status = 'choosing'
       for (const player of players) player.number = null
@@ -167,7 +167,7 @@ const handler = async (m, { conn, text, chat, usedPrefix }) => {
       }
       await global.db.write()
       scheduleExpiry(conn, m.chat, currentChat, game)
-      return conn.reply(m.chat, `🎲 Reto abierto por ${formatAmount(amount)} ${currency.emoji} ${currency.name}.\nParticipá con *${usedPrefix}retom ${amount} entrar*.\n⏳ Espera: 3 min.`, m)
+      return conn.reply(m.chat, `🎲 Reto abierto por ${formatAmount(amount)} ${currency.emoji} ${currency.name}.\nParticipá con *${usedPrefix}retom ${amount} entrar*.\n⏳ Espera: 5 min.`, m)
     }
 
     if (!joining) return conn.reply(m.chat, `Ya hay un reto activo por ${formatAmount(game.bet)} ${game.currency?.emoji || wallet.currency.emoji} ${game.currency?.name || wallet.currency.name}. Para entrar usá *${usedPrefix}retom ${game.bet} entrar*.`, m)

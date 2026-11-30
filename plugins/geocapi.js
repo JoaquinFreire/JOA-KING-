@@ -205,11 +205,11 @@ handler.before = async (m, { conn, chat, user }) => {
   getExpiryTimers().delete(timerKey)
 
   const winner = global.db.data.users[m.sender] || (global.db.data.users[m.sender] = {})
-  const reward = game === 'geomundi' ? 2000 : 1000
+  const reward = game === 'geomundi' ? 500 : 400
   winner.exp = (Number.isFinite(Number(winner.exp)) ? Number(winner.exp) : 0) + reward
   await global.db.write()
   await conn.sendMessage(m.chat, {
-    text: `🎉 ¡Correcto, @${m.sender.split('@')[0]}! Sumaste *+${reward} de aura*. 🌟`,
+    text: `🎉 ¡Correcto, @${m.sender.split('@')[0]}! Conseguiste *+${reward} de aura*. 🌟`,
     mentions: [m.sender],
   }, { quoted: m })
   return true

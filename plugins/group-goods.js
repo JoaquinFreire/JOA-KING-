@@ -35,11 +35,38 @@ const refreshGoodRole = (chat, jid, count) => {
 
 const handler = async (m, { conn, text, command, usedPrefix, participants = [], chat, isAdmin, isOwner, isROwner }) => {
   if (!isAdmin && !isOwner && !isROwner) return
+  chat ||= global.db.data.chats[m.chat] || (global.db.data.chats[m.chat] = {})
   const action = String(command || '').toLowerCase()
+  const actorJid = normalizeJid(m.sender)
+  const actorParticipant = participants.find((participant) => [participant.id, participant.jid, participant.lid, participant.phoneNumber]
+    .some((identity) => normalizeJid(identity) === actorJid))
+  const actorAliases = [m.sender, actorParticipant?.id, actorParticipant?.jid, actorParticipant?.lid, actorParticipant?.phoneNumber]
+    .map(normalizeJid).filter(Boolean)
+  chat.goodBannedUsers = Array.isArray(chat.goodBannedUsers) ? chat.goodBannedUsers : []
+  if (action === 'good' && chat.goodBannedUsers.some((jid) => actorAliases.includes(normalizeJid(jid)))) {
+    return m.reply('El owner principal te quitó el permiso para dar goods en este grupo.', m)
+  }
+  if (action === 'bangood' && !isROwner) {
+    return m.reply('Solo el owner principal puede quitarle a un admin el permiso de dar goods.', m)
+  }
   const target = await getTarget(m, text, participants)
   if (!target) return m.reply(`Menciona a un miembro, responde a su mensaje o indica su número.\n> ${usedPrefix}good @usuario [motivo]\n> ${usedPrefix}goods @usuario\n> ${usedPrefix}ungood @usuario número`, m)
   const jid = targetJid(target)
   if (!jid) return m.reply('No pude identificar a esa persona en el grupo.', m)
+
+  if (action === 'bangood') {
+    if (!(target.admin || target.isAdmin || target.isSuperAdmin)) return m.reply('Menciona a un admin del grupo para quitarle el permiso de dar goods.', m)
+    const targetId = normalizeJid(jid)
+    const targetAliases = [target.id, target.jid, target.lid, target.phoneNumber, jid].map(normalizeJid).filter(Boolean)
+    for (const alias of targetAliases) {
+      if (!chat.goodBannedUsers.some((entry) => normalizeJid(entry) === alias)) chat.goodBannedUsers.push(alias)
+    }
+    await global.db.write()
+    return conn.sendMessage(m.chat, {
+      text: `🚫 @${targetId.split('@')[0]} ya no puede dar goods en este grupo.`,
+      mentions: [targetId],
+    }, { quoted: m })
+  }
 
   const users = global.db.data.users
   const user = users[jid] || (users[jid] = { name: target.notify || target.name || jid.split('@')[0] })
@@ -89,9 +116,9 @@ const handler = async (m, { conn, text, command, usedPrefix, participants = [], 
   }, { quoted: m })
 }
 
-handler.help = ['good @usuario [motivo]', 'goods @usuario', 'ungood @usuario número']
+handler.help = ['good @usuario [motivo]', 'goods @usuario', 'ungood @usuario número', 'bangood @admin (owner principal)']
 handler.tags = ['grupo']
-handler.command = ['good', 'goods', 'ungood']
+handler.command = ['good', 'goods', 'ungood', 'bangood']
 handler.group = true
 handler.admin = true
 handler.adminOnly = true

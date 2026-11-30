@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><radialGradient id="g"><stop stop-color="#ff647c"/><stop offset="1" stop-color="#330b25"/></radialGradient></defs>
+  <circle cx="256" cy="256" r="238" fill="url(#g)" stroke="#ffd1dc" stroke-width="12"/>
+  <path d="M145 115l105 95 75-85-10 125 92 82-130-6-66 105-17-131-117-55 124-20z" fill="#fff1f4" stroke="#7d1838" stroke-width="14" stroke-linejoin="round"/>
+  <text x="256" y="455" fill="#fff" font-size="44" text-anchor="middle" font-family="sans-serif" font-weight="700">LASTIMAR</text>
+</svg>

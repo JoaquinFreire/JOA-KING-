@@ -113,7 +113,7 @@ let txt = `
 > 𓃦 Ver una parte del menú, por ejemplo *#menu descargar* o *#menu mudae*.
  ✿  *#sc • #script*
 > 𓃦 Link del repositorio oficial del Bot.
- ✿  *#sug • #suggest*
+ ✿  *#sug • #suggest • %sugerir*
 > 𓃦 Sugerir nuevas funciones al desarrollador.
  ✿  *#reporte • #reportar*
 > 𓃦 Reportar fallas o problemas del bot.
@@ -237,7 +237,7 @@ let txt = `
 > 𓃦 Elegirlo una vez; solo el owner puede cambiarlo mencionando al usuario.
  ✿  *%parejadeldia*
 > 𓃦 Elegir la parejita del grupo; se mantiene hasta la medianoche de Argentina.
- ✿  *%topmujeres [tema] • %tophombres [tema]*
+ ✿  *%topmujeres [cantidad] [tema] • %tophombres [cantidad] [tema]*
 > 𓃦 Tops aleatorios con quienes registraron su sexo.
  ✿  *%topgays*
 > 𓃦 Top 5 de gays del grupo.
@@ -441,7 +441,6 @@ let txt = `
 > Quien creó el reto inicia la ronda; se reparte el pozo entre quienes acierten.
  ✿  *%list mudae hechizos*
 > Ver las diez cartas temporales, sus efectos y quien las tiene.
- ✿  *%list nosex*
 > Listar integrantes del grupo sin sexo registrado.
  ✿  *%rw • %quitarp • %regalarp • %suertep*
 > 𓃦 Votá y tirá; reclamá, liberá, regalá o cambiá uno propio por suerte cada 12 horas.

@@ -41,9 +41,13 @@ const handler = async (m, { conn, command, text, participants }) => {
 
   const isTopGays = command === 'topgays'
   const isGenderTop = command === 'topmujeres' || command === 'tophombres'
-  const limit = isTopGays ? 5 : command === 'topt' || isGenderTop ? members.length : Number(command.slice(3))
+  const genderTopMatch = isGenderTop ? /^(\d{1,3})(?:\s+([\s\S]*))?$/.exec(String(text || '').trim()) : null
+  const requestedGenderLimit = Number(genderTopMatch?.[1] || 10)
+  const limit = isTopGays ? 5 : isGenderTop
+    ? Math.min(members.length, requestedGenderLimit > 0 ? requestedGenderLimit : 10)
+    : command === 'topt' ? members.length : Number(command.slice(3))
   const selected = shuffle(members).slice(0, limit)
-  const topic = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 100) || 'integrantes del grupo'
+  const topic = String(isGenderTop ? (genderTopMatch ? genderTopMatch[2] || '' : text || '') : text || '').trim().replace(/\s+/g, ' ').slice(0, 100) || 'integrantes del grupo'
   const title = isTopGays ? '🏳️‍🌈 TOP DEL ORGULLO 🏳️‍🌈' : command === 'topmujeres' ? 'TOP MUJERES' : command === 'tophombres' ? 'TOP HOMBRES' : command === 'topt' ? 'TOP COMPLETO' : `TOP ${limit}`
   const prideLines = [
     'la corona de la persona más maricona del grupo, rianse',
@@ -66,7 +70,7 @@ const handler = async (m, { conn, command, text, participants }) => {
   return conn.sendMessage(m.chat, { text: message, mentions: selected.map(({ jid }) => jid) }, { quoted: m })
 }
 
-handler.help = ['topt [tema]', 'top3 [tema]', 'top5 [tema]', 'top10 [tema]', 'top20 [tema]', 'topmujeres [tema]', 'tophombres [tema]', 'topgays']
+handler.help = ['topt [tema]', 'top3 [tema]', 'top5 [tema]', 'top10 [tema]', 'top20 [tema]', 'topmujeres [cantidad] [tema]', 'tophombres [cantidad] [tema]', 'topgays']
 handler.tags = ['fun']
 handler.command = ['topt', 'top3', 'top5', 'top10', 'top20', 'topmujeres', 'tophombres', 'topgays']
 handler.group = true

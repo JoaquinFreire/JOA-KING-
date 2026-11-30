@@ -31,14 +31,14 @@ return conn.reply(m.chat, `Ya enviaste una sugerencia o reporte hace poco. Esper
 if (['sugok', 'sugno', 'reportok', 'reportno'].includes(action)) {
 if (!isROwner) return conn.reply(m.chat, 'Solo el owner principal puede resolver sugerencias y reportes.', m)
 if (m.isGroup) return conn.reply(m.chat, 'Responde a la notificación privada que recibiste del bot.', m)
-const quotedMessageId = m.quoted?.id || m.quoted?.key?.id
+const quotedMessageId = m.quoted?.id || m.quoted?.key?.id || m.quoted?.fakeObj?.key?.id || m.msg?.contextInfo?.stanzaId || m.message?.extendedTextMessage?.contextInfo?.stanzaId
 const ref = global.db.data.pendingContributionRefs?.[quotedMessageId]
 if (!ref) {
 if (global.db.data.processedContributionMessages?.[quotedMessageId]) return conn.reply(m.chat, 'Este aporte ya fue resuelto.', m)
 return conn.reply(m.chat, `Responde al aviso original del bot con *${usedPrefix}${action}* para resolverlo.`, m)
 }
-const quotedSender = normalizeJid(m.quoted?.sender || m.quoted?.key?.participant)
-const botJids = [conn.user?.jid, conn.user?.id, global.conn?.user?.jid, global.conn?.user?.id].map(normalizeJid).filter(Boolean)
+const quotedSender = normalizeJid(ref.botJids?.[0] || conn.user?.jid || conn.user?.id)
+const botJids = [conn.user?.jid, conn.user?.id, global.conn?.user?.jid, global.conn?.user?.id, ...(ref.botJids || [])].map(normalizeJid).filter(Boolean)
 if (!quotedSender || !botJids.includes(quotedSender)) return conn.reply(m.chat, 'Responde directamente al mensaje privado que envió el bot.', m)
 if (ref.botJids?.length && !ref.botJids.includes(quotedSender)) return conn.reply(m.chat, 'El aviso citado no fue enviado por este bot.', m)
 if ((action.startsWith('sug') && ref.type !== 'suggest') || (action.startsWith('report') && ref.type !== 'report')) {

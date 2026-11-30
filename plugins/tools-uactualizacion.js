@@ -8,6 +8,9 @@ const updates = [
       '🐉 *Esferas:* al reunirse las 7, se liberan tras 1 día y medio; ainfo muestra el estado. Geomundi da 500 de aura y Geocapi 400; Shenlong vuelve a mostrar la imagen del dragón.',
       '✨ *Recompensas:* RW destaca los personajes libres que alguien desea y el reclamo informa la recompensa del hechizo cuando la entrega.',
       '🏆 *Rankings:* topmujeres y tophombres muestran 10 por defecto y aceptan una cantidad opcional.',
+      '📦 *Caja misteriosa:* puede dar +100/+200 o quitar 20/150 de aura, dar 25 o quitar 15 monedas, dar 2 RW temporarias, quitar 1 RW y regalar un beso sorpresa. *Bendición del desapego* suma 15 monedas por cada personaje liberado durante 12 h.',
+      '🛒 *Kiosko:* RW permanente a 475 monedas y una RW simple por 35; comprar espacios de wishlist cuesta 50 monedas más por nivel.',
+      '📨 *Owner:* ya puede resolver sugerencias y reportes respondiendo al aviso privado del bot; el reclamo informa la recompensa del hechizo en el mismo mensaje.',
     ].join('\n'),
   },
   {

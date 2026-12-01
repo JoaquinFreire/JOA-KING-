@@ -3636,6 +3636,24 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if (action === 'edit') {
     if (/^canal\s*\+/i.test(String(text || '').trim())) return
+    const resetTextEdit = /^mudae\s+reinicio\s*\+\s*([\s\S]+)$/i.exec(String(text || '').trim())
+    if (String(text || '').trim().toLowerCase().startsWith('mudae reinicio') && !resetTextEdit) {
+      return conn.reply(m.chat, `Uso: ${usedPrefix}edit mudae reinicio + <texto>`, m)
+    }
+    if (resetTextEdit) {
+      if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar el texto de reinicio de Mudae.', m)
+      const customText = resetTextEdit[1].trim()
+      if (!customText) return conn.reply(m.chat, `Uso: ${usedPrefix}edit mudae reinicio + <texto>`, m)
+      if (customText.length > 200) return conn.reply(m.chat, 'El texto puede tener como máximo 200 caracteres.', m)
+      return withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        current.resetMessage = ['predeterminado', 'default', 'reset'].includes(normalizeMudaeIdentity(customText)) ? '' : customText
+        await saveState(current)
+        return conn.reply(m.chat, current.resetMessage
+          ? `✅ El texto de reinicio ahora es: ${current.resetMessage}`
+          : '✅ Se restauró el texto predeterminado de reinicio.', m)
+      })
+    }
     const inactivityEdit = /^mudae\s+inactividad\s*\+\s*(\d{2,}:[0-5]\d)$/i.exec(String(text || '').trim())
     if (String(text || '').trim().toLowerCase().startsWith('mudae inactividad') && !inactivityEdit) {
       return conn.reply(m.chat, `Uso: ${usedPrefix}edit mudae inactividad + HH:MM (por ejemplo, 01:30 o 00:15). El mínimo es 00:01.`, m)
@@ -4067,7 +4085,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const firstWishlistPrice = getWishlistUpgradePrice(MUDAE_CONFIG.WISHLIST_LIMIT)
     const dragonBallSection = `\n\n*ESFERAS DEL DRAGÓN*\n• %shenlong libertad <personaje> libera uno que no sea de alguien que reunió las esferas.\n• %shenlong admirar <nombre exacto> suma 1767 de valor.\n• %shenlong riqueza [@personas + @me] reparte 1500 monedas.\n• %shenlong bendicion [@persona] suma 17 a cada uno de sus personajes.\n• %addimgdragon <1-7> · owner: responde a una imagen para agregarla al álbum.\n• %addimgshen · owner: guarda la imagen que aparecerá al conceder el deseo.`
     const adminSection = `\n\n*APUESTAS*\n- %banm consulta tu saldo; apostalo con %retom o %casinom.\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarp <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarp aceptar · acepta los personajes apostados a tu nombre.\n• %apostarp iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarp numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
-      ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.\n• %edit mudae inactividad + HH:MM · define cuándo empieza la liberación automática (por ejemplo, 01:30 o 00:15); después sigue cada 12 h.`
+      ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %edit mudae reinicio + <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.\n• %edit mudae inactividad + HH:MM · define cuándo empieza la liberación automática (por ejemplo, 01:30 o 00:15); después sigue cada 12 h.`
       : '') + dragonBallSection
     const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addp <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgp [nombre] o %imgp · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
     const ownerSection = await hasOwnerAccess()
@@ -6427,7 +6445,7 @@ handler.processReaction = processReaction
 handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
-  'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'edit mudae inactividad + HH:MM (admin)', 'borrarjugador @usuario|número|ID (owner)',
+  'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'edit mudae reinicio + <texto> (admin)', 'edit mudae inactividad + HH:MM (admin)', 'borrarjugador @usuario|número|ID (owner)',
   'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario; 1 reclamo cada 12 altas, hasta 2)', 'buscarpjs <serie> (hasta 100 personajes; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs; confirma álbum nuevo con ❤️)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite; 1,5 min tras agregar imagen)', 'addimg <nombre> (responde a una imagen; 1,5 min entre altas)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',

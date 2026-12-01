@@ -10,13 +10,14 @@ const linkRegex = /https:\/\/chat\.whatsapp\.com\/([0-9A-Za-z]{20,24})/i
 const processedContributionRefs = new Set()
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
 
-const makeContributionRef = (type, m, conn) => ({
+const makeContributionRef = (type, m, conn, content = '') => ({
 id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`,
 type,
 userJid: normalizeJid(m.sender),
 groupId: m.isGroup ? m.chat : '',
 botJid: normalizeJid(conn.user?.jid || conn.user?.id),
 botJids: [conn.user?.jid, conn.user?.id].map(normalizeJid).filter(Boolean),
+...(type === 'suggest' ? { suggestionText: String(content || '').trim().slice(0, 1800) } : {}),
 })
 
 const handler = async (m, { conn, text, command, usedPrefix, args, isROwner }) => {
@@ -71,7 +72,10 @@ const contributionType = ref.type === 'suggest'
 const announcement = approved
 ? `🎉 @${ref.userJid.split('@')[0]}, tu ${contributionType.noun} fue ${contributionType.approved}. En este grupo recibiste *+${amount} ${wallet.currency.name}* por tu aporte. ¡Gracias!`
 : `📩 @${ref.userJid.split('@')[0]}, tu ${contributionType.noun} fue ${contributionType.denied}.${amount ? ` Se descontaron *${amount} ${wallet.currency.name}* de tu saldo en este grupo.` : ' Tu saldo era 0, así que no se descontó moneda.'}`
-await conn.sendMessage(ref.groupId, { text: announcement, mentions: [ref.userJid] })
+const groupAnnouncement = approved && ref.type === 'suggest' && ref.suggestionText
+? `${announcement}\n\n*Sugerencia aceptada:* ${ref.suggestionText}`
+: announcement
+await conn.sendMessage(ref.groupId, { text: groupAnnouncement, mentions: [ref.userJid] })
 return conn.reply(m.chat, approved ? `Aporte aprobado; se entregaron ${amount} ${wallet.currency.name}.` : `Aporte denegado; se descontaron ${amount} ${wallet.currency.name}.`, m)
 } finally {
 processedContributionRefs.delete(`pending:${ref.id}`)
@@ -89,7 +93,7 @@ if (text.length < 10) return conn.reply(m.chat, 'ꕥ La sugerencia debe tener m�
 await m.react('🕒')
 const sug = `❀ 𝗦𝗨𝗚𝗘𝗥𝗘𝗡𝗖𝗜𝗔 𝗥𝗘𝗖𝗜𝗕𝗜𝗗𝗔\n\nꕥ *Usuario* » ${nombre}\n✩ *Tag* » ${tag}\n✿ *Sugerencia* » ${text}\n✦ *Chat* » ${chatLabel}\n✰ *Fecha* » ${horario}\n♤ *InfoBot* » ${botname} / ${vs}`
 const sugWithRef = `${sug}\n✦ *ID del grupo* » ${m.isGroup ? m.chat : 'No aplica'}\n\nResponde a este aviso con *%sugok* o *%sugno* para aprobarlo o denegarlo.`
-const contributionRef = makeContributionRef('suggest', m, conn)
+const contributionRef = makeContributionRef('suggest', m, conn, text)
 const sentContribution = await conn.sendMessage(`${suittag}@s.whatsapp.net`, { text: sugWithRef, mentions: [m.sender, ...usertag] }, { quoted: m })
 if (!sentContribution?.key?.id) throw new Error('No pude guardar la referencia de la sugerencia enviada al owner.')
 global.db.data.pendingContributionRefs ||= {}

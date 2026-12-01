@@ -63,7 +63,7 @@ const claimCard = async (id, spellId, number, overrides = {}) => {
 
 try {
   assert.equal(MUDAE_CONFIG.ROLL_LIMIT, 3)
-  assert.equal(MUDAE_CONFIG.KIOSK_PRICES.extraRolls, 400)
+  assert.equal(MUDAE_CONFIG.KIOSK_PRICES.extraRolls, 475)
   assert.equal(MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD, 25)
 
   const cards = [
@@ -238,7 +238,7 @@ try {
     characters: baseCharacters.map((character, index) => ({ ...character, owner: index < 2 ? owner : null })),
   })
   await run(halfPoolGroup, owner, 'verhechizo', 'boleto de rw')
-  assert.match(sent.at(-1).content.caption, /60 segundos/, 'el RW dura un minuto cuando queda la mitad o menos del catálogo libre')
+  assert.match(sent.at(-1).content.caption, /35 segundos/, 'el catálogo de esta prueba deja más de la mitad de personajes libres')
   console.log('Pruebas de los diez hechizos y compras RW: OK')
 } finally {
   await fs.rm(dataDir, { recursive: true, force: true })

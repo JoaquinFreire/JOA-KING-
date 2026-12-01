@@ -81,6 +81,8 @@ const SEARCH_CHARACTER_LIMIT = 100
 const mudaePluginDirectory = path.dirname(fileURLToPath(import.meta.url))
 const SPELL_DURATION_DAY = 24 * 60 * 60 * 1000
 const DRAGON_BALL_SET_DURATION = 36 * 60 * 60 * 1000
+const MASCOT_PROTECTION_DURATION = 5 * 24 * 60 * 60 * 1000
+const MASCOT_FEED_PRICE = 200
 const SPELL_CARDS = [
   { id: 'spell-boleto-rw', name: '🎟️ Boleto de RW', album: 'Hechizos', value: 1000, effect: 'Suma 5 RW a cada recarga durante 1 día.', usage: 'No requiere comando: se activa automáticamente y suma 5 RW a tus recargas.', spell: 'boleto-rw', image: 'images/spells/boleto-rw.svg' },
   { id: 'spell-reclamo-extra', name: '💗 Reclamo extra', album: 'Hechizos', value: 1000, effect: 'Otorga 1 reclamo cada 12 h durante 1 día.', usage: 'No requiere comando: recibís un reclamo ahora y otro dentro de 12 h; ambos vencen al terminar el día.', spell: 'reclamo-extra', image: 'images/spells/reclamo-extra.svg' },
@@ -92,7 +94,7 @@ const SPELL_CARDS = [
   { id: 'spell-iman-album', name: '🧲 Imán de álbum', album: 'Hechizos', value: 1000, effect: 'Quintuplica la probabilidad de un álbum durante 1 día.', usage: 'Elegí el álbum con %imanalb <álbum>.', spell: 'iman-album', image: 'images/spells/iman-album.svg' },
   { id: 'spell-robarmoneda', name: '🪙 Robo de monedas', album: 'Hechizos', value: 1000, effect: 'Permite robar 45 monedas; un uso en 1 día.', usage: 'Usalo con %robarmoneda @persona.', spell: 'robarmoneda', image: 'images/spells/robarmoneda.svg' },
   { id: 'spell-embrujar', name: '🌑 Embrujo de RW', album: 'Hechizos', value: 1000, effect: 'Impide que una persona tire RW durante 1 h; un uso en 1 día.', usage: 'Usalo con %embrujar @persona.', spell: 'embrujar', image: 'images/spells/embrujar.svg' },
-  { id: 'spell-lastimarp', name: '🩸 Lastimar personaje', album: 'Hechizos', value: 1000, effect: 'Quita 600 de valor a un personaje; no baja de 0.', usage: 'Usalo con %lastimarp <personaje>.', spell: 'lastimarp', image: 'images/spells/lastimarp.svg' },
+  { id: 'spell-lastimarp', name: '🩸 Lastimar personaje', album: 'Hechizos', value: 1000, effect: 'Quita 450 de valor a un personaje; no baja de 0.', usage: 'Usalo con %lastimarp <personaje>.', spell: 'lastimarp', image: 'images/spells/lastimarp.svg' },
   { id: 'spell-sanar', name: '💚 Sanar personaje', album: 'Hechizos', value: 1000, effect: 'Suma 300 de valor a un personaje.', usage: 'Usalo con %sanarp <personaje>.', spell: 'sanar', image: 'images/spells/sanar.svg' },
 ]
 SPELL_CARDS.push({ id: 'spell-liberacion-generosa', name: '🌿 Bendición del desapego', album: 'Hechizos', value: 1000, effect: 'Recibís 15 monedas extra por cada personaje que liberes durante 12 h (65 en total por liberación).', usage: 'Se activa al reclamarla; no requiere comando.', spell: 'liberacion-generosa', image: 'images/spells/liberacion-generosa.svg' })
@@ -262,6 +264,7 @@ const defaultState = (groupId) => ({
   acceptedImageAdds: {},
   bonusClaimCredits: {},
   wallets: {},
+  protectedMascots: {},
   claimPurchaseCooldowns: {},
   bonusRollCredits: {},
   bonusRollExpirations: {},
@@ -659,6 +662,7 @@ const loadState = async (groupId) => {
       'bonusClaimCredits',
       'claimantAliases',
       'wallets',
+      'protectedMascots',
       'claimPurchaseCooldowns',
       'bonusRollCredits',
       'bonusRollExpirations',
@@ -816,6 +820,9 @@ const getDragonBallSetStatus = (state) => {
   return { spheres, claimed, missing: spheres.length - claimed, complete: spheres.length > 0 && claimed === spheres.length }
 }
 
+const getMascotProtectionExpiry = (state, character) => Number(state?.protectedMascots?.[character?.id] || 0)
+const isMascotProtected = (state, character, now = Date.now()) => getMascotProtectionExpiry(state, character) > now
+
 const formatDragonBallRemaining = (milliseconds) => {
   const totalMinutes = Math.max(0, Math.ceil(milliseconds / (60 * 1000)))
   const days = Math.floor(totalMinutes / (24 * 60))
@@ -851,10 +858,13 @@ const sendDragonBallExpiryNotice = async (conn, groupId) => {
   const notice = state.dragonBallExpiryNotice
   if (!notice) return false
   const socket = global.conn?.sendMessage ? global.conn : conn
-  if (!socket?.sendMessage) throw new Error('No hay una conexión de WhatsApp disponible para avisar al grupo.')
+  if (!socket?.sendMessage) throw new Error('No hay conexion de WhatsApp para avisar al grupo.')
   const mentions = [...new Set((notice.owners || []).map(normalizeJid).filter(Boolean))]
+  const protectedText = notice.protectedNames?.length
+    ? ` Las mascotas protegidas conservan estas esferas: ${notice.protectedNames.join(', ')}.`
+    : ''
   await socket.sendMessage(groupId, {
-    text: `🐉⏳ Pasó 1 día y medio sin invocar a Shenlong. Las siete esferas del dragón quedaron libres y ya pueden reclamarse de nuevo.${mentions.length ? `\n\nLas tenían: ${mentions.map((jid) => `@${jid.split('@')[0]}`).join(', ')}` : ''}`,
+    text: `SHENLONG: Pasaron 36 horas sin pedir un deseo. Las esferas sin proteccion quedaron libres para reclamarse.${protectedText}${mentions.length ? `\n\nDuenos anteriores: ${mentions.map((jid) => `@${jid.split('@')[0]}`).join(', ')}` : ''}`,
     ...(mentions.length ? { mentions } : {}),
   })
   await withGroupLock(groupId, async () => {
@@ -889,7 +899,12 @@ const expireDragonBallSet = async (conn, groupId) => {
       return
     }
     const owners = [...new Set(spheres.map((sphere) => normalizeJid(sphere?.owner)).filter(Boolean))]
+    const protectedNames = []
     for (const sphere of spheres) {
+      if (isMascotProtected(state, sphere)) {
+        protectedNames.push(sphere.name)
+        continue
+      }
       sphere.owner = null
       delete sphere.claimedAt
       delete sphere.dragonBallClaimedBy
@@ -897,7 +912,7 @@ const expireDragonBallSet = async (conn, groupId) => {
     }
     state.activeRolls = state.activeRolls.filter((roll) => !dragonBallIdSet.has(roll.characterId))
     state.dragonBallSet = null
-    state.dragonBallExpiryNotice = { expiredAt: Date.now(), owners }
+    state.dragonBallExpiryNotice = { expiredAt: Date.now(), owners, protectedNames }
     await saveState(state)
     shouldNotify = true
   })
@@ -1009,7 +1024,19 @@ const releaseInactivePlayerCharacter = async (conn, groupId, userJid) => {
       await saveState(state)
       return
     }
-    releasedCharacter = ownedCharacters[Math.floor(Math.random() * ownedCharacters.length)]
+    const releasableCharacters = ownedCharacters.filter((character) => !isMascotProtected(state, character))
+    if (!releasableCharacters.length) {
+      const protectionEnds = ownedCharacters
+        .map((character) => getMascotProtectionExpiry(state, character))
+        .filter((expiresAt) => expiresAt > Date.now())
+      nextReleaseAt = protectionEnds.length
+        ? Math.min(...protectionEnds)
+        : Date.now() + PLAYER_INACTIVITY_REPEAT_RELEASE
+      state.playerInactivityNextAt[jid] = nextReleaseAt
+      await saveState(state)
+      return
+    }
+    releasedCharacter = releasableCharacters[Math.floor(Math.random() * releasableCharacters.length)]
     releasedCharacter.owner = null
     delete releasedCharacter.claimedAt
     if (state.marketplace) delete state.marketplace[releasedCharacter.id]
@@ -1275,6 +1302,21 @@ const updateCatalogCharacterValue = async (state, characterId, amount) => withCa
   await saveCatalog(catalog)
   syncStateWithCatalog(state, catalog)
   return state.characters.find((character) => character.id === characterId)
+})
+
+const updateCatalogCharacterValues = async (state, characterIds, amount) => withCatalogLock(async () => {
+  const ids = new Set(characterIds)
+  const catalog = await loadCatalog()
+  const updated = []
+  for (const character of catalog.characters) {
+    if (!ids.has(character.id)) continue
+    character.value = Number(character.value || 0) + amount
+    updated.push(character)
+  }
+  if (updated.length !== ids.size) throw new Error('Uno o mas personajes ya no existen en el catalogo global.')
+  await saveCatalog(catalog)
+  syncStateWithCatalog(state, catalog)
+  return updated.map((character) => state.characters.find((item) => item.id === character.id)).filter(Boolean)
 })
 
 const adjustInventoryValue = async (state, jid, amount, chooseHighest) => {
@@ -2947,7 +2989,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   const commandName = String(command || '').toLowerCase()
   const canonicalAlias = Object.fromEntries([
     ...handler.command.filter((name) => name.endsWith('pj')).map((name) => [name.slice(0, -1), name]),
-    ['tradepj', 'cambiarpj'], ['vp', 'verpj'],
+    ['tradepj', 'cambiarpj'], ['vp', 'verpj'], ['bankm', 'banm'], ['bancom', 'banm'],
   ])
   const resolvedCommand = canonicalAlias[commandName] || commandName
   const action = resolvedCommand === 'wishl' ? 'wishlist'
@@ -3084,14 +3126,15 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   }
 
   if (action === 'shenlong') {
-    const request = /^libertad(?:\s+([\s\S]*))?$/i.exec(String(text || '').trim())
-    if (!request) return conn.reply(m.chat, `Usa *${usedPrefix}shenlong libertad <personaje>* para pedir un deseo.`, m)
-    const targetName = String(request[1] || '').replace(/^\+\s*/, '').trim()
-    if (!targetName) return conn.reply(m.chat, `Indica el personaje que quieres liberar.\n> Ejemplo: *${usedPrefix}shenlong libertad Nombre del personaje*`, m)
+    const request = /^(libertad|admirar|riqueza|bendici[oó]n)(?:\s+([\s\S]*))?$/i.exec(String(text || '').trim())
+    if (!request) return conn.reply(m.chat, `Usa *${usedPrefix}shenlong libertad <personaje>*, *admirar <nombre exacto>*, *riqueza [@usuarios]* o *bendicion [@usuario]*.`, m)
+    const wish = normalizeMudaeIdentity(request[1])
+    const targetName = String(request[2] || '').replace(/^\+\s*/, '').trim()
+    if (!targetName) return conn.reply(m.chat, `Indica el nombre exacto del personaje. Ejemplo: *${usedPrefix}shenlong ${wish} Nombre del personaje*`, m)
 
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
-      if (!current.enabled) return conn.reply(m.chat, 'Mudae está desactivado en este grupo.', m)
+      if (!current.enabled) return conn.reply(m.chat, 'Mudae esta desactivado en este grupo.', m)
       const spheres = dragonBallCharacters.map((sphere) =>
         current.characters.find((character) => character.id === sphere.id)
       )
@@ -3100,29 +3143,101 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         const names = dragonBallCharacters.filter((_, index) =>
           !spheres[index] || normalizeJid(spheres[index].owner) !== actor
         ).map((sphere) => sphere.name)
-        return conn.reply(m.chat, `🐉 A Shenlong todavía le faltan *${missing.length}* de las 7 esferas.\nFaltan: ${names.join(' · ')}`, m)
+        return conn.reply(m.chat, `A Shenlong todavia le faltan ${missing.length} de las 7 esferas.\nFaltan: ${names.join(', ')}`, m)
+      }
+
+      if (wish === 'riqueza' || wish === 'bendicion') {
+        const recipientInput = String(request[2] || '').trim()
+        if (recipientInput.includes(',')) return conn.reply(m.chat, 'Separa los usuarios con +; no uses comas.', m)
+        const mentionJids = [...new Set((await m.mentionedJid || []).map(normalizeJid).filter(Boolean))]
+        const tokens = recipientInput ? recipientInput.split('+').map((token) => token.trim()).filter(Boolean) : []
+        if (wish === 'bendicion' && tokens.length > 1) return conn.reply(m.chat, 'La bendicion solo acepta una persona.', m)
+        const recipients = []
+        let mentionIndex = 0
+        for (const token of tokens) {
+          if (/^@me$/i.test(token)) {
+            recipients.push(actor)
+            continue
+          }
+          if (!/@[\w.+-]+/.test(token)) return conn.reply(m.chat, `No pude identificar a *${token}*. Menciona a cada persona y sepáralas con +.`, m)
+          const jid = mentionJids[mentionIndex++]
+          if (!jid) return conn.reply(m.chat, `No pude resolver la mención *${token}*.`, m)
+          recipients.push(jid)
+        }
+        const targets = [...new Set(recipients.length ? recipients : [actor])]
+        let wishText
+        let wishMentions = []
+        if (wish === 'riqueza') {
+          const base = Math.floor(1500 / targets.length)
+          let remainder = 1500 - base * targets.length
+          const changes = targets.map((jid) => ({
+            jid,
+            delta: base + (remainder-- > 0 ? 1 : 0),
+          }))
+          current.wallets ||= {}
+          for (const change of changes) {
+            current.wallets[change.jid] = Number(current.wallets[change.jid] || 0) + change.delta
+          }
+          const names = await Promise.all(targets.map((jid) => getDisplayName(conn, jid)))
+          wishText = `Shenlong concedió el deseo: entregó 1500 ${current.currency.name} entre ${targets.map((jid, index) => `*${names[index]}* (+${changes[index].delta})`).join(', ')}.`
+          wishMentions = targets
+        } else {
+          const targetJid = targets[0]
+          const owned = current.characters.filter((character) => normalizeJid(character.owner) === targetJid)
+          if (!owned.length) return conn.reply(m.chat, 'Esa persona no tiene personajes de Mudae para bendecir.', m)
+          const updated = await updateCatalogCharacterValues(current, owned.map((character) => character.id), 17)
+          const totalIncrease = updated.length * 17
+          const name = await getDisplayName(conn, targetJid)
+          wishText = `Shenlong bendijo a *${name}*: sus ${updated.length} personajes subieron 17 de valor cada uno, un total de *${totalIncrease}*. Valor acumulado: ${formatMoney(updated.reduce((sum, character) => sum + Number(character.value || 0), 0))}.`
+          wishMentions = [targetJid]
+        }
+
+        const protectedSpheres = []
+        for (const sphere of spheres) {
+          if (isMascotProtected(current, sphere)) {
+            protectedSpheres.push(sphere.name)
+            continue
+          }
+          sphere.owner = null
+          delete sphere.claimedAt
+          delete sphere.dragonBallClaimedBy
+          delete current.marketplace[sphere.id]
+        }
+        current.dragonBallSet = null
+        current.dragonBallExpiryNotice = null
+        scheduleDragonBallSetExpiry(conn, m.chat, 0)
+        current.activeRolls = current.activeRolls.filter((roll) => !dragonBallIdSet.has(roll.characterId))
+        await saveState(current)
+        const protectedNote = protectedSpheres.length
+          ? `\nLas mascotas protegidas conservaron estas esferas: ${protectedSpheres.join(', ')}.`
+          : ''
+        const caption = `SHENLONG - ${wishText}\nLas esferas no protegidas se dispersaron y podrán encontrarse de nuevo.${protectedNote}`
+        return conn.sendMessage(m.chat, { text: caption, mentions: wishMentions }, { quoted: m })
       }
 
       const normalizedTarget = normalizeMudaeIdentity(targetName)
       const matches = current.characters.filter((character) =>
-        normalizeMudaeIdentity(character.id) === normalizedTarget ||
         normalizeMudaeIdentity(character.name) === normalizedTarget
       )
-      if (!matches.length) return conn.reply(m.chat, `No encontré el personaje *${targetName}* en el catálogo de Mudae.`, m)
-      if (matches.length > 1) return conn.reply(m.chat, 'Hay más de un personaje con ese nombre; indica un nombre único.', m)
+      if (!matches.length) return conn.reply(m.chat, `No encontre el personaje *${targetName}* en el catalogo de Mudae.`, m)
+      if (matches.length > 1) return conn.reply(m.chat, 'Hay mas de un personaje con ese nombre; indica un nombre unico.', m)
       const target = matches[0]
-      if (dragonBallIdSet.has(target.id)) return conn.reply(m.chat, 'Las esferas del dragón no pueden liberarse como deseo.', m)
-      if (!target.owner) return conn.reply(m.chat, `*${target.name}* ya está libre; elige un personaje que tenga dueño.`, m)
+      if (dragonBallIdSet.has(target.id)) return conn.reply(m.chat, 'Las esferas del dragon no pueden ser el objetivo del deseo.', m)
 
-      const contributors = new Set(spheres.map((sphere) => normalizeJid(sphere.dragonBallClaimedBy)).filter(Boolean))
-      const releasedOwner = normalizeJid(target.owner)
-      if (contributors.has(releasedOwner)) {
-        const contributorName = await getDisplayName(conn, releasedOwner)
-        return conn.reply(
-          m.chat,
-          `🐉 Shenlong escucha tu deseo, pero no puede liberar a *${target.name}*.\n\n*${contributorName}* ayudó a reunir las esferas. Elige un personaje de alguien que no haya colaborado.`,
-          m
-        )
+      let releasedOwner = ''
+      let ownerName = ''
+      if (wish === 'libertad') {
+        if (!target.owner) return conn.reply(m.chat, `*${target.name}* ya esta libre; elige un personaje que tenga dueno.`, m)
+        if (isMascotProtected(current, target)) {
+          return conn.reply(m.chat, `*${target.name}* tiene proteccion de mascota activa y Shenlong no puede liberarlo.`, m)
+        }
+        const contributors = new Set(spheres.map((sphere) => normalizeJid(sphere.dragonBallClaimedBy)).filter(Boolean))
+        releasedOwner = normalizeJid(target.owner)
+        if (contributors.has(releasedOwner)) {
+          const contributorName = await getDisplayName(conn, releasedOwner)
+          return conn.reply(m.chat, `Shenlong escucha tu deseo, pero no puede liberar a *${target.name}*.\n\n*${contributorName}* ayudo a reunir las esferas. Elige un personaje de alguien que no haya colaborado.`, m)
+        }
+        ownerName = await getDisplayName(conn, releasedOwner)
       }
 
       let image = null
@@ -3134,12 +3249,24 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
           if (error?.code !== 'ENOENT') throw error
         }
       }
-      const releasedName = target.name
-      const ownerName = await getDisplayName(conn, releasedOwner)
-      target.owner = null
-      delete target.claimedAt
-      delete current.marketplace[target.id]
+
+      let caption
+      if (wish === 'libertad') {
+        target.owner = null
+        delete target.claimedAt
+        delete current.marketplace[target.id]
+        caption = `Deseo concedido: *${target.name}* fue liberado del harem de *${ownerName}* y podra volver a reclamarse cuando aparezca.`
+      } else {
+        const admired = await updateCatalogCharacterValue(current, target.id, 1767)
+        caption = `Deseo concedido: Shenlong aumento *${admired.name}* en *1767* de valor. Ahora vale ${formatMoney(admired.value)}.`
+      }
+
+      const protectedSpheres = []
       for (const sphere of spheres) {
+        if (isMascotProtected(current, sphere)) {
+          protectedSpheres.push(sphere.name)
+          continue
+        }
         sphere.owner = null
         delete sphere.claimedAt
         delete sphere.dragonBallClaimedBy
@@ -3153,14 +3280,17 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       )
       await saveState(current)
 
-      const caption = `🐉✨ ¡El deseo ha sido concedido! ✨🐉\n\n*${releasedName}* ha sido liberado del harem de *${ownerName}* y podrá volver a reclamarse cuando aparezca.\n\nLas siete esferas se dispersaron y podrán encontrarse de nuevo.`
+      const protectedNote = protectedSpheres.length
+        ? `\n\nLas mascotas protegidas conservaron estas esferas: ${protectedSpheres.join(', ')}.`
+        : ''
+      caption = `SHENLONG - ${caption}\n\nLas esferas no protegidas se dispersaron y podran encontrarse de nuevo.${protectedNote}`
       if (image) {
         try {
           await conn.sendMessage(m.chat, { image, caption }, { quoted: m })
           return
         } catch (error) {
           console.error('[MUDAE] No se pudo enviar la imagen de Shenlong:', error?.stack || error)
-          return conn.reply(m.chat, `${caption}\n\n> El deseo sí fue concedido, pero no pude enviar la imagen de Shenlong.`, m)
+          return conn.reply(m.chat, `${caption}\n\nEl deseo si fue concedido, pero no pude enviar la imagen de Shenlong.`, m)
         }
       }
       return conn.reply(m.chat, caption, m)
@@ -3468,6 +3598,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   }
 
   if (action === 'edit') {
+    if (/^canal\s*\+/i.test(String(text || '').trim())) return
     const currencyEdit = /^mudae\s+moneda\s+\+?\s*(.+?)\s*\+\s*(\S+)\s*$/i.exec(String(text || '').trim())
     if (!currencyEdit) return
     if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar la moneda de Mudae.', m)
@@ -3514,7 +3645,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       if (matches.length > 1) return replyAmbiguous(conn, m, matches)
       const character = matches[0]
       if (!character) return conn.reply(m.chat, 'No encontré un personaje con ese nombre exacto.', m)
-      const delta = action === 'lastimarpj' ? -Math.min(600, Math.max(0, Number(character.value) || 0)) : 300
+      const delta = action === 'lastimarpj' ? -Math.min(450, Math.max(0, Number(character.value) || 0)) : 300
       await updateCatalogCharacterValue(current, character.id, delta)
       delete current.spellHolders[spellId]
       await saveState(current)
@@ -3552,6 +3683,28 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       current.users[actor].mascotEmoji = emoji
       await saveState(current)
       return conn.reply(m.chat, `🐾 *${character.name} ${emoji}* ahora es tu mascota. Se descontaron ${price} ${current.currency.name}.`, m)
+    })
+  }
+
+  if (action === 'alimentarp') {
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const user = current.users?.[actor]
+      const mascot = current.characters.find((character) =>
+        character.id === user?.mascotCharacterId && normalizeJid(character.owner) === actor
+      )
+      if (!mascot) return conn.reply(m.chat, `Primero elegi tu mascota con ${usedPrefix}mascotap <personaje> + <emoji>.`, m)
+      const balance = Number(current.wallets?.[actor] || 0)
+      if (balance < MASCOT_FEED_PRICE) {
+        return conn.reply(m.chat, `Necesitas ${MASCOT_FEED_PRICE} ${current.currency.name}; tenes ${balance}.`, m)
+      }
+      const now = Date.now()
+      const protectionUntil = Math.max(now, getMascotProtectionExpiry(current, mascot)) + MASCOT_PROTECTION_DURATION
+      current.wallets[actor] = balance - MASCOT_FEED_PRICE
+      current.protectedMascots[mascot.id] = protectionUntil
+      delete current.marketplace[mascot.id]
+      await saveState(current)
+      return conn.reply(m.chat, `[MASCOTA] *${mascot.name}* comio y quedo protegido hasta ${new Date(protectionUntil).toLocaleString('es-AR')}. Costo ${MASCOT_FEED_PRICE} ${current.currency.name}; cada comida acumula 5 dias.`, m)
     })
   }
 
@@ -3637,6 +3790,11 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     })
   }
 
+  if (action === 'banm') {
+    const wallet = await getMudaeWalletInfo(m.chat, actor)
+    return conn.reply(m.chat, `${wallet.currency.emoji} Saldo: *${Number(wallet.balance).toLocaleString('es-AR')} ${wallet.currency.name}*. Podes apostarlo con %retom o %casinom.`, m)
+  }
+
   if (action === 'kiosko') {
     const current = await loadState(m.chat)
     const currency = current.currency
@@ -3647,6 +3805,13 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     const previousEnergy = JSON.stringify(current.diamondEnergy?.[actor] || {})
     const energy = formatDiamondEnergy(current, actor)
     if (JSON.stringify(current.diamondEnergy?.[actor] || {}) !== previousEnergy) await saveState(current)
+    const mascotCharacter = current.characters.find((character) =>
+      character.id === kioskUser?.mascotCharacterId && normalizeJid(character.owner) === actor
+    )
+    const mascotProtectionUntil = mascotCharacter ? getMascotProtectionExpiry(current, mascotCharacter) : 0
+    const mascotProtectionLine = mascotCharacter
+      ? `Mascota: ${mascotCharacter.name}${mascotProtectionUntil > Date.now() ? ` · protegida hasta ${new Date(mascotProtectionUntil).toLocaleString('es-AR')}` : ' · sin protección activa'}`
+      : 'No elegiste una mascota todavía.'
     const listings = Object.entries(current.marketplace)
       .map(([id, listing]) => ({ character: current.characters.find((item) => item.id === id), listing }))
       .filter(({ character, listing }) => character && normalizeJid(character.owner) === normalizeJid(listing.seller))
@@ -3654,7 +3819,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       ? listings.map(({ character, listing }) => `• *${character.name}* — ${listing.price} ${currency.name} · ${character.album}`).join('\n')
       : 'No hay personajes en venta.'
     const boughtCapacity = Math.min(MUDAE_CONFIG.ROLL_PURCHASE_LIMIT - MUDAE_CONFIG.ROLL_LIMIT, Math.max(0, Number(current.extraRollCapacity?.[actor]) || 0))
-    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n🔋 ${energy}\nRecarga: 🟠 +1/2h · 🟢 +1/4h · 🔵 +1/6h\n\n*Precios*\n• +1 RW permanente: ${MUDAE_CONFIG.KIOSK_PRICES.extraRolls} · %comprarrw permanente (tenés ${MUDAE_CONFIG.ROLL_LIMIT + boughtCapacity}/${MUDAE_CONFIG.ROLL_PURCHASE_LIMIT}; Boleto agrega +5)\n• +1 RW simple: ${MUDAE_CONFIG.KIOSK_PRICES.simpleRoll} · %comprarrw simple (un solo uso, vence en 24 h)\n• 1 reclamo extra: ${MUDAE_CONFIG.KIOSK_PRICES.extraClaim} (uno por día)\n• Wishlist: ${wishlistSlots}/16 lugares · ${wishlistPrice ? `próxima ampliación +2: ${wishlistPrice}` : 'ya está al máximo'}\n• Elegir mascota: 1000 ${currency.name} · %mascotap <personaje> + <emoji>\n• Liberar personaje: recibís 50 ${currency.name}\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
+    return conn.reply(m.chat, `🏪 *KIOSKO* · Saldo: ${currency.emoji} *${wallet} ${currency.name}*\n🔋 ${energy}\n${mascotProtectionLine}\nRecarga: 🟠 +1/2h · 🟢 +1/4h · 🔵 +1/6h\n\n*Precios*\n• +1 RW permanente: ${MUDAE_CONFIG.KIOSK_PRICES.extraRolls} · %comprarrw permanente (tenés ${MUDAE_CONFIG.ROLL_LIMIT + boughtCapacity}/${MUDAE_CONFIG.ROLL_PURCHASE_LIMIT}; Boleto agrega +5)\n• +1 RW simple: ${MUDAE_CONFIG.KIOSK_PRICES.simpleRoll} · %comprarrw simple (un solo uso, vence en 24 h)\n• 1 reclamo extra: ${MUDAE_CONFIG.KIOSK_PRICES.extraClaim} (uno por día)\n• Wishlist: ${wishlistSlots}/16 lugares · ${wishlistPrice ? `próxima ampliación +2: ${wishlistPrice}` : 'ya está al máximo'}\n• Elegir mascota: 1000 ${currency.name} · %mascotap <personaje> + <emoji>\n• Liberar personaje: recibís 50 ${currency.name}\n- Alimentar mascota: 200 ${currency.name} - %alimentarp agrega 5 dias de proteccion acumulables.\n\nCompras: %comprarrw · %comprarclaim · %comprarwish\n\n*Personajes en venta*\n${forSale}`, m)
   }
 
   if (['comprarrw', 'comprarrwsimple', 'comprarclaim', 'comprarwish'].includes(action)) {
@@ -3719,6 +3884,9 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       const { character, matches } = findCharacter(current, name)
       if (matches.length > 1) return replyAmbiguous(conn, m, matches)
       if (!character) return conn.reply(m.chat, 'No encontré ese personaje.', m)
+      if (isMascotProtected(current, character) && action !== 'rventapj') {
+        return conn.reply(m.chat, `*${character.name}* tiene proteccion de mascota activa y no se puede vender ni transferir.`, m)
+      }
       const listing = current.marketplace[character.id]
       if (action === 'venderpj') {
         const price = Number(String(parts[1]).replace(/[^\d]/g, ''))
@@ -3831,15 +3999,15 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const rollPackPrice = MUDAE_CONFIG.KIOSK_PRICES.extraRolls
     const claimPrice = MUDAE_CONFIG.KIOSK_PRICES.extraClaim
     const firstWishlistPrice = getWishlistUpgradePrice(MUDAE_CONFIG.WISHLIST_LIMIT)
-    const dragonBallSection = `\n\n*ESFERAS DEL DRAGÓN*\n• %shenlong libertad <personaje> · usa las siete esferas de Mudae para liberar un personaje de alguien que no haya colaborado.\n• %addimgdragon <1-7> · owner: responde a una imagen para agregarla al álbum.\n• %addimgshen · owner: guarda la imagen que aparecerá al conceder el deseo.`
-    const adminSection = `\n\n*APUESTAS*\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarp <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarp aceptar · acepta los personajes apostados a tu nombre.\n• %apostarp iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarp numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
+    const dragonBallSection = `\n\n*ESFERAS DEL DRAGÓN*\n• %shenlong libertad <personaje> libera uno que no sea de alguien que reunió las esferas.\n• %shenlong admirar <nombre exacto> suma 1767 de valor.\n• %shenlong riqueza [@personas + @me] reparte 1500 monedas.\n• %shenlong bendicion [@persona] suma 17 a cada uno de sus personajes.\n• %addimgdragon <1-7> · owner: responde a una imagen para agregarla al álbum.\n• %addimgshen · owner: guarda la imagen que aparecerá al conceder el deseo.`
+    const adminSection = `\n\n*APUESTAS*\n- %banm consulta tu saldo; apostalo con %retom o %casinom.\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarp <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarp aceptar · acepta los personajes apostados a tu nombre.\n• %apostarp iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarp numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %mudae fecha <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.`
       : '') + dragonBallSection
     const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addp <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgp [nombre] o %imgp · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugp · revisa propuestas de personajes.\n• %aprobarp / %denegarp · aprueba o rechaza personajes; %aceptarp sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editp / %editimgp · edita datos e imagen.\n• %delp / %delalbum · elimina personajes o álbumes.\n• %overp <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarp <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarp <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n- %lastimarp <personaje>: quita hasta 600 de valor.\n- %sanarp <personaje>: suma 300 de valor.\n\n${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs [página] · mira tu pjs o los de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp · ranking de jugadores por valor total de sus pjs.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarp <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarp <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n- %alimentarp cuesta 200 y agrega 5 dias acumulables de proteccion a tu mascota.\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n- %lastimarp <personaje>: quita hasta 450 de valor.\n- %sanarp <personaje>: suma 300 de valor.\n\n${imageSection}${adminSection}${ownerSection}`, m)
   }
 
   if (action === 'verlibres') {
@@ -3993,6 +4161,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       if (matches.length > 1) return conn.reply(m.chat, 'Ese número o ID coincide con más de un jugador; usa su ID exacto de %mudae jugadores.', m)
       const [owner] = matches
       const aliases = getIdentityAliases(current, owner, groupMetadata)
+      const protectedMascot = current.characters.find((character) =>
+        aliases.has(normalizeJid(character.owner)) && isMascotProtected(current, character)
+      )
+      if (protectedMascot) {
+        return conn.reply(m.chat, `No puedo borrar a ese jugador mientras *${protectedMascot.name}* siga protegido como mascota.`, m)
+      }
       let removed = 0
       for (const character of current.characters) {
         if (aliases.has(normalizeJid(character.owner))) {
@@ -4745,6 +4919,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       const character = matchingCharacters[0]
       if (!character) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
+      if (isMascotProtected(current, current.characters.find((item) => item.id === character.id))) {
+        return conn.reply(m.chat, `*${character.name}* es una mascota protegida y no se puede eliminar hasta que venza la proteccion.`, m)
+      }
       if (dragonBallIdSet.has(character.id)) {
         return conn.reply(m.chat, 'Las esferas del dragón forman parte del álbum de Mudae y no se pueden eliminar.', m)
       }
@@ -4848,6 +5025,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       if (!actor || !character.owner || normalizeJid(character.owner) !== actor) {
         return conn.reply(m.chat, 'Solo quien tiene el personaje puede liberarlo o regalarlo.', m)
       }
+      if (isMascotProtected(current, character)) {
+        return conn.reply(m.chat, `*${character.name}* esta protegido como mascota y no se puede liberar ni transferir hasta que venza la proteccion.`, m)
+      }
 
       if (gifting) {
         character.owner = recipient
@@ -4917,6 +5097,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
             if (!character) throw new Error(`No encontré el personaje *${name}*.`)
             if (normalizeJid(character.owner) !== jid) throw new Error(`*${character.name}* no pertenece a la persona que lo está apostando.`)
             if (pledged.has(character.id)) throw new Error(`*${character.name}* ya está incluido en esta apuesta.`)
+            if (isMascotProtected(current, character)) throw new Error(`*${character.name}* tiene proteccion de mascota activa y no se puede apostar.`)
             pledged.add(character.id)
             players[jid].characterIds.push(character.id)
           }
@@ -4992,6 +5173,14 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         return conn.reply(m.chat, 'Se canceló la apuesta porque cambió el dueño de uno de los personajes.', m)
       }
 
+      const protectedStakedCharacter = current.characters.find((character) =>
+        allCharacterIds.includes(character.id) && isMascotProtected(current, character)
+      )
+      if (protectedStakedCharacter) {
+        current.pendingCharacterBet = null
+        await saveState(current)
+        return conn.reply(m.chat, `Se cancelo la apuesta porque *${protectedStakedCharacter.name}* tiene proteccion activa como mascota.`, m)
+      }
       if (subcommand === 'aceptar') {
         if (!players[actor] || actor === normalizeJid(pending.creatorJid)) return conn.reply(m.chat, 'Solo las personas invitadas pueden aceptar esta apuesta.', m)
         if (pending.phase !== 'lobby') return conn.reply(m.chat, 'La apuesta ya empezó y no se puede aceptar ahora.', m)
@@ -5150,6 +5339,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       if (recipient === actor) return conn.reply(m.chat, 'No podés hacer una propuesta a vos mismo.', m)
 
+      if ((offered && isMascotProtected(current, offered)) || (requested && isMascotProtected(current, requested))) {
+        return conn.reply(m.chat, 'Una mascota con proteccion activa no se puede transferir en un intercambio.', m)
+      }
       const currencyTransfer = mode === 'currency-for-character'
         ? { amount, direction: 'offer' }
         : mode === 'character-for-currency'
@@ -5213,6 +5405,11 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         return conn.reply(m.chat, 'La propuesta ya no es válida porque cambió la propiedad de uno de los personajes.', m)
       }
 
+      if ((offered && isMascotProtected(current, offered)) || (requested && isMascotProtected(current, requested))) {
+        current.pendingTrade = null
+        await saveState(current)
+        return conn.reply(m.chat, 'La propuesta se cancelo porque una mascota tiene proteccion activa.', m)
+      }
       const currencyTransfer = pending.currencyTransfer
       if (currencyTransfer) {
         current.wallets = current.wallets || {}
@@ -5285,10 +5482,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         return conn.reply(m.chat, 'Solo podés cambiar un personaje que te pertenezca.', m)
       }
 
+      if (isMascotProtected(current, unwanted)) return conn.reply(m.chat, 'Tu mascota tiene proteccion activa y no se puede liberar con suertep.', m)
       current.activeRolls = current.activeRolls.filter((roll) => roll.expiresAt > now)
       const activeCharacterIds = new Set(current.activeRolls.map((roll) => roll.characterId))
       const availableCharacters = current.characters.filter((character) =>
         isMudaeRollableCharacter(character) &&
+        !isMascotProtected(current, character) &&
         !character.owner &&
         !activeCharacterIds.has(character.id) &&
         !character.isGift &&
@@ -6173,10 +6372,10 @@ handler.help = [
   'cambiarpj <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario', 'aceptarcambio', 'suertepj <nombre>',
   'apostarpj <tu pj> + @persona: <pj1>, <pj2> / aceptar / iniciar / numero <n> / cancelar',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
-  'shenlong libertad <personaje> (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
+  'shenlong libertad <personaje> / admirar <nombre exacto> / riqueza [@usuarios] / bendicion [@usuario] (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'toppj', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
-  'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'mascotap <personaje> + <emoji>', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
-  'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'comprarrw [simple|permanente]', 'comprarrwsimple', 'comprarclaim', 'comprarwish',
+  'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'mascotap <personaje> + <emoji>', 'alimentarp (200 monedas; protege la mascota 5 dias por comida)', 'banm / bankm / bancom (saldo y apuestas)', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
+  'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'banm', 'bankm', 'bancom', 'alimentarp', 'comprarrw [simple|permanente]', 'comprarrwsimple', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>', 'omoverpj <álbum> + <personaje> [@persona] (owner principal)',
 ]
 handler.tags = ['mudae']
@@ -6186,7 +6385,7 @@ handler.command = [
   'apostarpj', 'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
-  'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'comprarrw', 'comprarrwsimple', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
+  'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'banm', 'bankm', 'bancom', 'alimentarp', 'comprarrw', 'comprarrwsimple', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',
   'list', 'lastimarpj', 'sanarpj', 'mascotap', 'robarclaim', 'robarvalor', 'imanalb', 'robarmoneda', 'embrujar', 'probabilidad', 'penelizar', 'delpena', 'omoverpj',
 ]
 handler.command.push(

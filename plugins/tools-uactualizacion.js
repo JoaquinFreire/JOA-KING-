@@ -1,5 +1,14 @@
 const updates = [
   {
+    date: '01/12/2026',
+    text: [
+      '%upcanal publica texto, audio, imagen, video/GIF, sticker o documento en el canal configurado con %edit canal + NombreCanal; requiere owner y que el bot sea admin.',
+      'Shenlong agrega riqueza (1500 monedas entre destinatarios) y bendicion (17 de valor a cada personaje del destinatario); %bankm y %bancom consultan saldo.',
+      'Las 7 esferas permiten pedir %shenlong admirar <nombre exacto> (+1767), %shenlong riqueza y %shenlong bendicion. %lastimarp ahora quita 450; %alimentarp cuesta 200 y protege a la mascota 5 dias acumulables.',
+      '%sugok anuncia en el grupo el texto de la sugerencia aceptada.',
+    ].join('\n'),
+  },
+  {
     date: '30/11/2026',
     text: [
       '🎴 *Mudae:* los 100 personajes de mayor valor reciben emojis por rango en RW, VP y listas. Se sumaron %lastimarp (−600, mínimo 0), %sanarp (+300) y mascotas por 1000 monedas con %mascotap.',

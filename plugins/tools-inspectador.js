@@ -160,6 +160,10 @@ ch = await conn.newsletterMetadata("invite", channelUrl).then(data => data.id).c
 try {
 const chtitle = await conn.newsletterMetadata(text.includes("@newsletter") ? "jid" : "invite", text.includes("@newsletter") ? ch : channelUrl).then(data => data.name).catch(e => null)
 await conn.newsletterFollow(ch)
+global.db.data.settings ||= {}
+global.db.data.settings.newsletterChannels ||= []
+if (!global.db.data.settings.newsletterChannels.includes(ch)) global.db.data.settings.newsletterChannels.push(ch)
+await global.db.write?.()
 await conn.reply(m.chat, `❀ ${botname} ya ha empezado a seguir el canal *${chtitle}*.`, m) 
 } catch (e) {
 reportError(e)
@@ -177,6 +181,10 @@ ch = await conn.newsletterMetadata("invite", channelUrl).then(data => data.id).c
 try {
 const chtitle = await conn.newsletterMetadata(text.includes("@newsletter") ? "jid" : "invite", text.includes("@newsletter") ? ch : channelUrl).then(data => data.name).catch(e => null)
 await conn.newsletterUnfollow(ch)
+if (Array.isArray(global.db?.data?.settings?.newsletterChannels)) {
+global.db.data.settings.newsletterChannels = global.db.data.settings.newsletterChannels.filter(jid => jid !== ch)
+await global.db.write?.()
+}
 await conn.reply(m.chat, `❀ ${botname} ha dejado de seguir el canal *${chtitle}*.`, m) 
 } catch (e) {
 reportError(e)

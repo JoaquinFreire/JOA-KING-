@@ -384,6 +384,38 @@ const connectionOptions = {
 	maxIdleTimeMs: 60000,
 };
 
+let lastWaVersionLog = ''
+async function refreshWhatsAppWebVersion() {
+	let latest
+	try {
+		latest = await baileys.fetchLatestWaWebVersion()
+	} catch (error) {
+		latest = { isLatest: false, error }
+	}
+	let version = latest?.version
+	let source = 'WhatsApp Web'
+	if (!latest?.isLatest) {
+		try {
+			const published = await baileys.fetchLatestBaileysVersion()
+			if (Array.isArray(published?.version)) version = published.version
+			source = 'Baileys (respaldo)'
+		} catch (error) {
+			console.warn('[WhatsApp] No se pudo consultar la versión publicada por Baileys:', error?.message || error)
+		}
+	}
+	if (!Array.isArray(version) || version.length !== 3) {
+		throw new Error('Baileys no devolvió una versión válida de WhatsApp Web.')
+	}
+	connectionOptions.version = version
+	const versionLabel = version.join('.')
+	if (lastWaVersionLog !== versionLabel) {
+		console.log(`[WhatsApp] Versión Web ${versionLabel} (${source}${latest?.isLatest ? '' : '; consulta directa no disponible'}).`)
+		lastWaVersionLog = versionLabel
+	}
+	return version
+}
+
+await refreshWhatsAppWebVersion()
 global.conn = makeWASocket(connectionOptions);
 global.conn.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 conn.ev.on("creds.update", saveCreds)
@@ -500,6 +532,7 @@ global.reloadHandler = async function (restatConn) {
 	}
 	if (restatConn) {
 		const oldChats = global.conn.chats
+		await refreshWhatsAppWebVersion()
 		try {
 			global.conn.ws.close()
 		} catch { }

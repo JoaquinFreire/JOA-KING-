@@ -456,15 +456,16 @@ if (!hasWhatsAppSession) {
 			if (!addNumber) {
 				console.error('Para usar el código de vinculación configure global.botNumber en settings.js o use QR.')
 			} else {
-				setImmediate(async () => {
+				void (async () => {
 					try {
+						await conn.waitForConnectionUpdate((update) => Boolean(update.qr), 60_000)
 						let codeBot = await conn.requestPairingCode(addNumber)
 						codeBot = codeBot.match(/.{1,4}/g)?.join("-") || codeBot
 						console.log(chalk.bold.white(chalk.bgMagenta(`[ ✿ ]  Código:`)), chalk.bold.white(chalk.white(codeBot)))
 					} catch (error) {
 						console.error('No se pudo solicitar el código de vinculación:', error)
 					}
-				})
+				})()
 			}
 		}
 	}

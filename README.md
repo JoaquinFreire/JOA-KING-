@@ -47,13 +47,16 @@ El prefijo predeterminado es `%`:
 %ignofollow usuario
 ```
 
-Para vincular una cuenta nuevamente:
+Al iniciar sin una sesión guardada, `npm start` pregunta qué método usar: `1` para QR o `2` para código de vinculación. Si eliges código, ingresa el número completo con código de país. En consolas sin entrada interactiva, se usa QR por defecto; puedes elegir explícitamente con:
 
 ```bash
 npm run qr
+npm run code
 ```
 
-Para vincular con código, usa `%code +549XXXXXXXXXX` e incluye el número internacional completo de la cuenta. `%bots` muestra las conexiones activas y quién administra cada subbot. El owner puede desconectar uno con `%disconnectbot @subbot`; quien inició un subbot también puede ejecutar `%disconnectbot` desde ese subbot para cerrar su propia sesión. Para ver las utilidades del menú, también puedes usar `%menu tools` además de `%menu utilities`.
+Cada computadora debe tener su propia carpeta de sesión (`Sessions/Principal`). No copies ni compartas esa carpeta entre computadoras y no ejecutes dos instancias a la vez usando la misma sesión: eso puede invalidar la conexión. Para usar la cuenta en más de una computadora, vincula cada una por separado desde **WhatsApp > Dispositivos vinculados** y quita del teléfono cualquier dispositivo antiguo que ya no uses. Los códigos QR y de vinculación vencen; si el teléfono rechaza uno, genera uno nuevo e inténtalo desde la computadora que quieres dejar conectada.
+
+Para vincular un subbot con código, usa `%code +549XXXXXXXXXX` e incluye el número internacional completo de la cuenta. `%bots` muestra las conexiones activas y quién administra cada subbot. El owner puede desconectar uno con `%disconnectbot @subbot`; quien inició un subbot también puede ejecutar `%disconnectbot` desde ese subbot para cerrar su propia sesión. Para ver las utilidades del menú, también puedes usar `%menu tools` además de `%menu utilities`.
 
 ## Roles internos y permisos por grupo
 

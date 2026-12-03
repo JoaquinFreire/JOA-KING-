@@ -29,6 +29,7 @@ const phoneUtil = PhoneNumberUtil.getInstance()
 const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, makeCacheableSignalKeyStore, jidNormalizedUser } = baileys
 import { format } from 'util'
 import { createServer } from 'http'
+import { createInterface } from 'node:readline/promises'
 import crypto from 'crypto'
 import NodeCache from 'node-cache'
 import QRCode from 'qrcode'
@@ -338,19 +339,46 @@ const msgRetryCounterMap = new Map()
 const msgRetryCounterCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 const userDevicesCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 let phoneNumber = String(global.botNumber || process.env.BOT_NUMBER || '').trim()
-const methodCodeQR = process.argv.includes("qr") || process.env.WHATSAPP_QR === 'true'
-const methodCode = !!phoneNumber || process.argv.includes("code") || process.env.WHATSAPP_CODE === 'true'
 const MethodMobile = process.argv.includes("mobile")
 const colors = chalk.bold.white
 const qrOption = chalk.blueBright
 const textOption = chalk.cyan
-let opcion
-if (methodCodeQR) {
-	opcion = '1'
+const hasWhatsAppSession = existsSync(join(global.sessions, 'creds.json'))
+const isInteractiveTerminal = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+const explicitlySelectedQR = process.argv.includes('qr') || process.env.WHATSAPP_QR === 'true'
+const explicitlySelectedCode = process.argv.includes('code') || process.env.WHATSAPP_CODE === 'true'
+let opcion = explicitlySelectedQR ? '1' : explicitlySelectedCode ? '2' : ''
+
+if (!hasWhatsAppSession && !opcion) {
+	if (isInteractiveTerminal) {
+		const prompt = createInterface({ input: process.stdin, output: process.stdout })
+		try {
+			console.log('\n¿Cómo quieres vincular WhatsApp?')
+			console.log('1. Código QR')
+			console.log('2. Código de vinculación')
+			while (!['1', '2'].includes(opcion)) {
+				opcion = (await prompt.question('Elige 1 o 2: ')).trim()
+			}
+		} finally {
+			prompt.close()
+		}
+	} else {
+		opcion = phoneNumber ? '2' : '1'
+	}
 }
-if (!methodCodeQR && !methodCode && !fs.existsSync(`./${sessions}/creds.json`)) {
-	opcion = '1'
+if (!hasWhatsAppSession && opcion === '2' && !phoneNumber && isInteractiveTerminal) {
+	const prompt = createInterface({ input: process.stdin, output: process.stdout })
+	try {
+		while (!await isValidPhoneNumber(phoneNumber)) {
+			phoneNumber = (await prompt.question('Número completo con código de país (ej. +549XXXXXXXXXX): ')).trim()
+			if (!await isValidPhoneNumber(phoneNumber)) console.log('El número no parece válido; vuelve a ingresarlo con el código de país.')
+		}
+	} finally {
+		prompt.close()
+	}
 }
+const methodCodeQR = opcion === '1'
+const methodCode = opcion === '2'
 
 console.info = () => { }
 
@@ -420,7 +448,7 @@ global.conn = makeWASocket(connectionOptions);
 global.conn.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 conn.ev.on("creds.update", saveCreds)
 
-if (!fs.existsSync(`./${sessions}/creds.json`)) {
+if (!hasWhatsAppSession) {
 	if (opcion === '2' || methodCode) {
 		opcion = '2'
 		if (!conn.authState.creds.registered) {

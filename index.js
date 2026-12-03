@@ -458,12 +458,16 @@ if (!hasWhatsAppSession) {
 			} else {
 				void (async () => {
 					try {
+						console.log('[WhatsApp] Esperando la respuesta inicial de WhatsApp para solicitar el código...')
 						await conn.waitForConnectionUpdate((update) => Boolean(update.qr), 60_000)
+						await conn.waitForSocketOpen()
+						console.log('[WhatsApp] Conexión lista; solicitando el código de vinculación...')
 						let codeBot = await conn.requestPairingCode(addNumber)
 						codeBot = codeBot.match(/.{1,4}/g)?.join("-") || codeBot
 						console.log(chalk.bold.white(chalk.bgMagenta(`[ ✿ ]  Código:`)), chalk.bold.white(chalk.white(codeBot)))
 					} catch (error) {
-						console.error('No se pudo solicitar el código de vinculación:', error)
+						const statusCode = error?.output?.statusCode || error?.statusCode
+						console.error(`[WhatsApp] No se pudo solicitar el código${statusCode ? ` (estado ${statusCode})` : ''}:`, error)
 					}
 				})()
 			}

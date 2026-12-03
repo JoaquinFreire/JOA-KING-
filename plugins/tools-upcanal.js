@@ -19,15 +19,14 @@ const getConfiguredCandidates = (conn) => {
   return [...candidates]
 }
 
-const getAdminChannels = async (conn) => {
+const getKnownChannels = async (conn) => {
   if (typeof conn.newsletterMetadata !== 'function') {
     throw new Error('Esta conexión de Baileys no ofrece newsletterMetadata.')
   }
   const channels = await Promise.all(getConfiguredCandidates(conn).map(async (jid) => {
     try {
       const info = await conn.newsletterMetadata('jid', jid)
-      const role = String(info?.viewer_metadata?.role || info?.viewerMetadata?.role || '').toUpperCase()
-      return role === 'ADMIN' || role === 'OWNER' ? { jid, name: info.name || jid } : null
+      return info ? { jid, name: info.name || jid } : null
     } catch {
       return null
     }
@@ -100,10 +99,10 @@ const handler = async (m, { conn, command, text, isOwner, isROwner }) => {
     const match = /^canal\s*\+\s*(.+)$/i.exec(String(text || '').trim())
     if (!match) return
     const requestedName = normalizeName(match[1])
-    const channels = await getAdminChannels(conn)
+    const channels = await getKnownChannels(conn)
     const matches = channels.filter((channel) => normalizeName(channel.name).includes(requestedName))
     if (!matches.length) {
-      return conn.reply(m.chat, 'No encontré un canal seguido donde el bot figure como admin o owner. Los canales disponibles deben estar en la lista que sigue este bot.', m)
+      return conn.reply(m.chat, 'No encontré ese nombre entre los canales conocidos por el bot. Primero sigue el canal con %seguircanal o agrega su ID a global.ch.', m)
     }
     if (matches.length > 1) {
       return conn.reply(m.chat, `Hay varios canales que coinciden: ${matches.map((channel) => `*${channel.name}*`).join(', ')}. Especifica un nombre más exacto.`, m)
@@ -120,10 +119,6 @@ const handler = async (m, { conn, command, text, isOwner, isROwner }) => {
     if (!jid) return conn.reply(m.chat, 'Primero configura el canal con %edit canal + NombreCanal.', m)
     try {
       const info = await conn.newsletterMetadata('jid', jid)
-      const role = String(info?.viewer_metadata?.role || info?.viewerMetadata?.role || '').toUpperCase()
-      if (role !== 'ADMIN' && role !== 'OWNER') {
-        return conn.reply(m.chat, 'El bot ya no figura como admin de ese canal. Configura otro con %edit canal + NombreCanal.', m)
-      }
       const source = getSource(m)
       await sendSourceToChannel(conn, jid, source, text, source === m)
       return conn.reply(m.chat, `Publicado en *${info.name || global.db.data.chats[m.chat].upcanalName || 'el canal'}*.`, m)

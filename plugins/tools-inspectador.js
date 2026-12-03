@@ -149,22 +149,37 @@ reportError(e)
 }}}
 break
 case isCommand2:
-if (!isOwner || !isROwner) return await conn.reply(m.chat, `✧ No tienes permiso para usar este comando.`, m)
-ch
-if (!text) return await conn.reply(m.chat, `❀ Por favor, ingrese el ID o enlace de un canal de WhatsApp que quiere que el bot siga.\n\nPuede obtener el ID usando el comando:\n${usedPrefix}superinspect enlace${txtBotAdminCh}`, m)
-if (text.includes("@newsletter")) {
-ch = text
-} else {
-ch = await conn.newsletterMetadata("invite", channelUrl).then(data => data.id).catch(e => null)
-}       
+if (!isOwner && !isROwner) return await conn.reply(m.chat, `No tienes permiso para usar este comando.`, m)
+if (!text) return await conn.reply(m.chat, `Ingresa el ID o enlace de invitacion del canal que quieres guardar.`, m)
 try {
-const chtitle = await conn.newsletterMetadata(text.includes("@newsletter") ? "jid" : "invite", text.includes("@newsletter") ? ch : channelUrl).then(data => data.name).catch(e => null)
-await conn.newsletterFollow(ch)
+const directJid = text.match(/[0-9]+@newsletter/i)?.[0]
+const info = directJid
+  ? await conn.newsletterMetadata("jid", directJid)
+  : channelUrl
+    ? await conn.newsletterMetadata("invite", channelUrl)
+    : null
+ch = directJid || info?.id
+if (!ch || !info) return await conn.reply(m.chat, "No pude identificar el canal. Envia el enlace de invitacion o el ID terminado en @newsletter.", m)
+
+// Save first: WhatsApp can reject join with 400 when the account already
+// follows or administers the channel. The ID is still valid for %edit canal.
 global.db.data.settings ||= {}
 global.db.data.settings.newsletterChannels ||= []
 if (!global.db.data.settings.newsletterChannels.includes(ch)) global.db.data.settings.newsletterChannels.push(ch)
 await global.db.write?.()
-await conn.reply(m.chat, `❀ ${botname} ya ha empezado a seguir el canal *${chtitle}*.`, m) 
+
+const role = String(info.viewer_metadata?.role || '').toUpperCase()
+if (['SUBSCRIBER', 'ADMIN', 'OWNER', 'FOLLOWER'].includes(role)) {
+  return await conn.reply(m.chat, `Canal *${info.name || ch}* guardado. WhatsApp indica que esta cuenta ya participa en el canal.`, m)
+}
+try {
+  await conn.newsletterFollow(ch)
+  await conn.reply(m.chat, `${botname} empezo a seguir el canal *${info.name || ch}* y quedo guardado para %edit canal.`, m)
+} catch (followError) {
+  console.error('[SEGUIRCANAL] Canal guardado, pero WhatsApp rechazo join:', followError?.stack || followError)
+  const code = followError?.output?.statusCode || followError?.data?.extensions?.error_code || 'desconocido'
+  await conn.reply(m.chat, `Canal *${info.name || ch}* guardado para %edit canal. WhatsApp rechazo el intento de seguirlo (codigo ${code}); si la cuenta ya lo sigue o lo administra, puedes seleccionarlo.`, m)
+}
 } catch (e) {
 reportError(e)
 }

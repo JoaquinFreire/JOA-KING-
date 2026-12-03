@@ -133,6 +133,8 @@ let txt = `
 > 𓃦 Recibir el contacto del owner con su Instagram.
  ✿  *%owners*
 > 𓃦 Recibir los contactos de todos los owners del bot.
+ *%gruposbot | %botgrupos*
+> Consultar los grupos donde esta el bot (owner).
  ✿  *%addowner @usuario • %delowner @usuario*
 > 𓃦 El owner principal puede agregar o quitar owners del bot.
  ✿  *%vozarg • %vozloquendo • %vozloquendo2 • %vozanime* + [texto]
@@ -329,6 +331,8 @@ let txt = `
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('GROUPS')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Comandos para *Administradores* de grupos.
+ ✿  *%edit background group* + [imagen adjunta o citada]
+> 𓃦 Cambiar el fondo de pantalla para todo el grupo.
  ✿  *#tag • #hidetag • %todos • %invocar • %tagall* + [mensaje]
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
  ✿  *%on alertas • %off alertas*
@@ -458,7 +462,7 @@ let txt = `
 > 𓃦 Intercambiá personajes; la otra persona tiene 1 minuto para aceptar.
  ✿  *%cambiarp <cantidad> + <pj ajeno> • %cambiarp <tu pj> + <cantidad> + @usuario*
 > 𓃦 Ofrecé moneda por un personaje o tu personaje por moneda.
- ✿  *%personajes [página] [@usuario] • %pjs [página] [@usuario]*
+ ✿  *%personajes [página] [@usuario] • %pjs / %inv [página] [@usuario]*
 > 𓃦 Ver tu colección o consultar la de otra persona, en partes de hasta 100 (ej.: *%pjs 2 @usuario*).
  ✿  *%topp • %gpjs • %vp <personaje> • %overp <personaje>*
 > 𓃦 Ver rankings y fichas; %gpjs muestra el top 50 por valor y oculta los GIF no reclamados; %overp muestra GIF antes del reclamo (owner).

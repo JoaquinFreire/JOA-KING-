@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import yts from 'yt-search'
 import youtubeDl from 'youtube-dl-exec'
 
 const MAX_DURATION_SECONDS = 30 * 60
@@ -20,14 +19,30 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     await m.react('🕒')
 
     const videoMatch = query.match(YOUTUBE_VIDEO_ID)
-    const search = await yts(videoMatch ? `https://youtu.be/${videoMatch[1]}` : query)
-    const result = videoMatch
-      ? search.videos?.find((video) => video.videoId === videoMatch[1])
-      : search.videos?.[0] || search.all?.[0]
+    const youtubeUrl = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(query)
+    const source = videoMatch
+      ? `https://www.youtube.com/watch?v=${videoMatch[1]}`
+      : youtubeUrl
+        ? (/^https?:\/\//i.test(query) ? query : `https://${query}`)
+        : `ytsearch1:${query}`
+    const metadata = await youtubeDl(source, {
+      dumpSingleJson: true,
+      skipDownload: true,
+      noPlaylist: true,
+      noWarnings: true,
+      quiet: true,
+      socketTimeout: 30,
+      retries: 2,
+    })
+    const result = Array.isArray(metadata?.entries)
+      ? metadata.entries.find((entry) => entry?.id || entry?.webpage_url)
+      : metadata
 
     if (!result) throw new Error('YouTube no encontró resultados para esa búsqueda o enlace.')
-    if (!result.url || !result.title) throw new Error('YouTube devolvió un resultado incompleto.')
-    if (result.seconds > MAX_DURATION_SECONDS) {
+    const videoUrl = result.webpage_url || result.original_url || result.url
+    if (!videoUrl || !result.title) throw new Error('YouTube devolvió un resultado incompleto.')
+    const durationSeconds = Number(result.duration || result.seconds || 0)
+    if (durationSeconds > MAX_DURATION_SECONDS) {
       throw new Error('El contenido supera el límite de duración de 30 minutos.')
     }
 
@@ -38,17 +53,21 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       noWarnings: true,
       quiet: true,
       maxFilesize: MAX_FILE_SIZE,
-      output
+      output,
+      socketTimeout: 30,
+      retries: 3,
+      fragmentRetries: 3,
+      extractorRetries: 3,
     }
 
     if (isVideo) {
-      await youtubeDl(result.url, {
+      await youtubeDl(videoUrl, {
         ...options,
-        format: '18/best[height<=360]/best',
-        extractorArgs: 'youtube:player_client=android'
+        format: 'bestvideo[height<=360]+bestaudio/best[height<=360]/best',
+        mergeOutputFormat: 'mp4',
       })
     } else {
-      await youtubeDl(result.url, {
+      await youtubeDl(videoUrl, {
         ...options,
         format: 'bestaudio/best',
         extractAudio: true,
@@ -66,7 +85,9 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     }
 
     const title = safeFilename(result.title)
-    const details = `「✦」*${result.title}*\n> Canal: *${result.author?.name || 'No disponible'}*\n> Duración: *${result.timestamp || 'No disponible'}*\n> Link: ${result.url}`
+    const author = result.uploader || result.channel || result.artist || 'No disponible'
+    const duration = result.duration_string || formatDuration(durationSeconds) || 'No disponible'
+    const details = `「✦」*${result.title}*\n> Canal: *${author}*\n> Duración: *${duration}*\n> Link: ${videoUrl}`
 
     if (isVideo) {
       await conn.sendMessage(m.chat, {
@@ -100,6 +121,17 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 const safeFilename = (value) => {
   const cleaned = String(value).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 100)
   return cleaned || 'youtube-media'
+}
+
+const formatDuration = (value) => {
+  const seconds = Number(value)
+  if (!Number.isFinite(seconds) || seconds <= 0) return ''
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const remainder = Math.floor(seconds % 60)
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+    : `${minutes}:${String(remainder).padStart(2, '0')}`
 }
 
 handler.command = handler.help = [

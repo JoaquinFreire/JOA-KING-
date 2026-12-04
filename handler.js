@@ -498,6 +498,9 @@ return [regex.exec(m.text), regex]
 }) : typeof pluginPrefix === "string" ?
 [[new RegExp(strRegex(pluginPrefix)).exec(m.text), new RegExp(strRegex(pluginPrefix))]] :
 [[[], new RegExp]]).find(prefix => prefix[0] && prefix[0][0])
+const prefixMatch = match?.[0]?.[0]
+const isGroupThemeRequest = prefixMatch && /^(?:(?:edit|add|del|list)\s+themeo?|themeo?)(?:\s|$)/i.test(m.text.slice(prefixMatch.length).trim())
+if (isGroupThemeRequest && name !== 'group-background.js') continue
 if (typeof plugin.before === "function") {
 let skipPlugin = false
 try {
@@ -570,6 +573,10 @@ chat.primaryBot = null
 }
 
 if (!isAccept) continue
+const isGroupThemeCommand =
+command === 'theme' || command === 'themeo' ||
+(['edit', 'add', 'del', 'list'].includes(command) && /^themeo?(?:\s|$)/i.test(String(text || '').trim()))
+if (isGroupThemeCommand && name !== 'group-background.js') continue
 if (isSelfMessage && !['ban', 'unban'].includes(command) && name !== 'tools-secrett.js') continue
 m.plugin = name
 global.db.data.users[m.sender].commands++

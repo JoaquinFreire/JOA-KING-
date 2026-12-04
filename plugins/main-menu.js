@@ -91,7 +91,7 @@ let txt = `
 > Crear un sticker animado de hasta 10 segundos.
  ✿  *%audiosticker* + {responder a un audio/video}
 > Marcar una pista por 5 minutos; se usa una vez.
- ✿  *%sa2 audio • %sa3 audio* + {video, imagen o sticker citado}
+ ✿  *%sa audio • %sa3 audio • %sa2 audio* + {video, imagen o sticker citado}
 > Crear stickers sonoros; SA2 es premium y SA3 no.
  ✿  *+ cuadro [+ arriba|centro|abajo]* al final de un comando compatible
 > Recortar el medio a un sticker cuadrado; si omitís la posición, usa el centro.
@@ -331,8 +331,10 @@ let txt = `
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('GROUPS')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Comandos para *Administradores* de grupos.
- ✿  *%edit background group* + [imagen adjunta o citada]
-> 𓃦 Cambiar el fondo de pantalla para todo el grupo.
+ ✿  *%edit theme [color/preset/reset]* • *%list theme*
+ ✿  *%add theme <nombre> + <tema>* • *%edit theme usar <nombre>* • *%del theme <nombre>*
+ ✿  *%add themeo <nombre> + <tema>* • *%edit themeo usar <nombre>* • *%del themeo <nombre>* (owners; hasta 5 temas globales)
+> 𓃦 Cambiar color, estilo del texto o fondo del grupo; guardar temas.
  ✿  *#tag • #hidetag • %todos • %invocar • %tagall* + [mensaje]
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
  ✿  *%on alertas • %off alertas*
@@ -464,7 +466,7 @@ let txt = `
 > 𓃦 Ofrecé moneda por un personaje o tu personaje por moneda.
  ✿  *%personajes [página] [@usuario] • %pjs / %inv [página] [@usuario]*
 > 𓃦 Ver tu colección o consultar la de otra persona, en partes de hasta 100 (ej.: *%pjs 2 @usuario*).
- ✿  *%topp • %gpjs • %vp <personaje> • %overp <personaje>*
+ ✿  *%topp [ + álbum ] • %toppj [ + álbum ] • %gpjs • %vp <personaje> • %overp <personaje>*
 > 𓃦 Ver rankings y fichas; %gpjs muestra el top 50 por valor y oculta los GIF no reclamados; %overp muestra GIF antes del reclamo (owner).
  ✿  *%info mudae • %infomudae • %infop <personaje>*
 > 𓃦 Consultar estadísticas del grupo y la ficha con el número de quien agregó cada personaje.

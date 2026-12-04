@@ -3,37 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { sendAIRichGame } from '../lib/airich-game.js'
 import { registerHtmlAppSourceTitle, rememberHtmlAppSource } from '../lib/html-app-source.js'
 import { createGameScoreSession, getGameScoreConfig, prepareGameScoreHtml } from '../lib/game-leaderboard.js'
+import { GAME_HTML_CATALOG } from '../lib/games-html-catalog.js'
 
-const gameDefinitions = [
-  ['ajedrez', 'ajedrez.txt', 'Ajedrez'],
-  ['arkanoid2', 'arkanoid2.txt', 'Arkanoid 2'],
-  ['astajump', 'asta jump.txt', 'Asta Jump'],
-  ['bomberman', 'BOMBERMAN.txt', 'Bomberman'],
-  ['colorrush', 'colorrush.txt', 'Color Rush'],
-  ['dinorunner', 'dinno runner.txt', 'Dino Runner'],
-  ['flappy2', 'flappy2.txt', 'Flappy 2'],
-  ['golfito', 'golfito.txt', 'Golfito'],
-  ['kartrush', 'kart rush.txt', 'Kart Rush'],
-  ['mario', 'Mario.txt', 'Mario'],
-  ['memoria', 'memoria.html', 'Memoria'],
-  ['memorama', 'memorama.txt', 'Memorama'],
-  ['neondodge', 'neon dodge.txt', 'Neon Dodge'],
-  ['poupenales', 'pou penales.txt', 'Pou Penales'],
-  ['snake', 'snake.txt', 'Snake'],
-  ['tateti', 'tateti.txt', 'Tateti'],
-  ['tatetipro', 'tatetipro.txt', 'Tateti Pro'],
-  ['torresalien', 'Torres alien.txt', 'Torres Alien'],
-  ['viborita', 'víborita.txt', 'Viborita'],
-].map(([command, file, title]) => ({
-  command,
-  title,
-  file: fileURLToPath(new URL(`../lib/games-html/${file}`, import.meta.url)),
-}))
-
-const screensaverFile = fileURLToPath(new URL('../lib/salvapantallas.html', import.meta.url))
 const games = [
-  ...gameDefinitions,
-  { command: 'salvapantallas', title: 'Salvapantallas', file: screensaverFile },
+  ...GAME_HTML_CATALOG.filter((game) => !['flappy', 'arkanoid'].includes(game.command)),
+  { command: 'salvapantallas', title: 'Salvapantallas', file: fileURLToPath(new URL('../lib/salvapantallas.html', import.meta.url)) },
 ]
 const getBotHtml = (html) => {
   const botName = global.botname || 'JOA-KING'

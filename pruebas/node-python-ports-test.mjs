@@ -45,6 +45,13 @@ await assert.rejects(fetchInstagramProfile('example', {
   session: null,
   fetchImpl: async () => new Response('blocked', { status: 429 }),
 }), /HTTP 429/)
+await assert.rejects(fetchInstagramProfile('joako_freire', {
+  session: null,
+  fetchImpl: async () => new Response(
+    '<html class="not-logged-in"><title>Page Not Found</title></html>',
+    { status: 404, headers: { 'Content-Type': 'text/html' } },
+  ),
+}), /No se enviaron cookies de sesión.*session\.json/)
 await assert.rejects(fetchInstagramProfile('example', {
   session: null,
   fetchImpl: async () => Response.json({ data: { user: null } }),

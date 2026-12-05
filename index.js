@@ -347,7 +347,7 @@ const MethodMobile = process.argv.includes("mobile")
 const colors = chalk.bold.white
 const qrOption = chalk.blueBright
 const textOption = chalk.cyan
-const hasWhatsAppSession = Boolean(authState.creds.registered)
+const hasWhatsAppSession = Boolean(state.creds.registered)
 const isInteractiveTerminal = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 const explicitlySelectedQR = process.argv.includes('qr') || process.env.WHATSAPP_QR === 'true'
 const explicitlySelectedCode = process.argv.includes('code') || process.env.WHATSAPP_CODE === 'true'
@@ -519,7 +519,7 @@ async function connectionUpdate(update) {
 			return
 		}
 		if (reason === DisconnectReason.loggedOut || reason === 401) {
-			if (!authState.creds.registered) {
+			if (!state.creds.registered) {
 				console.warn('[WhatsApp] La cuenta aún no terminó de vincularse; conservo las credenciales parciales. Reinicia para pedir un código nuevo.')
 				return
 			}
@@ -536,7 +536,7 @@ async function connectionUpdate(update) {
 			}
 			return
 		}
-		if (methodCode && !authState.creds.registered) {
+		if (methodCode && !state.creds.registered) {
 			console.warn('[WhatsApp] La conexión se cerró antes de completar la vinculación. No reintento con el código anterior; reinicia para generar uno nuevo.')
 			return
 		}

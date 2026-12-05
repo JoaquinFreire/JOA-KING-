@@ -55,7 +55,11 @@ global.reportOwnerError = async function reportOwnerError(error, context = 'runt
 	reportedErrors.set(key, now)
 	const text = `⚠️ Error de JOA-KING\nContexto: ${context}\nFecha: ${new Date().toISOString()}\n\n${message}`
 	try {
-		if (global.conn?.sendMessage) await global.conn.sendMessage(ownerErrorJid, { text: text.slice(0, 6000) })
+		if (!global.conn?.user?.id || !global.conn?.sendMessage) {
+			process.stdout.write('No se pudo enviar el error al propietario: WhatsApp aún no está conectado.\n')
+			return
+		}
+		await global.conn.sendMessage(ownerErrorJid, { text: text.slice(0, 6000) })
 	} catch (sendError) {
 		process.stdout.write(`No se pudo enviar el error al propietario: ${sendError.message}\n`)
 	}
@@ -343,7 +347,7 @@ const MethodMobile = process.argv.includes("mobile")
 const colors = chalk.bold.white
 const qrOption = chalk.blueBright
 const textOption = chalk.cyan
-const hasWhatsAppSession = existsSync(join(global.sessions, 'creds.json'))
+const hasWhatsAppSession = Boolean(authState.creds.registered)
 const isInteractiveTerminal = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 const explicitlySelectedQR = process.argv.includes('qr') || process.env.WHATSAPP_QR === 'true'
 const explicitlySelectedCode = process.argv.includes('code') || process.env.WHATSAPP_CODE === 'true'
@@ -465,6 +469,7 @@ if (!hasWhatsAppSession) {
 						let codeBot = await conn.requestPairingCode(addNumber)
 						codeBot = codeBot.match(/.{1,4}/g)?.join("-") || codeBot
 						console.log(chalk.bold.white(chalk.bgMagenta(`[ ✿ ]  Código:`)), chalk.bold.white(chalk.white(codeBot)))
+						console.log('[WhatsApp] En el teléfono: Dispositivos vinculados > Vincular dispositivo > Vincular con número de teléfono. Ingresa allí el código; no se envía al bot.')
 					} catch (error) {
 						const statusCode = error?.output?.statusCode || error?.statusCode
 						console.error(`[WhatsApp] No se pudo solicitar el código${statusCode ? ` (estado ${statusCode})` : ''}:`, error)
@@ -514,6 +519,10 @@ async function connectionUpdate(update) {
 			return
 		}
 		if (reason === DisconnectReason.loggedOut || reason === 401) {
+			if (!authState.creds.registered) {
+				console.warn('[WhatsApp] La cuenta aún no terminó de vincularse; conservo las credenciales parciales. Reinicia para pedir un código nuevo.')
+				return
+			}
 			console.log(chalk.red(`→ (${code || reason}) › La sesión fue cerrada. Vincula el bot nuevamente.`));
 			if (!global.authStateCleared) {
 				global.authStateCleared = true
@@ -525,6 +534,10 @@ async function connectionUpdate(update) {
 					console.error('No se pudo limpiar la sesión cerrada:', error)
 				}
 			}
+			return
+		}
+		if (methodCode && !authState.creds.registered) {
+			console.warn('[WhatsApp] La conexión se cerró antes de completar la vinculación. No reintento con el código anterior; reinicia para generar uno nuevo.')
 			return
 		}
 		const disconnectMessage = lastDisconnect?.error?.message || lastDisconnect?.error?.output?.payload?.message || 'sin detalle adicional'
@@ -763,6 +776,7 @@ async function _quickTest() {
 setInterval(async () => {
 	const tmpDir = join(__dirname, 'tmp')
 	try {
+		mkdirSync(tmpDir, { recursive: true })
 		const filenames = readdirSync(tmpDir, { withFileTypes: true })
 		const filesToDelete = filenames.filter(file => file.isFile())
 		filesToDelete.forEach(file => unlinkSync(join(tmpDir, file.name)))

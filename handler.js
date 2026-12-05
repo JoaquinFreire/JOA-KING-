@@ -116,6 +116,7 @@ export async function handler(chatUpdate) {
 this.msgqueque = this.msgqueque || []
 this.uptime = this.uptime || Date.now()
 if (!chatUpdate) return
+if (chatUpdate.type !== 'notify') return
 let messages = Array.isArray(chatUpdate.messages) ? chatUpdate.messages : []
 const ignoreMessagesBefore = Number(this.ignoreMessagesBefore)
 if (Number.isFinite(ignoreMessagesBefore)) {
@@ -145,7 +146,6 @@ await handler.call(this, { ...chatUpdate, messages: [message] })
 return
 }
 await reactToGroupParticipantStubs(this, messages)
-if (chatUpdate.type !== 'notify') return
 if (global.pluginLoadPromise) await global.pluginLoadPromise.catch(error => console.error('[STARTUP] No se pudieron terminar de cargar todos los plugins:', error?.stack || error))
 const unparsedGroupStubs = messages.filter(message =>
 !message?.message && message?.key?.remoteJid?.endsWith('@g.us') && groupStubReactions.has(message?.messageStubType)

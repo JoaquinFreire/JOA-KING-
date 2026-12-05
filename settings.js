@@ -12,6 +12,7 @@ import path from "path"
 // IMPORTANTE: este valor es un DEFAULT para el emparejamiento del subbot, no se toma autom.áticamente del LID del usuario.
 global.botNumber = process.env.BOT_NUMBER || "" // Deja vacío para no forzar código de emparejamiento por defecto.
 global.subBotSettings = {
+  maxSubBots: 5,
   defaultPairingNumber: process.env.SUBBOT_NUMBER || global.botNumber || "",
   allowSenderFallback: false,
   preferExplicitNumber: true,

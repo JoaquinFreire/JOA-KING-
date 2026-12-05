@@ -347,7 +347,13 @@ const MethodMobile = process.argv.includes("mobile")
 const colors = chalk.bold.white
 const qrOption = chalk.blueBright
 const textOption = chalk.cyan
-const hasWhatsAppSession = Boolean(state.creds.registered)
+const hasStoredWhatsAppSession = () => Boolean(
+	state.creds.registered ||
+	state.creds.me?.id ||
+	state.creds.me?.jid ||
+	state.creds.me?.lid
+)
+const hasWhatsAppSession = hasStoredWhatsAppSession()
 const isInteractiveTerminal = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 const explicitlySelectedQR = process.argv.includes('qr') || process.env.WHATSAPP_QR === 'true'
 const explicitlySelectedCode = process.argv.includes('code') || process.env.WHATSAPP_CODE === 'true'
@@ -369,6 +375,9 @@ if (!hasWhatsAppSession && !opcion) {
 	} else {
 		opcion = phoneNumber ? '2' : '1'
 	}
+}
+if (hasWhatsAppSession) {
+	console.log('[WhatsApp] Sesión existente detectada; conectando automáticamente.')
 }
 if (!hasWhatsAppSession && opcion === '2' && !phoneNumber && isInteractiveTerminal) {
 	const prompt = createInterface({ input: process.stdin, output: process.stdout })
@@ -455,7 +464,7 @@ conn.ev.on("creds.update", saveCreds)
 if (!hasWhatsAppSession) {
 	if (opcion === '2' || methodCode) {
 		opcion = '2'
-		if (!conn.authState.creds.registered) {
+		if (!hasStoredWhatsAppSession()) {
 			const addNumber = phoneNumber?.replace(/[^0-9]/g, '')
 			if (!addNumber) {
 				console.error('Para usar el código de vinculación configure global.botNumber en settings.js o use QR.')
@@ -502,6 +511,7 @@ async function connectionUpdate(update) {
 		console.log(await QRCode.toString(update.qr, { type: 'terminal', small: true }))
 	}
 	if (connection === "open") {
+		this.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 		global.latestQR = null
 		global.connectionOpenedAt = Date.now()
 		const userJid = jidNormalizedUser(conn.user.id)
@@ -519,7 +529,7 @@ async function connectionUpdate(update) {
 			return
 		}
 		if (reason === DisconnectReason.loggedOut || reason === 401) {
-			if (!state.creds.registered) {
+			if (!hasStoredWhatsAppSession()) {
 				console.warn('[WhatsApp] La cuenta aún no terminó de vincularse; conservo las credenciales parciales. Reinicia para pedir un código nuevo.')
 				return
 			}
@@ -536,7 +546,7 @@ async function connectionUpdate(update) {
 			}
 			return
 		}
-		if (methodCode && !state.creds.registered) {
+		if (methodCode && !hasStoredWhatsAppSession()) {
 			console.warn('[WhatsApp] La conexión se cerró antes de completar la vinculación. No reintento con el código anterior; reinicia para generar uno nuevo.')
 			return
 		}

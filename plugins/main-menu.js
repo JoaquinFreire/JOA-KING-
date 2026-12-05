@@ -61,6 +61,10 @@ let txt = `
 > 𓃦 Crear un Sub-Bot con un codigo QR/Code
  ✿  *#bots*
 > 𓃦 Ver cuántos bots están conectados y los números de sus subbots.
+ ✿  *#subbots • #subbot [id] grupos*
+> 𓃦 Consultar subbots conectados y los grupos de uno.
+ ✿  *#editsubbot [número]*
+> 𓃦 Cambiar el máximo de subbots (owner principal).
  ✿  *#disconnectbot [@subbot]*
 > 𓃦 Desconectar un subbot (owner) o tu propio subbot.
  ✿  *#status • #estado*

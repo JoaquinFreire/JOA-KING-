@@ -12,6 +12,7 @@ const { child, spawn, exec } = await import('child_process')
 const { CONNECTING } = ws
 import { makeWASocket } from '../lib/simple.js'
 import { withAuthStateFileRetry } from '../lib/auth-state-retry.js'
+import { getSubBotLimit } from '../lib/subbot-settings.js'
 import { fileURLToPath } from 'url'
 let crm1 = "Y2QgcGx1Z2lucy"
 let crm2 = "A7IG1kNXN1b"
@@ -36,10 +37,6 @@ return conn.reply(m.chat, `Uso: ${usedPrefix}code +549XXXXXXXXXX\nIncluí el nú
 if (!globalThis.db.data.settings[conn.user.jid].jadibotmd) return m.reply(`ꕥ El Comando *${command}* está desactivado temporalmente.`)
 let time = global.db.data.users[m.sender].Subs + 120000
 if (new Date - global.db.data.users[m.sender].Subs < 120000) return conn.reply(m.chat, `ꕥ Debes esperar ${msToTime(time - new Date())} para volver a vincular un *Sub-Bot.*`, m)
-let socklimit = global.conns.filter(sock => sock?.user).length
-if (socklimit >= 50) {
-return m.reply(`ꕥ No se han encontrado espacios para *Sub-Bots* disponibles.`)
-}
 let mentionedJid = await m.mentionedJid
 let who = mentionedJid && mentionedJid[0] ? mentionedJid[0] : m.fromMe ? conn.user.jid : m.sender
 let id = `${who.split`@`[0]}`
@@ -57,6 +54,31 @@ const ownerJid = [
 ].find((jid) => typeof jid === 'string' && jid.endsWith('@s.whatsapp.net')) || m.sender
 const subBotRoot = path.resolve(process.cwd(), global.jadi || 'Sessions/SubBot')
 let pathJoaKingSubBot = path.join(subBotRoot, id)
+const resolvedSessionPath = path.resolve(pathJoaKingSubBot)
+const pendingSubBots = global.subBotPending || (global.subBotPending = new Set())
+const reservedSessions = new Set()
+if (fs.existsSync(subBotRoot)) {
+  for (const entry of fs.readdirSync(subBotRoot, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      const sessionPath = path.resolve(subBotRoot, entry.name)
+      if (fs.existsSync(path.join(sessionPath, 'creds.json'))) reservedSessions.add(sessionPath)
+    }
+  }
+}
+for (const socket of global.conns) {
+  if (socket !== global.conn && socket?.sessionPath) reservedSessions.add(path.resolve(socket.sessionPath))
+}
+for (const sessionPath of pendingSubBots) reservedSessions.add(path.resolve(sessionPath))
+const existingSession = fs.existsSync(path.join(pathJoaKingSubBot, 'creds.json'))
+if (pendingSubBots.has(resolvedSessionPath)) {
+  return conn.reply(m.chat, 'Ya hay una solicitud de subbot pendiente para esta cuenta.', m)
+}
+if (!existingSession && reservedSessions.size >= getSubBotLimit()) {
+  return conn.reply(m.chat, `Se alcanzó el límite de *${getSubBotLimit()} subbots*. El owner principal puede cambiarlo con ${usedPrefix}editsubbot <número>.`, m)
+}
+pendingSubBots.add(resolvedSessionPath)
+const pendingTimeout = setTimeout(() => pendingSubBots.delete(resolvedSessionPath), 120000)
+pendingTimeout.unref?.()
 if (!fs.existsSync(pathJoaKingSubBot)){
 fs.mkdirSync(pathJoaKingSubBot, { recursive: true })
 }
@@ -68,7 +90,12 @@ JoaKingSubBotOptions.args = args
 JoaKingSubBotOptions.usedPrefix = usedPrefix
 JoaKingSubBotOptions.command = command
 JoaKingSubBotOptions.fromCommand = true
-JoaKingSubBot(JoaKingSubBotOptions)
+JoaKingSubBot(JoaKingSubBotOptions).catch((error) => {
+  clearTimeout(pendingTimeout)
+  pendingSubBots.delete(resolvedSessionPath)
+  console.error('[SUBBOT] No se pudo iniciar la solicitud:', error?.stack || error)
+  conn.reply(m.chat, `No se pudo iniciar el subbot.\n> ${error?.message || error}`, m)
+})
 global.db.data.users[m.sender].Subs = new Date * 1
 }
 handler.help = ['qr', 'code']
@@ -83,6 +110,7 @@ if (!pathJoaKingSubBot) {
 pathJoaKingSubBot = path.join(subBotRoot, String((m?.sender || Date.now()).split('@')[0] || Date.now()))
 }
 const subBotOwnerJid = ownerJid || m?.sender || `${path.basename(pathJoaKingSubBot)}@s.whatsapp.net`
+const releasePendingSlot = () => global.subBotPending?.delete(path.resolve(pathJoaKingSubBot))
 if (command === 'code') {
 command = 'qr'
 args = Array.isArray(args) ? [...args] : []
@@ -131,6 +159,7 @@ sock.isInit = false
 let isInit = true
 setTimeout(async () => {
 if (!sock.user) {
+releasePendingSlot()
 try { fs.rmSync(pathJoaKingSubBot, { recursive: true, force: true }) } catch {}
 try { sock.ws?.close() } catch {}
 sock.ev.removeAllListeners()
@@ -195,6 +224,7 @@ global.conns.splice(i, 1)
 }}
 const reason = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.output?.payload?.statusCode
 if (connection === 'close' && sock.intentionalDisconnect) {
+releasePendingSlot()
 try {
 fs.rmSync(pathJoaKingSubBot, { recursive: true, force: true })
 } catch (error) {
@@ -222,6 +252,7 @@ if (options.fromCommand) m?.chat ? await conn.sendMessage(`${path.basename(pathJ
 console.error(chalk.bold.yellow(`⚠︎ Error 440 no se pudo enviar mensaje a: +${path.basename(pathJoaKingSubBot)}`))
 }}
 if (reason == 405 || reason == 401) {
+releasePendingSlot()
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ La sesión (+${path.basename(pathJoaKingSubBot)}) fue cerrada. Credenciales no válidas o dispositivo desconectado manualmente.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
 try {
 if (options.fromCommand) m?.chat ? await conn.sendMessage(`${path.basename(pathJoaKingSubBot)}@s.whatsapp.net`, {text : '⚠︎ Sesión pendiente.\n\n> ☁︎ Vuelva a intentar nuevamente volver a ser *SUB-BOT*.' }, { quoted: m || null }) : ""
@@ -247,6 +278,7 @@ if (global.db.data == null) loadDatabase()
 if (connection == `open`) {
 if (!global.db.data?.users) loadDatabase()
 await joinChannels(conn)
+releasePendingSlot()
 let userName, userJid 
 userName = sock.authState.creds.me.name || 'Anónimo'
 userJid = sock.authState.creds.me.jid || `${path.basename(pathJoaKingSubBot)}@s.whatsapp.net`

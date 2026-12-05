@@ -1,4 +1,5 @@
 const http = require('http')
+const { execFileSync } = require('child_process')
 try {
   require('./scripts/patch-baileys-viewonce.cjs')
 } catch (error) {
@@ -6,7 +7,15 @@ try {
 }
 if (process.argv.includes('reset')) process.env.RESET_WHATSAPP_SESSION = 'true'
 const port = process.env.PORT || process.env.SERVER_PORT || 3000
-console.log('[ JOA-KING ] Bootstrap e2b677a: sin acceso a stdin')
+let buildRevision = process.env.SOURCE_VERSION || process.env.GIT_COMMIT || ''
+if (!buildRevision) {
+  try {
+    buildRevision = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch (error) {
+    console.warn('[BOOT] No se pudo identificar la revisión de Git:', error?.message || error)
+  }
+}
+console.log(`[ JOA-KING ] Build ${buildRevision || 'desconocido'} · sin acceso a stdin`)
 
 global.__joaBootstrapServer = http.createServer((request, response) => {
   response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })

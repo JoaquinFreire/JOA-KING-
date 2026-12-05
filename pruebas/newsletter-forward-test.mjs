@@ -17,6 +17,7 @@ const inviteCode = '0029Vb64nWqLo4hb8cuxe23n'
 const replies = []
 let metadataArgs
 let writes = 0
+let metadataError
 
 try {
   global.prefix = '%'
@@ -29,6 +30,7 @@ try {
   const conn = {
     async newsletterMetadata(type, value) {
       metadataArgs = [type, value]
+      if (metadataError) throw metadataError
       return { id: channelJid, name: channelName }
     },
     reply: async (chat, text) => replies.push({ chat, text }),
@@ -46,6 +48,7 @@ try {
   assert.equal(global.db.data.settings.newsletterMessageChannel.name, channelName)
   assert.equal(writes, 1)
   assert.match(replies.at(-1).text, /Canal de origen configurado/)
+  assert.match(replies.at(-2).text, /Validando el canal/)
 
   const message = withNewsletterForwardContext({
     image: Buffer.from('image'),
@@ -92,6 +95,19 @@ try {
     isOwner: true,
   })
   assert.equal(writes, 1, 'no debe persistir enlaces que no pertenezcan a WhatsApp')
+
+  metadataError = new Error('test network error')
+  await handler({ chat: '5491111111111@s.whatsapp.net' }, {
+    conn,
+    command: 'edit',
+    text: `canalmsg https://whatsapp.com/channel/${inviteCode} + Canal temporal`,
+    usedPrefix: '%',
+    isOwner: true,
+  })
+  assert.match(replies.at(-2).text, /Validando el canal/)
+  assert.match(replies.at(-1).text, /No pude validar el enlace del canal: test network error/)
+  assert.equal(writes, 1, 'un fallo de validación no debe guardar cambios')
+  metadataError = undefined
 
   const unchanged = { quoted: { key: { id: 'same' } } }
   assert.equal(withNewsletterForwardOptions(unchanged, {}).quoted, unchanged.quoted)

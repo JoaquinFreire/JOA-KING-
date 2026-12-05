@@ -128,22 +128,41 @@ const handler = async (m, { conn, command, text, isOwner, isROwner, usedPrefix =
         return conn.reply(m.chat, 'El enlace debe ser de un canal de WhatsApp y el nombre debe tener entre 1 y 100 caracteres.', m)
       }
 
+      await conn.reply(m.chat, `Validando el canal *${name}* con WhatsApp...`, m)
       let info
+      let timeout
       try {
-        info = await conn.newsletterMetadata('invite', inviteCode)
+        info = await Promise.race([
+          conn.newsletterMetadata('invite', inviteCode),
+          new Promise((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('WhatsApp tardó demasiado en responder. Inténtalo otra vez más tarde.')), 30_000)
+            timeout.unref?.()
+          }),
+        ])
       } catch (error) {
-        return conn.reply(m.chat, `No pude validar el enlace del canal: ${error.message}`, m)
+        console.error('[EDIT-CANALMSG] No se pudo validar el enlace:', error?.stack || error)
+        return conn.reply(m.chat, `No pude validar el enlace del canal: ${error?.message || error}`, m)
+      } finally {
+        clearTimeout(timeout)
       }
       if (!info?.id?.endsWith('@newsletter')) {
         return conn.reply(m.chat, 'WhatsApp no devolvió un canal válido para ese enlace.', m)
       }
       global.db.data.settings ||= {}
+      const previousChannel = global.db.data.settings.newsletterMessageChannel
       global.db.data.settings.newsletterMessageChannel = {
         jid: info.id,
         name,
         inviteCode,
       }
-      await global.db.write?.()
+      try {
+        await global.db.write()
+      } catch (error) {
+        if (previousChannel === undefined) delete global.db.data.settings.newsletterMessageChannel
+        else global.db.data.settings.newsletterMessageChannel = previousChannel
+        console.error('[EDIT-CANALMSG] No se pudo guardar la configuración:', error?.stack || error)
+        return conn.reply(m.chat, `El canal se validó, pero no pude guardar la configuración: ${error?.message || error}`, m)
+      }
       return conn.reply(m.chat, `Canal de origen configurado: *${name}*.`, m)
     }
 

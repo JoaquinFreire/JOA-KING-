@@ -24,7 +24,7 @@ const profile = await fetchInstagramProfile('joa.king', {
           is_private: true,
           is_verified: false,
           biography: 'Hola',
-          profile_pic_url: 'https://example.com/avatar.jpg',
+          hd_profile_pic_url_info: { url: 'https://example.com/avatar.jpg' },
         },
       },
     })
@@ -34,6 +34,8 @@ assert.equal(profile.username, 'joa.king')
 assert.equal(profile.follower_count, 10)
 assert.equal(profile.following_count, 20)
 assert.equal(profile.media_count, 30)
+assert.equal(profile.profile_pic_url, 'https://example.com/avatar.jpg')
+assert.equal(profile.profile_pic_url_hd, 'https://example.com/avatar.jpg')
 assert.equal(profile.url, 'https://www.instagram.com/joa.king/')
 assert.match(requestLog[0].url, /username=joa\.king/)
 assert.match(requestLog[0].options.headers.Cookie, /sessionid=session-value/)

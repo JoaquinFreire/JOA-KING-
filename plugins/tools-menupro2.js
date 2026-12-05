@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
-import { sendHtmlApp } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
+import { htmlSection } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
+import { AIRich } from '@yudzxml/baileys/lib/MessageBuilder/index.js'
 import mainMenu from './main-menu.js'
+import { withNewsletterForwardOptions } from '../lib/newsletter-forward.js'
 
 const template = readFileSync(fileURLToPath(new URL('../lib/menupro2.html', import.meta.url)), 'utf8')
 
@@ -96,13 +98,12 @@ const handler = async (m, { conn, usedPrefix = '%' }) => {
   }
 
   try {
-    await sendHtmlApp(conn, m.chat, html, {
-      title: `${menu.bot} · MENÚ PRO`,
-      height: 900,
-      trustedSources: [],
-      guard: true,
-      bypassDownload: false,
-    })
+    const rich = new AIRich(conn)
+      .setTitle(`${menu.bot} · MENÚ PRO`)
+    const newsletterContext = withNewsletterForwardOptions({}).contextInfo
+    if (newsletterContext) rich.setContextInfo(newsletterContext)
+    rich._addContent(htmlSection(html, { height: 900, trustedSources: [] }))
+    await rich.send(m.chat, { bypassDownload: false })
   } catch (error) {
     const detail = [error?.name, error?.code, error?.message || String(error)].filter(Boolean).join(' | ').slice(0, 1000)
     console.error('[MENUPRO] Error al enviar:', error)

@@ -1,5 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -141,6 +142,8 @@ let txt = `
 > Consultar los grupos donde esta el bot (owner).
  ✿  *%addowner @usuario • %delowner @usuario*
 > 𓃦 El owner principal puede agregar o quitar owners del bot.
+ ✿  *%edit canalmsg <link> + <nombre>*
+> 𓃦 Elegir el canal que aparecerá como origen en RW, fichas de personajes y menús (owner).
  ✿  *%vozarg • %vozloquendo • %vozloquendo2 • %vozanime* + [texto]
 > 𓃦 Generar audio con voz argentina, alternativa o anime; también puedes responder a un mensaje.
  ✿  *%vozfemenina • %vozmasculina • %vozniño • %vozanciano*
@@ -704,11 +707,10 @@ ${section}`
 > 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
- await conn.sendMessage(m.chat, { 
-text: txt.replaceAll('#', usedPrefix),
-contextInfo: {
-mentionedJid: [userId]
-}}, { quoted: m })
+ await conn.sendMessage(m.chat, withNewsletterForwardContext({
+ text: txt.replaceAll('#', usedPrefix),
+ contextInfo: { mentionedJid: [userId] },
+ }), { quoted: m })
 }
 
 handler.help = ['menu']

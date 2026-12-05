@@ -36,6 +36,20 @@ const getKnownChannels = async (conn) => {
 
 const getSource = (m) => m.quoted || m
 
+const parseChannelInvite = (value) => {
+  const input = String(value || '').trim()
+  const candidate = /^https?:\/\//i.test(input) ? input : `https://${input}`
+  let url
+  try {
+    url = new URL(candidate)
+  } catch {
+    return null
+  }
+  if (!['https:', 'http:'].includes(url.protocol)) return null
+  if (!['whatsapp.com', 'www.whatsapp.com'].includes(url.hostname.toLowerCase())) return null
+  return /^\/channel\/([0-9A-Za-z]{20,24})\/?$/.exec(url.pathname)?.[1] || null
+}
+
 const sendSourceToChannel = async (conn, targetJid, source, commandText, isCurrentMessage = false) => {
   const mediaType = source.mediaType || (source.mediaMessage && Object.keys(source.mediaMessage)[0])
   const sourceType = String(source.mtype || '')
@@ -89,14 +103,52 @@ const sendSourceToChannel = async (conn, targetJid, source, commandText, isCurre
   return conn.sendMessage(targetJid, { text: body })
 }
 
-const handler = async (m, { conn, command, text, isOwner, isROwner }) => {
-  if (command === 'edit' && !/^canal\s*\+/i.test(String(text || '').trim())) return
+const handler = async (m, { conn, command, text, isOwner, isROwner, usedPrefix = '%' }) => {
+  const input = String(text || '').trim()
+  const isChannelMessageEdit = command === 'edit' && /^canalmsg(?:\s|$)/i.test(input)
+  if (command === 'edit' && !/^canal\s*\+/i.test(input) && !isChannelMessageEdit) return
   if (!['edit', 'upcanal'].includes(command)) return
-  if (!m.chat?.endsWith('@g.us')) return conn.reply(m.chat, 'Este comando se usa desde un grupo.', m)
   if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo los owners pueden configurar o publicar en el canal.', m)
 
   if (command === 'edit') {
-    const match = /^canal\s*\+\s*(.+)$/i.exec(String(text || '').trim())
+    if (isChannelMessageEdit) {
+      if (/^canalmsg\s+(?:off|quitar|desactivar)$/i.test(input)) {
+        delete global.db.data.settings?.newsletterMessageChannel
+        await global.db.write?.()
+        return conn.reply(m.chat, 'Se quitó el canal de origen para los mensajes.', m)
+      }
+
+      const match = /^canalmsg\s+(\S+)\s*\+\s*(.+)$/i.exec(input)
+      if (!match) {
+        return conn.reply(m.chat, `Uso: ${usedPrefix}edit canalmsg <link del canal> + <nombre>\nPara quitarlo: ${usedPrefix}edit canalmsg quitar`, m)
+      }
+      const inviteCode = parseChannelInvite(match[1])
+      const name = match[2].trim()
+      if (!inviteCode || !name || name.length > 100) {
+        return conn.reply(m.chat, 'El enlace debe ser de un canal de WhatsApp y el nombre debe tener entre 1 y 100 caracteres.', m)
+      }
+
+      let info
+      try {
+        info = await conn.newsletterMetadata('invite', inviteCode)
+      } catch (error) {
+        return conn.reply(m.chat, `No pude validar el enlace del canal: ${error.message}`, m)
+      }
+      if (!info?.id?.endsWith('@newsletter')) {
+        return conn.reply(m.chat, 'WhatsApp no devolvió un canal válido para ese enlace.', m)
+      }
+      global.db.data.settings ||= {}
+      global.db.data.settings.newsletterMessageChannel = {
+        jid: info.id,
+        name,
+        inviteCode,
+      }
+      await global.db.write?.()
+      return conn.reply(m.chat, `Canal de origen configurado: *${name}*.`, m)
+    }
+
+    if (!m.chat?.endsWith('@g.us')) return conn.reply(m.chat, 'Este comando se usa desde un grupo.', m)
+    const match = /^canal\s*\+\s*(.+)$/i.exec(input)
     if (!match) return
     const requestedName = normalizeName(match[1])
     const channels = await getKnownChannels(conn)
@@ -115,6 +167,7 @@ const handler = async (m, { conn, command, text, isOwner, isROwner }) => {
   }
 
   if (command === 'upcanal') {
+    if (!m.chat?.endsWith('@g.us')) return conn.reply(m.chat, 'Este comando se usa desde un grupo.', m)
     const jid = global.db?.data?.chats?.[m.chat]?.upcanalJid
     if (!jid) return conn.reply(m.chat, 'Primero configura el canal con %edit canal + NombreCanal.', m)
     try {
@@ -129,7 +182,12 @@ const handler = async (m, { conn, command, text, isOwner, isROwner }) => {
   }
 }
 
-handler.help = ['edit canal + NombreCanal (owner)', 'upcanal (owner; responde a un mensaje o envía texto/medio)']
+handler.help = [
+  'edit canal + NombreCanal (owner)',
+  'edit canalmsg <link> + <nombre> (owner)',
+  'edit canalmsg quitar (owner)',
+  'upcanal (owner; responde a un mensaje o envía texto/medio)',
+]
 handler.tags = ['owner']
 handler.command = ['edit', 'upcanal']
 

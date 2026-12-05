@@ -10,6 +10,7 @@ import Jimp from 'jimp'
 import sharp from 'sharp'
 import { beginCommandExecution } from '../lib/command-execution.js'
 import { getAllOwnerNumbers } from '../lib/owner-management.js'
+import { withNewsletterForwardContext, withNewsletterForwardOptions } from '../lib/newsletter-forward.js'
 import { dragonBallCharacters, dragonBallIds } from '../lib/dragon-balls.js'
 import { searchPinterestImages } from './downloads-pinterest.js'
 
@@ -2127,11 +2128,11 @@ const startGuessGame = async (m, conn, state) => {
   state.guessGame = { id: gameId, characterId: character.id, challengeMessageId: '', startedAt: Date.now(), expiresAt: Date.now() + MUDAE_CONFIG.GUESS_GAME_DURATION, lives: {}, preparing: true }
   await saveState(state)
       const challengeImage = await makeGuessChallengeCard(await getCharacterMedia(character))
-  const challenge = await conn.sendMessage(m.chat, {
+  const challenge = await conn.sendMessage(m.chat, withNewsletterForwardContext({
     image: challengeImage,
     mimetype: 'image/png',
     caption: `🔎 *¿QUIÉN ES ESTE PERSONAJE?*\n\nRespondé a esta imagen con tu intento. Cada jugador tiene *${MUDAE_CONFIG.GUESS_GAME_LIVES} vidas*; cada error consume una.\n\n🏆 Quien acierte gana y puede volver a votar con *%votarp*.\n⏳ Tenés *4 minutos* para adivinar.`,
-  }, { quoted: m })
+  }), { quoted: m })
   await withGroupLock(m.chat, async () => {
     const current = await loadState(m.chat)
     if (current.guessGame?.id !== gameId) return
@@ -2472,9 +2473,9 @@ const sendLongText = async (conn, chat, text, quoted, mentions = []) => {
   const sendChunk = async (content) => {
     const chunkMentions = mentions.filter((jid) => content.includes(`@${jid.split('@')[0]}`))
     if (chunkMentions.length) {
-      await conn.sendMessage(chat, { text: content, mentions: chunkMentions }, { quoted })
+      await conn.sendMessage(chat, withNewsletterForwardContext({ text: content, mentions: chunkMentions }), { quoted })
     } else {
-      await conn.reply(chat, content, quoted)
+      await conn.reply(chat, content, quoted, withNewsletterForwardOptions())
     }
   }
   for (const line of lines) {
@@ -2572,10 +2573,10 @@ const sendImageSearchResult = async (conn, session, quoted = null) => {
   const imageUrl = result?.image_large_url || result?.image_medium_url || result?.image_small_url
   if (!imageUrl) throw new Error('Pinterest no devolvió una URL de imagen válida.')
   if (!session.expiresAt) session.expiresAt = Date.now() + 60 * 1000
-  const message = await conn.sendMessage(session.groupId, {
+  const message = await conn.sendMessage(session.groupId, withNewsletterForwardContext({
     image: { url: imageUrl },
     caption: `🔎 Búsqueda: ${session.query}\n❤️ Guardar · 😂 Otra imagen (1 min; también puedes guardar una imagen anterior)`,
-  }, quoted ? { quoted } : {})
+  }), quoted ? { quoted } : {})
   const messageId = message?.key?.id
   if (!messageId) throw new Error('No se pudo identificar el mensaje para recibir reacciones.')
   if (session.expiresAt <= Date.now()) return message
@@ -2592,7 +2593,7 @@ const sendImageSearchResult = async (conn, session, quoted = null) => {
 
 const replyAmbiguous = async (conn, m, matches) => {
   const lines = matches.map((character) => `• *${character.name}* — ${character.album}`)
-  return conn.reply(m.chat, `Coincide en más de un álbum. Indicá álbum y personaje:\n${lines.join('\n')}`, m)
+  return conn.reply(m.chat, `Coincide en más de un álbum. Indicá álbum y personaje:\n${lines.join('\n')}`, m, withNewsletterForwardOptions())
 }
 
 const getCharacterRankEmojis = (state) => {
@@ -3015,6 +3016,7 @@ const registerReactionListener = (conn) => {
 }
 
 const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, usedPrefix, groupMetadata }) => {
+  if (String(command || '').toLowerCase() === 'edit' && /^canalmsg(?:\s|$)/i.test(String(text || '').trim())) return
   if (!requireGroup(m)) return conn.reply(m.chat, 'Los comandos de Mudae solo funcionan en grupos.', m)
   registerReactionListener(conn)
   try {
@@ -3637,7 +3639,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   }
 
   if (action === 'edit') {
-    if (/^canal\s*\+/i.test(String(text || '').trim())) return
+    if (/^canal(?:\s*\+|msg\b)/i.test(String(text || '').trim())) return
     const resetTextEdit = /^mudae\s+reinicio\s*\+\s*([\s\S]+)$/i.exec(String(text || '').trim())
     if (String(text || '').trim().toLowerCase().startsWith('mudae reinicio') && !resetTextEdit) {
       return conn.reply(m.chat, `Uso: ${usedPrefix}edit mudae reinicio + <texto>`, m)
@@ -4093,7 +4095,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugp · revisa propuestas de personajes.\n• %aprobarp / %denegarp · aprueba o rechaza personajes; %aceptarp sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editp / %editimgp · edita datos e imagen.\n• %delp / %delalbum · elimina personajes o álbumes.\n• %overp <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs / %inv [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp / %toppj · ranking por valor total; agrega + <álbum> para ver quién tiene más valor y personajes de ese álbum y cuántos siguen libres.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarp <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarp <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n- %alimentarp cuesta 200 y agrega 5 dias acumulables de proteccion a tu mascota.\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n- %lastimarp <personaje>: quita hasta 450 de valor.\n- %sanarp <personaje>: suma 300 de valor.\n\n${imageSection}${adminSection}${ownerSection}`, m)
+    return conn.reply(m.chat, `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs / %inv [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp / %toppj · ranking por valor total; agrega + <álbum> para ver quién tiene más valor y personajes de ese álbum y cuántos siguen libres.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• Para ofrecer moneda por un personaje: %cambiarp <cantidad> + <pj ajeno>.\n• Para ofrecer tu personaje por moneda: %cambiarp <tu pj> + <cantidad> + @usuario.\n• %aceptarcambio acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n- %alimentarp cuesta 200 y agrega 5 dias acumulables de proteccion a tu mascota.\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n- %lastimarp <personaje>: quita hasta 450 de valor.\n- %sanarp <personaje>: suma 300 de valor.\n\n${imageSection}${adminSection}${ownerSection}`, m, withNewsletterForwardOptions())
   }
 
   if (action === 'verlibres') {
@@ -4430,10 +4432,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const reward = bonusCharacter
         ? `\n\n*${bonusCharacter.name}* subio +${formatMoney(69)} y ahora vale *${formatMoney(bonusCharacter.value)}*. Felicitaciones!`
         : '\n\nNo se pudo aplicar el aumento porque todavia no tiene personajes reclamados.'
-      return conn.sendMessage(m.chat, {
+      return conn.sendMessage(m.chat, withNewsletterForwardContext({
         text: `SUGERENCIA ACEPTADA\n\n*${accepted.name}*\nAlbum: ${accepted.album}${reward}${formatContributionReward(contribution, suggester)}\n\n@${suggester.split('@')[0]}, tu personaje fue aceptado.`,
         mentions: suggester ? [suggester] : [],
-      }, { quoted: m })
+      }), { quoted: m })
     }).catch(async (error) => {
       console.error('[MUDAE] No se pudo aceptar una sugerencia:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo aceptar la sugerencia.\n> ${error.message}`, m)
@@ -4466,10 +4468,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const consequence = affectedCharacter
         ? `\n\n*${affectedCharacter.name}* bajo ${formatMoney(69)} y ahora vale *${formatMoney(affectedCharacter.value)}*.`
         : '\n\nNo se pudo aplicar la baja porque todavia no tiene personajes reclamados.'
-      return conn.sendMessage(m.chat, {
+      return conn.sendMessage(m.chat, withNewsletterForwardContext({
         text: `SUGERENCIA DENEGADA\n\n*${suggestion.name}* no fue agregado al album *${suggestion.album}*.\n@${suggester.split('@')[0]}, tu sugerencia fue denegada.${consequence}`,
         mentions: suggester ? [suggester] : [],
-      }, { quoted: m })
+      }), { quoted: m })
     }).catch(async (error) => {
       console.error('[MUDAE] No se pudo denegar una sugerencia:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo denegar la sugerencia.\n> ${error.message}`, m)
@@ -4721,10 +4723,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const contribution = recordAcceptedImageContribution(current, actor)
         await saveState(current)
         imageSearchCooldowns.set(actor, Date.now() + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
-        return conn.sendMessage(m.chat, {
+        return conn.sendMessage(m.chat, withNewsletterForwardContext({
           text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %addimg o %imgp.${formatImageContributionReward(contribution, actor)}`,
           mentions: actor ? [actor] : [],
-        }, { quoted: m })
+        }), { quoted: m })
       })
     } catch (error) {
       console.error('[MUDAE] No se pudo agregar la imagen:', error?.stack || error)
@@ -4839,10 +4841,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const bonusText = bonusCharacter
           ? `\n\n*${bonusCharacter.name}* subio +${formatMoney(69)} y ahora vale *${formatMoney(bonusCharacter.value)}*. Felicitaciones!`
           : '\n\nTodavia no tenes personajes reclamados para aplicar el aumento.'
-        return conn.sendMessage(m.chat, {
+        return conn.sendMessage(m.chat, withNewsletterForwardContext({
           text: `PERSONAJE AGREGADO PARA TODOS LOS GRUPOS\n*${character.name}*\n${character.album}\n${formatMoney(character.value)}${bonusText}${formatContributionReward(contribution, actor)}`,
           mentions: actor ? [actor] : [],
-        }, { quoted: m })
+        }), { quoted: m })
       })
     } catch (error) {
       console.error('[MUDAE] No se pudo agregar un personaje:', error?.stack || error)
@@ -5591,10 +5593,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       replacement.claimedAt = now
       current.tradeCooldowns[actor] = now + MUDAE_CONFIG.TRADE_COOLDOWN
       await saveState(current)
-      return conn.sendMessage(m.chat, {
+      return conn.sendMessage(m.chat, withNewsletterForwardContext({
         image: await getCharacterMedia(replacement),
         caption: `🍀 *CAMBIO POR SUERTE*\n🎴 *${unwanted.name}* — ${unwanted.album} quedó libre.\n✨ Recibiste *${replacement.name}* — ${replacement.album} (${formatMoney(replacement.value)}).\n⏳ Podés volver a usar %suertep en 12 horas.`,
-      }, { quoted: m })
+      }), { quoted: m })
     }).catch((error) => {
       console.error('[MUDAE] No se pudo cambiar un personaje:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo cambiar el personaje.\n> ${error.message}`, m)
@@ -5977,32 +5979,32 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         : `✨ *${isSpell ? 'HECHIZO TEMPORAL' : 'PERSONAJE'}*`
       const caption = `${characterTitle}\n\n${rollInfo}${availabilityLine}${diamondLine}${rollCount + 1 >= rollLimit && !usingBonusRoll ? `\nAgotaste tus ${rollLimit} tiradas RW; volves a tirar en 30 minutos.` : ''}`
         if ((character.isGift || character.mediaType === 'video') && !owner) {
-          await conn.sendMessage(m.chat, {
+          await conn.sendMessage(m.chat, withNewsletterForwardContext({
             text: `🎁 *PERSONAJE CON IMAGEN OCULTA DESBLOQUEADO*\n\n🎴 *${formatCharacterDisplayName(current, character, rankEmojis)}* apareció...\n⏳ En 5 segundos revelamos su GIF. ¡Atentos!`,
             mentions: wishers,
-          }, { quoted: m })
+          }), { quoted: m })
           await new Promise((resolve) => setTimeout(resolve, MUDAE_CONFIG.GIFT_REVEAL_DELAY))
-          sent = await conn.sendMessage(m.chat, {
+          sent = await conn.sendMessage(m.chat, withNewsletterForwardContext({
           video: await getCharacterMedia(character),
             mimetype: 'video/mp4',
             gifPlayback: true,
             caption,
             mentions,
-          }, { quoted: m })
+          }), { quoted: m })
         } else if (character.isGift || character.mediaType === 'video') {
-          sent = await conn.sendMessage(m.chat, {
+          sent = await conn.sendMessage(m.chat, withNewsletterForwardContext({
           video: await getCharacterMedia(character),
             mimetype: 'video/mp4',
             gifPlayback: true,
             caption,
             mentions,
-          }, { quoted: m })
+          }), { quoted: m })
         } else {
-          sent = await conn.sendMessage(m.chat, {
+          sent = await conn.sendMessage(m.chat, withNewsletterForwardContext({
           image: await getCharacterMedia(character),
             caption,
             mentions,
-          }, { quoted: m })
+          }), { quoted: m })
         }
         if (!sent?.key?.id) throw new Error('WhatsApp no devolvió el ID del mensaje del roll.')
         current.activeRolls.push({ messageId: sent.key.id, characterId: character.id, expiresAt, wishers: [...wishers], ...(diamondDrop ? { diamondDrop } : {}) })
@@ -6280,7 +6282,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const label = isLockedGift ? '🔒 *Bloqueado*' : `*${formatCharacterDisplayName(state, character)}*`
       return `${index + 1}. ${label} · 💰 ${formatMoney(character.value)} · ${character.owner ? '🔒 Reclamado' : '✨ Disponible'}`
     })
-    return conn.reply(m.chat, `🏆 *TOP 50 PERSONAJES POR VALOR*\n\n${lines.join('\n')}`, m)
+    return conn.reply(m.chat, `🏆 *TOP 50 PERSONAJES POR VALOR*\n\n${lines.join('\n')}`, m, withNewsletterForwardOptions())
   }
 
   if (action === 'verhechizo') {
@@ -6298,10 +6300,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const spell = matches[0]
     if (!spell) return conn.reply(m.chat, 'No encontré ese hechizo. Usá %verhechizo para ver la lista.', m)
     try {
-      return await conn.sendMessage(m.chat, {
+      return await conn.sendMessage(m.chat, withNewsletterForwardContext({
         image: await getCharacterMedia(spell),
         caption: `✨ *HECHIZO TEMPORAL*\n\n✨ *${spell.name}*\n📜 *Efecto:* ${spell.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${state.currency.emoji} ${state.currency.name}\n⏳ En RW aparece por ${Math.round(getRollDuration(state) / 1000)} segundos.${query ? '' : `\n\nVista previa. Para ver otra carta: ${usedPrefix}verhechizo <nombre>.`}`,
-      }, { quoted: m })
+      }), { quoted: m })
     } catch (error) {
       console.error('[MUDAE] No se pudo mostrar la carta del hechizo:', error?.stack || error)
       return conn.reply(m.chat, `No pude mostrar la imagen del hechizo *${spell.name}*.\n> ${error.message}`, m)
@@ -6324,33 +6326,33 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const suggestion = pending[0]
         const suggestedBy = normalizeJid(suggestion.suggestedBy)
         const suggestedName = await getDisplayName(conn, suggestedBy)
-        return conn.sendMessage(m.chat, {
+        return conn.sendMessage(m.chat, withNewsletterForwardContext({
           image: await getCharacterMedia(suggestion),
           caption: `PERSONAJE PENDIENTE DE APROBACION\n\n*${suggestion.name}*\nAlbum: ${suggestion.album}\nSugerido por: @${suggestedBy.split('@')[0]} (${suggestedName})\n\nTodavia no esta agregado al catalogo ni puede salir en tiradas o reclamarse.`,
           mentions: suggestedBy ? [suggestedBy] : [],
-        }, { quoted: m })
+        }), { quoted: m })
       }
     }
     if (!character) return conn.reply(m.chat, 'No encontre ese personaje en este grupo.', m)
     const info = await buildCharacterInfo(conn, character, state)
     const isGift = character.isGift || character.mediaType === 'video'
     if (isGift && !character.owner && !ownerView) {
-      return conn.reply(m.chat, `🎁 *PERSONAJE ESPECIAL*\n\n🎴 *${formatCharacterDisplayName(state, character)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}\n🔒 Su GIF está oculto hasta que alguien lo reclame.`, m)
+      return conn.reply(m.chat, `🎁 *PERSONAJE ESPECIAL*\n\n🎴 *${formatCharacterDisplayName(state, character)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}\n🔒 Su GIF está oculto hasta que alguien lo reclame.`, m, withNewsletterForwardOptions())
     }
     if (isGift) {
-      return conn.sendMessage(m.chat, {
+      return conn.sendMessage(m.chat, withNewsletterForwardContext({
         video: await getCharacterMedia(character),
         mimetype: 'video/mp4',
         gifPlayback: true,
         caption: info,
         mentions: character.owner ? [character.owner] : [],
-      }, { quoted: m })
+      }), { quoted: m })
     }
-    return conn.sendMessage(m.chat, {
+    return conn.sendMessage(m.chat, withNewsletterForwardContext({
       image: await getCharacterMedia(character),
       caption: info,
       mentions: character.owner ? [character.owner] : [],
-    }, { quoted: m })
+    }), { quoted: m })
   }
 
   if (action === 'infopj') {
@@ -6396,9 +6398,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const mascot = getCharacterMascot(state, character)
     if (mascot) lines.push(`🐾 Mascota de @${mascot.owner.split('@')[0]}`)
     if (imageAddedBy) lines.splice(6, 0, 'Imagen agregada por: ' + imageAddedByPhone)
-    return conn.sendMessage(m.chat, {
+    return conn.sendMessage(m.chat, withNewsletterForwardContext({
       text: `ℹ️ *FICHA DEL PERSONAJE*\n\n${lines.join('\n')}`,
-    }, { quoted: m })
+    }), { quoted: m })
   }
 
   if (action === 'votarpj') {

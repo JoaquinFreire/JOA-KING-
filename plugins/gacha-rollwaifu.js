@@ -1,4 +1,5 @@
 import { promises as fs } from 'fs'
+import { withNewsletterForwardOptions } from '../lib/newsletter-forward.js'
 import nodeFetch from 'node-fetch'
 
 const charactersFilePath = './lib/characters.json'
@@ -123,7 +124,7 @@ const handler = async (m, { conn, usedPrefix, command }) => {
       `♡ Estado » *${status}*\n` +
       `❖ Álbum » *${seriesName}*`
 
-    const sent = await conn.sendFile(m.chat, image, `${character.name}.jpg`, caption, m)
+    const sent = await conn.sendFile(m.chat, image, `${character.name}.jpg`, caption, m, false, withNewsletterForwardOptions())
     const botJid = String(conn?.user?.jid || conn?.user?.id || conn?.jid || global.conn?.user?.jid || '').trim()
     const databaseKey = botJid ? `${botJid}::${m.chat}` : m.chat
     if (!global.db.data.chats[databaseKey]) {

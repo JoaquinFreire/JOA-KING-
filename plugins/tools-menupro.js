@@ -5,6 +5,7 @@ import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { htmlSection } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
 import { AIRich } from '@yudzxml/baileys/lib/MessageBuilder/index.js'
 import mainMenu from './main-menu.js'
+import { withNewsletterForwardOptions } from '../lib/newsletter-forward.js'
 
 const template = readFileSync(fileURLToPath(new URL('../lib/menupro.html', import.meta.url)), 'utf8')
 let cachedDescriptions
@@ -157,6 +158,9 @@ const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {
       : new AIRich(conn, { dynamic: false }))
       .setResponseId(responseId)
       .setTitle(messageName)
+    const newsletterContext = withNewsletterForwardOptions({}).contextInfo
+    if (newsletterContext) rich.setContextInfo(newsletterContext)
+    rich
       .addSection(progress, { text: cardText })
       .addEmbeddedScreen(screen)
     console.info(`[MENUPRO] Enviando hoja AIRich con formato de los juegos Go modo=${diagnostic ? 'prueba' : 'menu'} id=${responseId}`)

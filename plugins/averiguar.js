@@ -60,8 +60,8 @@ const handler = async (m, { conn, text }) => {
       ? 'El sitio solicitó una verificación de seguridad. Probá nuevamente más tarde.'
       : error.message.includes('más de 10')
         ? 'La búsqueda devuelve más de 10 personas. Completá nombre, edad, provincia o localidad y volvé a intentar.'
-      : error.message.includes('Python')
-        ? 'No pude iniciar Python. Verificá que Python y Playwright estén instalados en el servidor.'
+      : /chrome|chromium|browser|navegador/i.test(error.message)
+        ? 'No encontré un navegador Chrome o Edge. Instalalo en el servidor y configurá GOOGLE_CHROME_PATH si está en una ruta no estándar.'
         : 'No se pudo completar la consulta. Revisá que el sitio esté disponible e intentá nuevamente.'
     return conn.reply(m.chat, reason, m)
   } finally {

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { toPTT } from '../lib/converter.js'
-import { generateArgentinianVoice } from '../lib/piper-tts.js'
+import { generateArgentinianVoice } from '../lib/argentinian-tts.js'
 
 const MAX_TEXT_LENGTH = 1200
 
@@ -53,12 +53,12 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     await m.react('🕒')
     tempDirectory = await mkdtemp(path.join(os.tmpdir(), 'joa-king-tts-'))
     if (command === 'vozarg') {
-      const wavPath = path.join(tempDirectory, 'vozarg.wav')
-      await generateArgentinianVoice(spokenText, wavPath)
-      const wav = await readFile(wavPath)
-      if (!wav.length) throw new Error('Piper devolvió un audio vacío.')
+      const audioPath = path.join(tempDirectory, 'vozarg.mp3')
+      await generateArgentinianVoice(spokenText, audioPath)
+      const mp3 = await readFile(audioPath)
+      if (!mp3.length) throw new Error('El servicio de voz devolvió un audio vacío.')
 
-      const audio = await toPTT(wav, 'wav')
+      const audio = await toPTT(mp3, 'mp3')
       try {
         await conn.sendMessage(m.chat, {
           audio: audio.data,
@@ -94,10 +94,8 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     await m.react('✖️')
     console.error(`[${String(command).toUpperCase()}] Error generando audio:`, error?.stack || error)
     const detail = String(error?.message || error)
-    const failureMessage = /No module named ['"]?piper|ModuleNotFoundError/.test(detail)
-      ? '⚠︎ Falta instalar Piper. Ejecuta: *python -m pip install -r requirements-voice.txt*.'
-      : /descarg|huggingface|network|ECONN|ETIMEDOUT|HTTP \d{3}/i.test(detail)
-        ? '⚠︎ No se pudo descargar el modelo de voz argentina. Comprueba la conexión a Internet e inténtalo de nuevo.'
+    const failureMessage = /network|ECONN|ETIMEDOUT|HTTP \d{3}|fetch failed/i.test(detail)
+      ? '⚠︎ No se pudo conectar al servicio de voz. Comprueba la conexión a Internet e inténtalo de nuevo.'
         : '⚠︎ No se pudo generar el audio. Inténtalo de nuevo más tarde.'
     return conn.reply(m.chat, failureMessage, m)
   } finally {

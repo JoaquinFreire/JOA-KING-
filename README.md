@@ -5,31 +5,18 @@ Bot de WhatsApp basado en Baileys.
 ## Requisitos
 
 - Node.js 20 o superior
-- Python 3.11 o superior para `ignofollow` e `igstalk`
-- Transcripción local de notas de voz: `python -m pip install -r requirements-transcription.txt` (el modelo Whisper `small` se descarga al primer uso)
-- Voz argentina en `%vozarg`: `python -m pip install -r requirements-voice.txt` (el modelo Piper se descarga al primer uso)
-- Dependencias de Python para `igstalk`: `python -m pip install -r instagramarchivos/igdata/requirements.txt`
-- Dependencias de Python y Chromium para `%screenw`: `python -m pip install -r requirements-screenw.txt` y `python -m playwright install chromium`
-- Primera sesión local de Instagram: `python instagramarchivos/igdata/main.py` (la sesión se guarda localmente y no se sube a Git)
-- Playwright y Chromium para Instagram
-- FFmpeg para stickers y conversiones
+- FFmpeg disponible en el servidor para audio, video, stickers y transcripciones
+- Chrome o Chromium disponible para los comandos que renderizan páginas
 
 ## Instalacion
 
 ```bash
 npm install
-python -m pip install playwright
-python -m playwright install chromium
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements-transcription.txt
-.venv\Scripts\python.exe -m pip install -r requirements-voice.txt
-python -m pip install -r requirements-screenw.txt
-python -m playwright install chromium
 ```
 
-`%screenw` usa `SCREENWSP_PYTHON` si está configurado; de lo contrario, usa el entorno virtual local de `pruebas/fakewsp` si existe, o Python del sistema (`python` en Windows y `python3` en otros sistemas). Instala las dependencias y Chromium en el intérprete que vaya a usar el bot.
+Los comandos del bot se ejecutan con Node.js; no requieren instalar Python. Para capturas y juegos que abren un navegador, instala Chrome/Chromium en el servidor y configura `GOOGLE_CHROME_PATH` si no está en una ubicación estándar.
 
-El comando `%on autotranscribe` transcribe solo notas de voz PTT. La primera transcripción descarga el modelo Whisper `small`; después se reutiliza localmente para priorizar precisión en español.
+`%on autotranscribe` transcribe solo notas de voz PTT. La primera transcripción descarga el modelo Whisper `small` para Node.js desde Hugging Face y después lo reutiliza desde la caché local; deja espacio libre y conexión a Internet para ese primer uso. `%vozarg` utiliza la voz argentina de Edge TTS y requiere conexión a Internet.
 
 ## Inicio
 

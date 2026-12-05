@@ -1,11 +1,9 @@
 import { readdirSync, unlinkSync, existsSync, promises as fs } from 'fs'
 import path from 'path'
-import cp from 'child_process'
-import { promisify } from 'util'
 import moment from 'moment-timezone'
 import fetch from 'node-fetch'
 import { applyMudaeWalletChanges, getMudaeWalletInfo } from './mudae.js'
-const exec = promisify(cp.exec).bind(cp)
+import { formatSpeedtestResult, runNetworkSpeedtest } from '../lib/network-speedtest.js'
 const linkRegex = /https:\/\/chat\.whatsapp\.com\/([0-9A-Za-z]{20,24})/i
 const processedContributionRefs = new Set()
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
@@ -139,16 +137,8 @@ break
 }
 case 'speedtest': case 'stest': {
 await m.react('🕒')
-const o = await exec('python3 ./lib/ookla-speedtest.py --secure --share')
-const { stdout, stderr } = o
-if (stdout.trim()) {
-const url = stdout.match(/http[^"]+\.png/)?.[0]
-if (url) await conn.sendMessage(m.chat, { image: { url }, caption: stdout.trim() }, { quoted: m })
-}
-if (stderr.trim()) {
-const url2 = stderr.match(/http[^"]+\.png/)?.[0]
-if (url2) await conn.sendMessage(m.chat, { image: { url: url2 }, caption: stderr.trim() }, { quoted: m })
-}
+const result = await runNetworkSpeedtest()
+await conn.reply(m.chat, formatSpeedtestResult(result), m)
 await m.react('✔️')
 break
 }

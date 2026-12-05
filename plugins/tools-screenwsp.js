@@ -1,30 +1,10 @@
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import fetch from 'node-fetch'
 import { downloadContentFromMessage } from '@whiskeysockets/baileys'
 import { getViewOnceMediaFromMessage, refreshViewOnceMedia } from '../lib/viewonce.js'
+import { renderGroupSnapshot, renderScreenw } from '../lib/screenw-renderer.js'
 
 const MAX_MESSAGES = 14
 const MAX_AVATARS = 10
-const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
-const ROOT_DIR = path.resolve(PLUGIN_DIR, '..')
-const FAKEWSP_DIR = path.join(ROOT_DIR, 'pruebas', 'fakewsp')
-const PYTHON_SCRIPT = path.join(FAKEWSP_DIR, 'render_screenw.py')
-const VIRTUAL_ENV_PYTHON = path.join(
-  FAKEWSP_DIR,
-  '.venv',
-  process.platform === 'win32' ? 'Scripts' : 'bin',
-  process.platform === 'win32' ? 'python.exe' : 'python',
-)
-const PYTHON = process.env.SCREENWSP_PYTHON ||
-  process.env.PYTHON ||
-  (existsSync(VIRTUAL_ENV_PYTHON) ? VIRTUAL_ENV_PYTHON : process.platform === 'win32' ? 'python' : 'python3')
-let imageRenderer = null
-let renderRequestId = 0
-const pendingImageRenders = new Map()
 
 const unwrapMessage = (message) => {
   let content = message?.message
@@ -370,82 +350,6 @@ const react = async (conn, m, emoji) => {
   await conn.sendMessage(m.chat, { react: { text: emoji, key: m.key } }).catch(() => {})
 }
 
-const renderMedia = (payload) => new Promise((resolve, reject) => {
-  const child = spawn(PYTHON, [PYTHON_SCRIPT], { cwd: FAKEWSP_DIR, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
-  const stdout = []
-  const stderr = []
-  child.stdout.on('data', chunk => stdout.push(chunk))
-  child.stderr.on('data', chunk => stderr.push(chunk))
-  child.once('error', reject)
-  child.once('close', code => {
-    if (code !== 0) return reject(new Error(Buffer.concat(stderr).toString('utf8').trim() || `Renderer exited with code ${code}`))
-    const media = Buffer.concat(stdout)
-    if (!media.length) return reject(new Error('The renderer returned an empty file'))
-    resolve(media)
-  })
-  child.stdin.end(JSON.stringify(payload))
-})
-
-const startImageRenderer = () => {
-  const child = spawn(PYTHON, [PYTHON_SCRIPT, '--worker'], { cwd: FAKEWSP_DIR, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
-  const worker = { child, lines: createInterface({ input: child.stdout }), stderr: [] }
-  imageRenderer = worker
-  worker.lines.on('line', line => {
-    let result
-    try { result = JSON.parse(line) } catch { return }
-    const pending = pendingImageRenders.get(result.id)
-    if (!pending || pending.worker !== worker) return
-    pendingImageRenders.delete(result.id)
-    if (result.error) pending.reject(new Error(result.error))
-    else pending.resolve(Buffer.from(result.image, 'base64'))
-    scheduleImageRendererShutdown(worker)
-  })
-  child.stderr.on('data', chunk => {
-    worker.stderr.push(chunk)
-    while (worker.stderr.reduce((size, item) => size + item.length, 0) > 4000) worker.stderr.shift()
-  })
-  const failWorker = error => {
-    if (imageRenderer === worker) imageRenderer = null
-    for (const [id, pending] of pendingImageRenders) {
-      if (pending.worker !== worker) continue
-      pendingImageRenders.delete(id)
-      pending.reject(error)
-    }
-    worker.lines.close()
-  }
-  child.once('error', failWorker)
-  child.once('close', code => {
-    const details = Buffer.concat(worker.stderr).toString('utf8').trim()
-    failWorker(new Error(`El renderizador de captura se cerró (${code ?? 'sin código'})${details ? `: ${details.slice(-1000)}` : ''}`))
-  })
-  return worker
-}
-
-const scheduleImageRendererShutdown = worker => {
-  clearTimeout(worker.idleTimer)
-  worker.idleTimer = setTimeout(() => {
-    const hasPendingWork = [...pendingImageRenders.values()].some(pending => pending.worker === worker)
-    if (hasPendingWork) return scheduleImageRendererShutdown(worker)
-    if (imageRenderer === worker) imageRenderer = null
-    worker.child.stdin.end()
-  }, 120_000)
-  worker.idleTimer.unref?.()
-}
-
-const renderImage = payload => {
-  const worker = imageRenderer || startImageRenderer()
-  clearTimeout(worker.idleTimer)
-  const id = ++renderRequestId
-  return new Promise((resolve, reject) => {
-    pendingImageRenders.set(id, { resolve, reject, worker })
-    worker.child.stdin.write(`${JSON.stringify({ id, payload })}\n`, error => {
-      if (!error) return
-      pendingImageRenders.delete(id)
-      reject(error)
-    })
-  })
-}
-
 const handler = async (m, { conn, groupMetadata, text = '' }) => {
   if (!String(m.chat || '').endsWith('@g.us')) {
     return conn.reply(m.chat, 'Este comando solo funciona en grupos.', m)
@@ -497,11 +401,12 @@ const handler = async (m, { conn, groupMetadata, text = '' }) => {
       emoji_sequences: getEmojiSequences(messages),
       avatars,
       group_avatar: groupAvatar,
+      participant_count: metadata.participants?.length || participants.size,
       generated_at: new Date().toISOString(),
       mode,
       theme,
     }
-    const result = mode === 'video' ? await renderMedia(renderPayload) : await renderImage(renderPayload)
+    const result = await renderScreenw(renderPayload)
 
     const caption = `\u{1F4F1} Captura recreada de *${metadata.subject || 'este grupo'}* con sus \u00faltimos mensajes recibidos por el bot.`
     if (mode === 'video') {
@@ -522,3 +427,4 @@ handler.command = ['screenw', 'screenwsp']
 handler.group = true
 
 export default handler
+export { renderGroupSnapshot }

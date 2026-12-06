@@ -17,6 +17,7 @@ instagramarchivos/igdata/session.json
 __pycache__/
 *.py[cod]
 pruebas/fakewsp/.cache/
+pruebas/sockets-botlist-test.mjs
 npm-debug.log*
 pruebas/voices/*.onnx
 pruebas/voz-piper.wav

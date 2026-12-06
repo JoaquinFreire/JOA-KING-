@@ -1,10 +1,32 @@
-import fetch from 'node-fetch'
 import Jimp from 'jimp'
 
-const handler = async (m, { conn, command, usedPrefix, text }) => {
+const menuLinks = {
+  menucanal: { label: 'Canal', host: 'whatsapp.com', path: /^\/channel\/[\w-]+\/?$/i, example: 'https://whatsapp.com/channel/...' },
+  menugrupo: { label: 'Grupo principal', host: 'chat.whatsapp.com', path: /^\/[\w-]+\/?$/, example: 'https://chat.whatsapp.com/...' },
+}
+
+const handler = async (m, { conn, command, usedPrefix, text, isOwner, isROwner }) => {
 let action = command
 let value = String(text || '').trim()
 if (command === 'edit') {
+const [menuOption, ...linkParts] = value.split(/\s+/)
+const menuKey = menuOption.toLowerCase()
+if (Object.hasOwn(menuLinks, menuKey)) {
+  if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo el owner o el socket pueden editar los enlaces del menú.', m)
+  const { label, host, path, example } = menuLinks[menuKey]
+  let link
+  try { link = new URL(linkParts.join(' ')) } catch {}
+  if (link?.protocol !== 'https:' || link.hostname.replace(/^www\./, '') !== host || link.username || link.password || link.port || !path.test(link.pathname)) {
+    return conn.reply(m.chat, `Uso ${usedPrefix}edit ${menuKey} ${example}\nPegá un enlace válido de WhatsApp.`, m)
+  }
+
+  link.hash = ''
+  const settings = global.db.data.settings ||= {}
+  const socketSettings = settings[conn.user.jid] ||= {}
+  socketSettings[menuKey] = link.href
+  await global.db.write()
+  return conn.reply(m.chat, `✦ *${label}* actualizado en el menú.\n${link.href}`, m)
+}
 const match = /^(pfp|image|status|bio|username|user)\s*([\s\S]*)$/i.exec(value)
 if (!match) return
 action = ({ pfp: 'setpfp', image: 'setimage', status: 'setstatus', bio: 'setbio', username: 'setusername', user: 'setuser' })[match[1].toLowerCase()]
@@ -54,7 +76,7 @@ break
 m.reply(`⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${error.message}`)
 }}
 
-handler.help = ['editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit pfp', 'edit status', 'edit username']
+handler.help = ['editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit pfp', 'edit status', 'edit username', 'edit menucanal <enlace>', 'edit menugrupo <enlace>']
 handler.tags = ['socket']
 handler.command = ['setpfp', 'setimage', 'setstatus', 'setbio', 'setusername', 'setuser', 'editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit']
 

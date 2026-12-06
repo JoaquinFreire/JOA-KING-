@@ -15,14 +15,16 @@ return /^[A-Z]$/.test(normalized)
 let handler = async (m, { conn, args, usedPrefix }) => {
 let mentionedJid = await m.mentionedJid
 let userId = mentionedJid && mentionedJid[0] ? mentionedJid[0] : m.sender
-let totalreg = Object.keys(global.db.data.users).length
-let totalCommands = Object.values(global.plugins).filter((v) => v.help && v.tags).length
+const settings = global.db.data.settings?.[conn.user.jid]
+const groupLink = settings?.menugrupo || global.group || 'Por configurar'
+const channelLink = settings?.menucanal || global.channel || 'Por configurar'
 
 let txt = `
-> ❀ Hola Que tal! @${userId.split('@')[0]}, Soy *${botname}*, Aquí tienes la lista de comandos.
+✦ *𝑩𝒊𝒆𝒏𝒗𝒆𝒏𝒊𝒅𝒂* ✦
+¡Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 
-│✿ *Tipo* » ${(conn.user.jid == global.conn.user.jid ? 'Principal' : 'Socket')}
-│ꕥ *Plugins* » ${totalCommands}
+❀ *Grupo principal* » ${groupLink}
+❀ *Canal* » ${channelLink}
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('DESCARGAS')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Comandos de *Descargas* para descargar archivos de varias fuentes.
@@ -84,6 +86,8 @@ let txt = `
 > 𓃦 Cambiar el estado del bot
  ✿  *#editusername • #edituser • #edit username* + [nombre]
 > 𓃦 Cambiar el nombre de usuario
+ ✿  *#edit menucanal • #edit menugrupo* + [enlace]
+> 𓃦 Cambiar los enlaces de la bienvenida (owner o socket).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('STICKER')}✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -344,8 +348,10 @@ let txt = `
 > 𓃦 Cambiar color, estilo del texto o fondo del grupo; guardar temas.
  ✿  *#tag • #hidetag • %todos • %invocar • %tagall* + [mensaje]
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
+ ✿  *#tagmujeres • #taghombres* + [mensaje opcional]
+> 𓃦 Mencionar a los integrantes que registraron su género.
  ✿  *%on alertas • %off alertas*
-> 𓃦 Avisar y reaccionar cuando alguien entra, sale, cambia de admin o cambia el nombre, foto, enlace o ajustes del grupo.
+> 𓃦 Avisar sobre entradas, salidas, cambios de administradores y solicitudes de ingreso.
  ✿  *#antilink • #antienlace* + [enable/disable]
 > 𓃦 Activar/desactivar el antienlace
  ✿  *%off bot • %on bot*

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import sharp from 'sharp'
+import { isIPv4 } from 'node:net'
 
 const API_BASE_URL = 'https://api.clashroyale.com/v1'
 const CARD_ASSET_HOST = 'api-assets.clashroyale.com'
@@ -27,6 +28,8 @@ const normalizePlayerTag = (value) => String(value || '')
 const getPlayer = async (playerTag, token) => {
   const response = await axios.get(`${API_BASE_URL}/players/${encodeURIComponent(`#${playerTag}`)}`, {
     headers: { Authorization: `Bearer ${token}` },
+    family: 4,
+    maxRedirects: 0,
     timeout: REQUEST_TIMEOUT_MS,
     maxContentLength: 2 * 1024 * 1024,
   })
@@ -85,9 +88,20 @@ const makeDeckImage = async (cards) => {
 
 const formatApiError = (error) => {
   const status = error.response?.status
-  if (status === 400 || status === 404) return 'No encontré ese jugador. Revisa su etiqueta (tag), por ejemplo: %clashr #ABC123.'
+  if (status === 400 || status === 404) return 'No encontré ese jugador. Revisá su etiqueta, por ejemplo: %clashr #2PPYL0.'
   if (status === 401) return 'El token de Clash Royale no es válido o venció. Configura uno nuevo en CLASH_ROYALE_API_TOKEN.'
-  if (status === 403) return 'Clash Royale rechazó el acceso. Revisa que el token esté vigente y que la IP pública actual esté autorizada en el portal de desarrolladores.'
+  if (status === 403) {
+    const { reason, message } = error.response?.data ?? {}
+    if (/invalid.?ip/i.test(String(reason)) || /request origin|ip address.*not (?:allowed|authorized|permitted)/i.test(String(message))) {
+      const ip = String(message).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/)?.[0]
+      if (ip && isIPv4(ip)) console.warn(`[CLASHR] IPv4 de salida que vio Supercell: ${ip}`)
+      return 'Supercell rechazó la IPv4 de salida del servidor. Creá una clave con la IPv4 pública de Cafirexos en developer.clashroyale.com, reemplazá CLASH_ROYALE_API_TOKEN en su .env y reiniciá el bot.'
+    }
+    if (/invalid.?authorization|invalid.?token|expired|revoked/i.test(`${reason} ${message}`)) {
+      return 'Supercell rechazó la clave. Generá una clave de desarrollador y ponela en CLASH_ROYALE_API_TOKEN en el .env de Cafirexos.'
+    }
+    return 'Supercell rechazó el acceso (HTTP 403). Revisá que CLASH_ROYALE_API_TOKEN sea una clave del portal developer.clashroyale.com y esté autorizada para la IPv4 pública de Cafirexos.'
+  }
   if (status === 429) return 'La API de Clash Royale alcanzó su límite temporal. Espera un momento y vuelve a intentar.'
   if (status >= 500) return 'La API de Clash Royale no está disponible en este momento. Intenta más tarde.'
   if (error.code === 'ECONNABORTED') return 'La API de Clash Royale tardó demasiado en responder. Intenta de nuevo.'
@@ -95,13 +109,13 @@ const formatApiError = (error) => {
 }
 
 const handler = async (m, { conn, text, usedPrefix }) => {
-  const token = String(process.env.CLASH_ROYALE_API_TOKEN || '').trim()
+  const token = String(process.env.CLASH_ROYALE_API_TOKEN || '').trim().replace(/^Bearer\s+/i, '')
   if (!token) {
     return conn.reply(m.chat, 'Falta configurar CLASH_ROYALE_API_TOKEN en el archivo .env. No compartas ese token en el chat.', m)
   }
 
   const playerTag = normalizePlayerTag(text)
-  if (!playerTag) return conn.reply(m.chat, `Uso: ${usedPrefix}clashr <tag del jugador>\nEjemplo: ${usedPrefix}clashr #ABC123`, m)
+  if (!playerTag) return conn.reply(m.chat, `Uso: ${usedPrefix}clashr <tag del jugador>\nEjemplo: ${usedPrefix}clashr #2PPYL0`, m)
   if (!/^[0289PYLQGRJCUV]{3,15}$/.test(playerTag)) {
     return conn.reply(m.chat, 'Ese tag no tiene el formato esperado. Copia la etiqueta del jugador desde su perfil de Clash Royale.', m)
   }

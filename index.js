@@ -1,5 +1,6 @@
 process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '1'
-if (typeof process.loadEnvFile === 'function' && existsSync('.env')) process.loadEnvFile('.env')
+const envPath = fileURLToPath(new URL('./.env', import.meta.url))
+if (typeof process.loadEnvFile === 'function' && existsSync(envPath)) process.loadEnvFile(envPath)
 await import('./settings.js')
 await import('./plugins/_allfake.js')
 import cfonts from 'cfonts'

@@ -84,8 +84,8 @@ const quoted = m.quoted
 const useMarkedAudio = /\baudio\b/i.test(String(text || '') + ' ' + (args || []).join(' '))
 const soundStickerType = command === 'sa3' || command === 'sa' ? command : command === 'sa2' ? 'sa2' : null
 const { framing } = parseStickerFraming(text)
-if (!global.support?.ffmpeg) {
-return conn.reply(m.chat, 'No esta disponible FFmpeg, que hace falta para crear stickers.', m)
+if (!global.support?.ffmpeg || !global.support?.ffprobe) {
+return conn.reply(m.chat, 'FFmpeg y FFprobe tienen que estar disponibles en el servidor para crear este sticker.', m)
 }
 const validTypes = useMarkedAudio ? ['videoMessage', 'imageMessage', 'stickerMessage'] : ['videoMessage']
 if (!quoted || !validTypes.includes(quoted.mtype)) {
@@ -109,7 +109,6 @@ const sourceBuffer = await quoted.download()
 if (!Buffer.isBuffer(sourceBuffer) || !sourceBuffer.length) throw new Error('No pude descargar el contenido citado.')
 let stickerBuffer
 let audioBuffer = markedAudio
-let isAnimated = false
 if (quoted.mtype === 'videoMessage') {
 const videoDuration = Math.min(await getSoundStickerMediaDuration(sourceBuffer), MAX_SOUND_STICKER_DURATION_SECONDS)
 const audioDuration = soundStickerType === 'sa' ? videoDuration : Math.min(videoDuration, DEFAULT_SOUND_STICKER_DURATION_SECONDS)
@@ -119,11 +118,10 @@ sticker(sourceBuffer, null, texto1, texto2, [''], { duration: videoDuration, fps
 ])
 audioBuffer = sourceAudio
 stickerBuffer = convertedSticker
-isAnimated = true
 } else if (quoted.mtype === 'stickerMessage') {
 stickerBuffer = sourceBuffer
 if (useMarkedAudio) audioBuffer = await normalizeSoundStickerAudio(markedAudio, { durationSeconds: soundStickerType === 'sa' ? MAX_SOUND_STICKER_DURATION_SECONDS : DEFAULT_SOUND_STICKER_DURATION_SECONDS })
-isAnimated = isAnimatedStickerWebP(stickerBuffer)
+const isAnimated = isAnimatedStickerWebP(stickerBuffer)
 if (framing.square) {
 try {
 const cropped = await sticker(sourceBuffer, null, texto1, texto2, [''], { duration: MAX_SOUND_STICKER_DURATION_SECONDS, fps: 15, quality: 55, maxSize: 500 * 1024, ...framing })
@@ -136,9 +134,12 @@ if (useMarkedAudio) audioBuffer = await normalizeSoundStickerAudio(markedAudio, 
 }
 if (!Buffer.isBuffer(stickerBuffer) || !stickerBuffer.length) throw new Error('No se pudo preparar el sticker citado.')
 if (stickerBuffer.length > 500 * 1024) throw new Error('El sticker supera los 500 KB.')
+if (soundStickerType && !audioBuffer) {
+throw new Error('El video no tiene una pista de audio. Podés marcar una con ' + usedPrefix + 'audiosticker y usar ' + usedPrefix + command + ' audio.')
+}
 if (audioBuffer) {
-await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m, isAnimated, premium: !['sa', 'sa3'].includes(soundStickerType) })
-if (useMarkedAudio) clearMarkedSoundStickerAudio(m.chat, m.sender)
+await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m, isAnimated: isAnimatedStickerWebP(stickerBuffer), premium: !['sa', 'sa3'].includes(soundStickerType) })
+if (useMarkedAudio && getMarkedSoundStickerAudio(m.chat, m.sender) === markedAudio) clearMarkedSoundStickerAudio(m.chat, m.sender)
 if (cooldownKey) {
 const expiresAt = Date.now() + cooldownMs
 soundStickerCooldowns.set(cooldownKey, expiresAt)
@@ -202,8 +203,9 @@ await conn.sendMessage(m.chat, { sticker: exif }, { quoted: m })
 await m.react('âœ”ï¸')
 break
 }}} catch (e) {
-await m.react('âœ–ï¸')
-conn.sendMessage(m.chat, { text: `âš ï¸Ž Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${e.message}` }, { quoted: m })
+console.error(`[STICKER] ${command}: ${e.message}`)
+await m.react('\u274C').catch(() => {})
+await conn.sendMessage(m.chat, { text: `⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${e.message}` }, { quoted: m })
 }}
 
 handler.tags = ['sticker']

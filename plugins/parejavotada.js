@@ -3,6 +3,7 @@ import fetch from 'node-fetch'
 import sharp from 'sharp'
 import { decryptPollVote, jidNormalizedUser } from '@whiskeysockets/baileys'
 import { getKeyAuthor } from '@whiskeysockets/baileys/lib/Utils/generics.js'
+import { getParticipantIds, registeredParticipantGender } from '../lib/group-mentions.js'
 
 const PAIR_VOTE_DURATION_MS = 60 * 60 * 1000
 const PAIR_COMMAND_COOLDOWN_MS = 12 * 60 * 60 * 1000
@@ -33,29 +34,10 @@ const digitsFrom = (value) => {
   return digits ? `+${digits.slice(-15)}` : ''
 }
 
-const getParticipantIds = (participant) => [
-  participant?.phoneNumber,
-  participant?.jid,
-  participant?.id,
-  participant?.lid,
-].filter((value) => typeof value === 'string' && value)
-
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
 const isDisplayName = (value) => typeof value === 'string' &&
   value.trim() &&
   !/^\+?[\d\s().-]+$/.test(value.trim())
-
-const resolveGender = (participant) => {
-  for (const id of getParticipantIds(participant)) {
-    const keys = [id]
-    if (/^\d+$/.test(id)) keys.push(`${id}@s.whatsapp.net`)
-    for (const key of keys) {
-      const gender = String(global.db.data.users[key]?.genre || '').toLowerCase()
-      if (gender === 'hombre' || gender === 'mujer') return gender
-    }
-  }
-  return ''
-}
 
 const randomize = (items) => {
   const result = [...items]
@@ -307,7 +289,7 @@ const handler = async (m, { conn, command, chat, groupMetadata, isBotAdmin, isRO
   }
 
   const participants = (groupMetadata?.participants || [])
-    .map((participant) => ({ participant, gender: resolveGender(participant) }))
+    .map((participant) => ({ participant, gender: registeredParticipantGender(participant) }))
     .filter(({ gender }) => gender)
     .map(({ participant, gender }) => ({ participant, gender }))
   const eligible = randomize(participants).slice(0, MAX_PAIRS * 2)

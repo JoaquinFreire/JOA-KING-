@@ -70,36 +70,6 @@ const processParticipantUpdate = async (conn, update) => {
   })
 }
 
-const describeGroupUpdate = (update) => {
-  const changes = []
-  if (Object.hasOwn(update, 'subject')) changes.push(`cambió el nombre del grupo a *${String(update.subject || '(vacío)')}*.`)
-  if (Object.hasOwn(update, 'desc')) changes.push(`actualizó la descripción del grupo:\n> ${String(update.desc || '(vacía)').replace(/\n/g, '\n> ')}`)
-  if (Object.hasOwn(update, 'icon')) changes.push('cambió la foto del grupo.')
-  if (Object.hasOwn(update, 'inviteCode') || Object.hasOwn(update, 'revoke')) changes.push('actualizó o restableció el enlace de invitación.')
-  if (Object.hasOwn(update, 'announce')) changes.push(`cambió quién puede enviar mensajes: ${update.announce ? 'solo administradores' : 'todos los miembros'}.`)
-  if (Object.hasOwn(update, 'restrict')) changes.push(`cambió quién puede editar los datos del grupo: ${update.restrict ? 'solo administradores' : 'todos los miembros'}.`)
-  if (Object.hasOwn(update, 'memberAddMode')) changes.push(`cambió quién puede añadir miembros: ${update.memberAddMode ? 'todos los miembros' : 'solo administradores'}.`)
-  if (Object.hasOwn(update, 'joinApprovalMode')) changes.push(`cambió la aprobación para unirse al grupo: ${update.joinApprovalMode ? 'activada' : 'desactivada'}.`)
-  return changes
-}
-
-const processGroupUpdates = async (conn, updates) => {
-  for (const update of Array.isArray(updates) ? updates : []) {
-    const groupId = String(update?.id || '')
-    if (!groupId.endsWith('@g.us') || !enabled(conn, groupId)) continue
-    const changes = describeGroupUpdate(update)
-    if (!changes.length) continue
-    const actor = getActor(conn, update)
-    const actorText = actor ? mention(actor) : 'Un administrador'
-    const text = `🔔 ${actorText} ${changes.join('\n')}`
-    const key = `group:${groupId}:${JSON.stringify(changes)}:${actor}`
-    await withDuplicateGuard(conn, key, async () => {
-      console.log(`[GROUP-ALERT] action=metadata group=${groupId} actor=${actor || 'unknown'} fields=${Object.keys(update).join(',')}`)
-      await sendAlert(conn, groupId, text, [actor])
-    })
-  }
-}
-
 const processJoinRequest = async (conn, update) => {
   const groupId = String(update?.id || '')
   if (!groupId.endsWith('@g.us') || !enabled(conn, groupId)) return
@@ -124,21 +94,20 @@ handler.before = async function (m) {
 handler.init = (conn) => {
   if (typeof conn?.ev?.on !== 'function') return
   if (conn[participantListenerKey]) conn.ev.off('group-participants.update', conn[participantListenerKey])
-  if (conn[groupListenerKey]) conn.ev.off('groups.update', conn[groupListenerKey])
+  if (conn[groupListenerKey]) {
+    conn.ev.off('groups.update', conn[groupListenerKey])
+    delete conn[groupListenerKey]
+  }
   if (conn[joinRequestListenerKey]) conn.ev.off('group.join-request', conn[joinRequestListenerKey])
 
   conn[participantListenerKey] = (update) => processParticipantUpdate(conn, update).catch((error) => {
     console.error('[GROUP-ALERT] No se pudo procesar el cambio de miembros:', error?.stack || error)
-  })
-  conn[groupListenerKey] = (updates) => processGroupUpdates(conn, updates).catch((error) => {
-    console.error('[GROUP-ALERT] No se pudo procesar el cambio del grupo:', error?.stack || error)
   })
   conn[joinRequestListenerKey] = (update) => processJoinRequest(conn, update).catch((error) => {
     console.error('[GROUP-ALERT] No se pudo procesar la solicitud de ingreso:', error?.stack || error)
   })
 
   conn.ev.on('group-participants.update', conn[participantListenerKey])
-  conn.ev.on('groups.update', conn[groupListenerKey])
   conn.ev.on('group.join-request', conn[joinRequestListenerKey])
 }
 

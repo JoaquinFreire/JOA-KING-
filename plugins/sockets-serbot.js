@@ -8,18 +8,11 @@ import pino from 'pino'
 import chalk from 'chalk'
 import util from 'util'
 import * as ws from 'ws'
-const { child, spawn, exec } = await import('child_process')
 const { CONNECTING } = ws
 import { makeWASocket } from '../lib/simple.js'
 import { withAuthStateFileRetry } from '../lib/auth-state-retry.js'
 import { getSubBotLimit } from '../lib/subbot-settings.js'
 import { fileURLToPath } from 'url'
-let crm1 = "Y2QgcGx1Z2lucy"
-let crm2 = "A7IG1kNXN1b"
-let crm3 = "SBpbmZvLWRvbmFyLmpz"
-let crm4 = "IF9hdXRvcmVzcG9uZGVyLmpzIGluZm8tYm90Lmpz"
-let drm1 = ""
-let drm2 = ""
 let rtx = "*❀ SER BOT • MODE QR*\n\n✰ Con otro celular o en la PC escanea este QR para convertirte en un *Sub-Bot* Temporal.\n\n\`1\` » Haga clic en los tres puntos en la esquina superior derecha\n\n\`2\` » Toque dispositivos vinculados\n\n\`3\` » Escanee este codigo QR para iniciar sesion con el bot\n\n✧ ¡Este código QR expira en 45 segundos!."
 let rtx2 = "*❀ SER BOT • MODE CODE*\n\n✰ Usa este Código para convertirte en un *Sub-Bot* Temporal.\n\n\`1\` » Haga clic en los tres puntos en la esquina superior derecha\n\n\`2\` » Toque dispositivos vinculados\n\n\`3\` » Selecciona Vincular con el número de teléfono\n\n\`4\` » Escriba el Código para iniciar sesion con el bot\n\n✧ No es recomendable usar tu cuenta principal."
 const __filename = fileURLToPath(import.meta.url)
@@ -131,7 +124,17 @@ const explicitNumber = String(Array.isArray(args) ? args.join(' ') : '')
 const mcode = command === 'qr' && Boolean(explicitNumber) ||
   Boolean(args[0] && /(--code|code)/.test(args[0].trim())) ||
   Boolean(args[1] && /(--code|code)/.test(args[1].trim()))
-let txtCode, codeBot, txtQR
+const pairingNumber = mcode ? (
+  global.getSubBotPairingNumber
+    ? global.getSubBotPairingNumber(explicitNumber, m?.sender, global.botNumber)
+    : String(explicitNumber || global.botNumber || '').replace(/\D/g, '')
+) : ''
+if (mcode && (!pairingNumber || pairingNumber.length < 8 || pairingNumber.length > 15)) {
+await notifyCommand('⚠️ No pude detectar un número válido para vincular el subbot. Usa %code +número o %qr +número.')
+releasePendingSlot()
+return
+}
+let txtQR
 if (mcode) {
 args[0] = args[0].replace(/^--code$|^code$/, "").trim()
 if (args[1]) args[1] = args[1].replace(/^--code$|^code$/, "").trim()
@@ -147,10 +150,26 @@ serializedAuthState ? fs.writeFileSync(pathCreds, JSON.stringify(JSON.parse(Buff
 conn.reply(m.chat, `ꕥ Use correctamente el comando » ${usedPrefix + command}`, m)
 return
 }
-const comb = Buffer.from(crm1 + crm2 + crm3 + crm4, "base64")
-exec(comb.toString("utf-8"), async (err, stdout, stderr) => {
-const drmer = Buffer.from(drm1 + drm2, `base64`)
-let { version, isLatest } = await fetchLatestBaileysVersion()
+try {
+let latest
+try {
+latest = await baileys.fetchLatestWaWebVersion()
+} catch (error) {
+latest = { isLatest: false, error }
+}
+let version = latest?.version
+if (!latest?.isLatest) {
+try {
+const published = await fetchLatestBaileysVersion()
+if (Array.isArray(published?.version)) version = published.version
+} catch (error) {
+if (!Array.isArray(version)) throw error
+console.warn('[SUBBOT] No se pudo consultar la versión publicada por Baileys:', error?.message || error)
+}
+}
+if (!Array.isArray(version) || version.length !== 3) {
+throw new Error('Baileys no devolvió una versión válida de WhatsApp Web.')
+}
 const msgRetry = (MessageRetryMap) => { }
 const msgRetryCache = new NodeCache()
 const authState = withAuthStateFileRetry(await useMultiFileAuthState(pathJoaKingSubBot), pathJoaKingSubBot)
@@ -171,7 +190,8 @@ let sock = makeWASocket(connectionOptions)
 sock.subBotOwnerJid = subBotOwnerJid
 sock.sessionPath = pathJoaKingSubBot
 sock.isInit = false
-let pairingCodeRequested = false
+let pairingFailureNotified = false
+let pairingQrReceived = false
 let isInit = true
 setTimeout(async () => {
 if (!sock.user) {
@@ -182,9 +202,10 @@ sock.ev.removeAllListeners()
 let i = global.conns.indexOf(sock)
 if (i >= 0) global.conns.splice(i, 1)
 console.log(`[AUTO-LIMPIEZA] Sesión ${path.basename(pathJoaKingSubBot)} eliminada credenciales invalidos.`)
-}}, 60000)
+}}, mcode ? 120000 : 60000)
 async function connectionUpdate(update) {
 const { connection, lastDisconnect, isNewLogin, qr } = update
+if (qr) pairingQrReceived = true
 if (isNewLogin) sock.isInit = false
 if (qr && !mcode) {
 if (m?.chat) {
@@ -196,40 +217,6 @@ if (txtQR && txtQR.key) {
 setTimeout(() => { conn.sendMessage(m.sender, { delete: txtQR.key })}, 30000)
 }
 return
-} 
-if (qr && mcode) {
-const pairingNumber = global.getSubBotPairingNumber ? global.getSubBotPairingNumber(explicitNumber, m?.sender, global.botNumber) : (
-  explicitNumber ? String(explicitNumber).replace(/\D/g, '') : String(global.botNumber || '').replace(/\D/g, '')
-)
-if (!pairingNumber || pairingNumber.length < 8) {
-await conn.sendMessage(m.chat, { text: '⚠️ No pude detectar un número válido para vincular el subbot. Usa %code 5493517076366 o configura `global.botNumber` o `global.subBotSettings.defaultPairingNumber` en settings.js.' }, { quoted: m })
-return
-}
-if (!pairingCodeRequested) {
-pairingCodeRequested = true
-try {
-await sock.waitForSocketOpen()
-let secret = await sock.requestPairingCode(pairingNumber)
-secret = secret.match(/.{1,4}/g)?.join("-") || secret
-txtCode = await conn.sendMessage(m.chat, {text : rtx2}, { quoted: m })
-codeBot = await m.reply(secret)
-console.log('[SUBBOT-CODE] Código de vinculación solicitado correctamente.')
-} catch (error) {
-pairingCodeRequested = false
-console.error('[SUBBOT-CODE] No se pudo solicitar el código de vinculación:', error)
-try {
-await conn.sendMessage(m.chat, { text: '⚠️ No se pudo generar el código de vinculación. Espera un momento y vuelve a intentar con %code +número o %qr +número.' }, { quoted: m })
-} catch (sendError) {
-console.error('[SUBBOT-CODE] No se pudo informar el error al usuario:', sendError)
-}
-}
-}
-}
-if (txtCode && txtCode.key) {
-setTimeout(() => { conn.sendMessage(m.sender, { delete: txtCode.key })}, 30000)
-}
-if (codeBot && codeBot.key) {
-setTimeout(() => { conn.sendMessage(m.sender, { delete: codeBot.key })}, 30000)
 }
 const endSesion = async (loaded) => {
 if (!loaded) {
@@ -271,6 +258,7 @@ await notifyCommand('⚠️ WhatsApp cerró la conexión porque detectó otra se
 }
 if (reason == 405 || reason == 401) {
 releasePendingSlot()
+pairingFailureNotified = true
 const requestingUser = m?.sender ? global.db.data?.users?.[m.sender] : null
 if (requestingUser) requestingUser.Subs = 0
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ La sesión (+${path.basename(pathJoaKingSubBot)}) fue cerrada. Credenciales no válidas o dispositivo desconectado manualmente.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
@@ -363,8 +351,37 @@ global.plugins?.['_welcome.js']?.init?.(sock)
 isInit = false
 return true
 }
-creloadHandler(false)
-})
+await creloadHandler(false)
+if (mcode) {
+void (async () => {
+try {
+console.log('[SUBBOT-CODE] Esperando la respuesta inicial de WhatsApp para solicitar el código...')
+if (!pairingQrReceived) await sock.waitForConnectionUpdate((update) => Boolean(update.qr), 60_000)
+await sock.waitForSocketOpen()
+console.log('[SUBBOT-CODE] Conexión lista; solicitando el código de vinculación...')
+let secret = await sock.requestPairingCode(pairingNumber)
+secret = secret.match(/.{1,4}/g)?.join('-') || secret
+const instructions = await conn.sendMessage(m.chat, { text: rtx2 }, { quoted: m })
+const codeMessage = await m.reply(secret)
+console.log('[SUBBOT-CODE] Código de vinculación solicitado correctamente.')
+for (const key of [instructions?.key, codeMessage?.key].filter(Boolean)) {
+setTimeout(() => {
+conn.sendMessage(m.chat, { delete: key }).catch((error) => console.warn('[SUBBOT-CODE] No se pudo eliminar el mensaje de vinculación:', error?.message || error))
+}, 30_000)
+}
+} catch (error) {
+console.error('[SUBBOT-CODE] No se pudo solicitar el código de vinculación:', error)
+if (!pairingFailureNotified) {
+await notifyCommand(`⚠️ No se pudo generar el código de vinculación: ${error?.message || 'WhatsApp no respondió a tiempo'}. Vuelve a intentar con %code +número.`)
+}
+}
+})()
+}
+} catch (error) {
+releasePendingSlot()
+console.error('[SUBBOT] No se pudo preparar la conexión:', error)
+await notifyCommand(`⚠️ No se pudo iniciar el subbot: ${error?.message || 'error inesperado'}.`)
+}
 }
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 function sleep(ms) {

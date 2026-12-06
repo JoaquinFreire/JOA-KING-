@@ -1,8 +1,10 @@
 import { AkinatorClient, Answers, Languages, Themes } from 'akinator-client'
+import { jidNormalizedUser } from '@whiskeysockets/baileys'
 import { load } from 'cheerio'
 
 const akinatorUrl = 'https://es.akinator.com/'
 const games = new Map()
+const GAME_IDLE_MS = 2 * 60 * 1000
 const answerChoices = [Answers.Yes, Answers.No, Answers.IDontKnow, Answers.Probably, Answers.ProbablyNot]
 const answerLabels = ['Sí', 'No', 'No sé', 'Probablemente sí', 'Probablemente no']
 const normalize = (value = '') => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
@@ -85,93 +87,115 @@ const startGame = async () => {
 
 const renderQuestion = (result, client, prefix) => `🧞 *AKINATOR* · Pregunta ${client.questionNumber}\n\n❓ ${result.question}\n\n${answerLabels.map((label, index) => `*${index + 1}.* ${label}`).join('\n')}\n\nResponde con *${prefix}akinator 1-5*. También puedes usar *volver* o *cancelar*.`
 
-const handler = async (m, { conn, text = '', usedPrefix = '%' }) => {
-  const key = m.chat
-  const input = normalize(text)
-  let game = games.get(key)
-  if (game && Date.now() - game.lastActivity > 15 * 60 * 1000) {
-    games.delete(key)
-    game = null
+const renderGuess = (client, prefix, title) => {
+  const guess = client.winResult
+  return `🧞 *${title}*\n\nMi respuesta es: *${guess?.name || 'un personaje misterioso'}*\n${guess?.description || ''}\n\n¿Acerté? Usá *${prefix}akinator sí* o *${prefix}akinator no*.`
+}
+
+const playTurn = async (game, input, starting, prefix) => {
+  const finish = (text) => {
+    game.finished = true
+    return text
   }
-
-  if (input === 'web') return conn.reply(m.chat, `🧞 Jugá Akinator en español\n${akinatorUrl}`, m)
-
-  if (['cancelar', 'fin', 'stop'].includes(input)) {
-    games.delete(key)
-    return conn.reply(m.chat, '🧞 La partida de Akinator terminó. Cuando quieras, escribe *%akinator* para empezar otra.', m)
-  }
-
-  if (!input || ['iniciar', 'start', 'nuevo'].includes(input)) {
+  if (!game.client) {
     try {
       const { client, result } = await startGame()
-      games.set(key, { client, lastActivity: Date.now() })
-      return conn.reply(m.chat, `${renderQuestion(result, client, usedPrefix)}\n\nPiensa en un personaje y contesta con sinceridad.`, m)
+      game.client = client
+      return `${renderQuestion(result, client, prefix)}\n\nPensá en un personaje. La partida se libera tras 2 minutos sin jugar.`
     } catch (error) {
       console.error('[AKINATOR] No se pudo iniciar:', error?.cause?.code || error?.code || error?.message)
-      return conn.reply(m.chat, `No pude abrir la partida en el chat. Podés jugar en español acá\n${akinatorUrl}`, m)
+      return finish(`No pude abrir la partida en el chat. Podés jugar en español acá\n${akinatorUrl}`)
     }
   }
 
-  if (!game) return conn.reply(m.chat, `No hay una partida activa. Escribe *${usedPrefix}akinator* para empezar.`, m)
-  if (['volver', 'atras', 'back'].includes(input)) {
-    try {
-      const result = await game.client.back()
-      game.lastActivity = Date.now()
-      return conn.reply(m.chat, renderQuestion(result, game.client, usedPrefix), m)
-    } catch {
-      return conn.reply(m.chat, 'No puedo volver desde la primera pregunta. Contesta *1-5* o usa *cancelar*.', m)
-    }
+  const { client } = game
+  if (starting) {
+    return client.won
+      ? renderGuess(client, prefix, '¡CREO QUE LO TENGO!')
+      : renderQuestion(client, client, prefix)
   }
 
-  const guessAnswer = /^(?:si|1)$/.test(input)
-  const rejectAnswer = /^(?:no|2)$/.test(input)
-  if (game.client.won && !guessAnswer && !rejectAnswer) {
-    return conn.reply(m.chat, 'Akinator ya propuso un personaje. Responde *sí* si acertó o *no* si falló.', m)
-  }
-  if (game.client.won && (guessAnswer || rejectAnswer)) {
-    if (guessAnswer) {
-      const guess = game.client.winResult
-      try { await game.client.submitWin() } catch (error) { console.warn('[AKINATOR] No se pudo confirmar el acierto:', error?.message || error) }
-      games.delete(key)
-      return conn.reply(m.chat, `🎉 *¡Akinator acertó!*\n\n🧞 ${guess?.name || 'El personaje'}\n${guess?.description || ''}\n\nEscribe *${usedPrefix}akinator* para otra partida.`, m)
+  if (client.won) {
+    if (/^(?:si|1)$/.test(input)) {
+      const guess = client.winResult
+      try { await client.submitWin() } catch (error) { console.warn('[AKINATOR] No se pudo confirmar el acierto:', error?.message || error) }
+      return finish(`🎉 *¡Akinator acertó!*\n\n🧞 ${guess?.name || 'El personaje'}\n${guess?.description || ''}\n\nEscribí *${prefix}akinator* para otra partida.`)
     }
+    if (!/^(?:no|2)$/.test(input)) return renderGuess(client, prefix, '¡CREO QUE LO TENGO!')
     try {
-      const result = await game.client.continue()
-      game.lastActivity = Date.now()
-      if (result.ko) {
-        games.delete(key)
-        return conn.reply(m.chat, '🤯 *Akinator se rindió.* ¡Ganaste esta ronda!', m)
-      }
-      if (result.won) {
-        const guess = game.client.winResult
-        return conn.reply(m.chat, `🧞 *¡OTRA POSIBILIDAD!*\n\nMi respuesta es: *${guess?.name || 'un personaje misterioso'}*\n${guess?.description || ''}\n\n¿Acerté? Responde *sí* o *no*.`, m)
-      }
-      return conn.reply(m.chat, renderQuestion(result, game.client, usedPrefix), m)
+      const result = await client.continue()
+      if (result.ko) return finish('🤯 *Akinator se rindió.* ¡Ganaste esta ronda!')
+      if (result.won) return renderGuess(client, prefix, '¡OTRA POSIBILIDAD!')
+      return renderQuestion(result, client, prefix)
     } catch (error) {
       console.warn('[AKINATOR] El servidor no permitió continuar tras un fallo:', error?.message || error)
-      games.delete(key)
-      return conn.reply(m.chat, 'Akinator no dejó continuar con otro intento en esta partida. Escribe *%akinator* para iniciar una nueva.', m)
+      return finish(`Akinator no dejó continuar con otro intento. Escribí *${prefix}akinator* para iniciar una nueva partida.`)
+    }
+  }
+
+  if (['volver', 'atras', 'back'].includes(input)) {
+    try {
+      const result = await client.back()
+      return renderQuestion(result, client, prefix)
+    } catch {
+      return 'No pude volver a la pregunta anterior. Contestá con *1-5* o usá *cancelar*.'
     }
   }
 
   const answerIndex = /^(?:1|2|3|4|5)$/.test(input) ? Number(input) - 1 : ({ si: 0, no: 1, nose: 2, 'no se': 2, probablemente: 3, 'probablemente si': 3, 'probablemente no': 4 })[input]
-  if (!Number.isInteger(answerIndex)) return conn.reply(m.chat, 'Responde con *1* sí, *2* no, *3* no sé, *4* probablemente sí o *5* probablemente no.', m)
+  if (!Number.isInteger(answerIndex)) return 'Respondé con *1* sí, *2* no, *3* no sé, *4* probablemente sí o *5* probablemente no.'
   try {
-    const result = await game.client.answer(answerChoices[answerIndex])
-    game.lastActivity = Date.now()
-    if (result.ko) {
-      games.delete(key)
-      return conn.reply(m.chat, '🤯 *Akinator se rindió.* ¡Pensaste en algo que no pudo descubrir! Escribe *%akinator* para revancha.', m)
-    }
-    if (result.won) {
-      const guess = game.client.winResult
-      return conn.reply(m.chat, `🧞 *¡CREO QUE LO TENGO!*\n\nMi respuesta es: *${guess?.name || 'un personaje misterioso'}*\n${guess?.description || ''}\n\n¿Acerté? Responde *sí* o *no*.`, m)
-    }
-    return conn.reply(m.chat, renderQuestion(result, game.client, usedPrefix), m)
+    const result = await client.answer(answerChoices[answerIndex])
+    if (result.ko) return finish(`🤯 *Akinator se rindió.* Escribí *${prefix}akinator* para jugar otra partida.`)
+    if (result.won) return renderGuess(client, prefix, '¡CREO QUE LO TENGO!')
+    return renderQuestion(result, client, prefix)
   } catch (error) {
     console.error('[AKINATOR] Falló una respuesta:', error?.stack || error)
+    return finish(`Se cortó la conexión con Akinator. Escribí *${prefix}akinator* para volver a jugar.`)
+  }
+}
+
+const handler = async (m, { conn, text = '', usedPrefix = '%' }) => {
+  const key = m.chat
+  const input = normalize(text)
+  const playerIds = [m.sender, m.key?.participant, m.key?.participantAlt, m.key?.senderPn]
+    .filter(Boolean)
+    .map(jidNormalizedUser)
+    .filter(id => /@(?:lid|s\.whatsapp\.net)$/.test(id))
+  if (!playerIds.length) return
+
+  let game = games.get(key)
+  if (game && Date.now() - game.lastActivity >= GAME_IDLE_MS) {
     games.delete(key)
-    return conn.reply(m.chat, 'Se cortó la conexión con Akinator y la partida se reinició. Escribe *%akinator* para volver a jugar.', m)
+    game = null
+  }
+  if (game && !playerIds.some(id => game.playerIds.has(id))) return
+  if (input === 'web') return conn.reply(key, `🧞 Jugá Akinator en español\n${akinatorUrl}`, m)
+
+  if (['cancelar', 'fin', 'stop'].includes(input)) {
+    games.delete(key)
+    return conn.reply(key, `🧞 La partida terminó. Escribí *${usedPrefix}akinator* para empezar otra.`, m)
+  }
+
+  const starting = !input || ['iniciar', 'start', 'nuevo'].includes(input)
+  if (!game) {
+    if (!starting) return conn.reply(key, `No hay una partida activa. Escribí *${usedPrefix}akinator* para empezar.`, m)
+    game = { playerIds: new Set(playerIds) }
+    games.set(key, game)
+  }
+  if (game.busy) return
+  for (const id of playerIds) game.playerIds.add(id)
+
+  game.busy = true
+  game.lastActivity = Date.now()
+  try {
+    const message = await playTurn(game, input, starting, usedPrefix)
+    if (games.get(key) !== game) return
+    if (game.finished) games.delete(key)
+    return await conn.reply(key, message, m)
+  } finally {
+    game.busy = false
+    game.lastActivity = Date.now()
   }
 }
 

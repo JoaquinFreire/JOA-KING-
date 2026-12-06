@@ -86,16 +86,23 @@ const makeDeckImage = async (cards) => {
   return sharp(background).composite(overlays).png().toBuffer()
 }
 
-const formatApiError = (error) => {
+const formatApiError = (error, showServerIp) => {
   const status = error.response?.status
   if (status === 400 || status === 404) return 'No encontré ese jugador. Revisá su etiqueta, por ejemplo: %clashr #2PPYL0.'
   if (status === 401) return 'El token de Clash Royale no es válido o venció. Configura uno nuevo en CLASH_ROYALE_API_TOKEN.'
   if (status === 403) {
     const { reason, message } = error.response?.data ?? {}
-    if (/invalid.?ip/i.test(String(reason)) || /request origin|ip address.*not (?:allowed|authorized|permitted)/i.test(String(message))) {
-      const ip = String(message).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/)?.[0]
-      if (ip && isIPv4(ip)) console.warn(`[CLASHR] IPv4 de salida que vio Supercell: ${ip}`)
-      return 'Supercell rechazó la IPv4 de salida del servidor. Creá una clave con la IPv4 pública de Cafirexos en developer.clashroyale.com, reemplazá CLASH_ROYALE_API_TOKEN en su .env y reiniciá el bot.'
+    if (/invalid.?ip/i.test(String(reason)) || /request origin|ip address.*not (?:allowed|authorized|permitted)|not (?:allowed|authorized|permitted).*\bip\b/i.test(String(message))) {
+      const detail = String(message)
+      const reportedIps = [...new Set((detail.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) || []).filter(isIPv4))]
+      const ip = detail.match(/request origin\s*\(((?:\d{1,3}\.){3}\d{1,3})\)/i)?.[1] ||
+        (reportedIps.length === 1 ? reportedIps[0] : '')
+      const serverIp = isIPv4(ip || '') ? ip : ''
+      if (serverIp) console.warn(`[CLASHR] IPv4 de salida que vio Supercell: ${serverIp}`)
+      const allowedIp = showServerIp && serverIp
+        ? `En *Allowed IP Addresses* poné *${serverIp}*, la IPv4 que vio Supercell.`
+        : 'En *Allowed IP Addresses* poné la IPv4 pública de salida del servidor.'
+      return `Supercell rechazó la IPv4 de salida del servidor. ${allowedIp} Creá una clave en developer.clashroyale.com, reemplazá CLASH_ROYALE_API_TOKEN en el .env y reiniciá el bot.`
     }
     if (/invalid.?authorization|invalid.?token|expired|revoked/i.test(`${reason} ${message}`)) {
       return 'Supercell rechazó la clave. Generá una clave de desarrollador y ponela en CLASH_ROYALE_API_TOKEN en el .env de Cafirexos.'
@@ -108,7 +115,7 @@ const formatApiError = (error) => {
   return 'No pude consultar la API de Clash Royale. Comprueba tu conexión e inténtalo otra vez.'
 }
 
-const handler = async (m, { conn, text, usedPrefix }) => {
+const handler = async (m, { conn, text, usedPrefix, isOwner, isROwner }) => {
   const token = String(process.env.CLASH_ROYALE_API_TOKEN || '').trim().replace(/^Bearer\s+/i, '')
   if (!token) {
     return conn.reply(m.chat, 'Falta configurar CLASH_ROYALE_API_TOKEN en el archivo .env. No compartas ese token en el chat.', m)
@@ -145,7 +152,7 @@ const handler = async (m, { conn, text, usedPrefix }) => {
   } catch (error) {
     const status = error.response?.status
     console.error(`[CLASHR] Falló la consulta (HTTP ${status || 'sin respuesta'}): ${error.message}`)
-    return conn.reply(m.chat, formatApiError(error), m)
+    return conn.reply(m.chat, formatApiError(error, isOwner || isROwner), m)
   }
 }
 

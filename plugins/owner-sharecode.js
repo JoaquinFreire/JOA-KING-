@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { buildCallerBundle } from '../scripts/caller-share-bundle.js'
 import { buildStickerAudioShareBundle } from '../scripts/sticker-audio-share-bundle.js'
+import { buildAntiStickerShareBundle } from '../scripts/antisticker-share-bundle.js'
 import { GAME_HTML_CATALOG } from '../lib/games-html-catalog.js'
 
 const airichPluginFile = fileURLToPath(new URL('../sharecodes/airich-html.js', import.meta.url))
@@ -27,6 +28,21 @@ const getShareGames = async () => {
 const handler = async (m, { conn, text = '', usedPrefix }) => {
   const input = String(text || '').trim()
   const share = input.toLowerCase()
+
+  if (share === 'antisticker') {
+    try {
+      const bundle = await buildAntiStickerShareBundle()
+      return conn.sendMessage(m.chat, {
+        document: bundle,
+        fileName: 'antisticker.js',
+        mimetype: 'application/javascript',
+        caption: `Plugin Anti-Sticker para grupos. Usa *${usedPrefix}on antisticker* para borrar stickers con y sin audio, o agrega *audio* o *simple* para elegir el tipo. Los comandos *off* permiten desactivar el modo. Requiere que el bot sea administrador y que estén instalados Baileys y protobufjs. Copia el archivo a plugins y reinicia el bot.`
+      }, { quoted: m })
+    } catch (error) {
+      console.error('[SHARECODE] No se pudo crear antisticker.js:', error)
+      return conn.reply(m.chat, `No pude crear el plugin Anti-Sticker: ${error?.message || String(error)}`, m)
+    }
+  }
 
   if (share === 'stickeraudio') {
     try {
@@ -87,7 +103,7 @@ const handler = async (m, { conn, text = '', usedPrefix }) => {
   }
 
   if (share !== 'caller') {
-    return conn.reply(m.chat, `Uso: ${usedPrefix}sharecode caller | ${usedPrefix}sharecode stickeraudio | ${usedPrefix}sharecode airich | ${usedPrefix}sharecode game [+ juego]`, m)
+    return conn.reply(m.chat, `Uso: ${usedPrefix}sharecode antisticker | ${usedPrefix}sharecode caller | ${usedPrefix}sharecode stickeraudio | ${usedPrefix}sharecode airich | ${usedPrefix}sharecode game [+ juego]`, m)
   }
 
   try {
@@ -104,7 +120,7 @@ const handler = async (m, { conn, text = '', usedPrefix }) => {
   }
 }
 
-handler.help = ['sharecode caller', 'sharecode stickeraudio', 'sharecode airich', 'sharecode game [+ juego]']
+handler.help = ['sharecode antisticker', 'sharecode caller', 'sharecode stickeraudio', 'sharecode airich', 'sharecode game [+ juego]']
 handler.tags = ['owner']
 handler.command = ['sharecode']
 handler.rowner = true

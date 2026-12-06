@@ -253,7 +253,7 @@ const menuSections = {
             ' 🎄  *#sticker • #s • #wm* + {citar una imagen/video}\n> ☃️ Convertir una imagen/video a sticker',
             ' 🎄  *#toimg • #img* + {citar sticker}\n> ☃️ Convertir un sticker de una vista a imagen.',
             ' 🎄  *#togif • #gif* + {citar sticker}\n> ☃️ Convertir un sticker animado a gif.',
-            ' 🎄  *#brat • #bratv • #qc • #emojimix*︎ \n> ☃️ Crear stickers con texto.',
+            ' 🎄  *#brat • #bratv • #abrat • #abratv • #qc • #emojimix*︎ \n> ☃️ Crear stickers Brat normales o con audio.',
             ' 🎄  *#gitclone* + [Link]\n> ☃️ Descargar un repositorio de Github.',
             ' 🎄  *#enhance • #remini • #hd*\n> ☃️ Mejorar calidad de una imagen.',
             ' 🎄  *#letra • #style* \n> ☃️ Cambia la fuente de las letras.',

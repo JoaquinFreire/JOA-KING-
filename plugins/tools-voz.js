@@ -1,9 +1,10 @@
-import { EdgeTTS } from 'node-edge-tts'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { toPTT } from '../lib/converter.js'
 import { generateArgentinianVoice } from '../lib/argentinian-tts.js'
+import { acquireVoiceRequest, synthesizeEdgeSpeech } from '../lib/voice-services.js'
+import { synthesizeLoquendoWav } from '../lib/loquendo-tts.js'
 
 const MAX_TEXT_LENGTH = 1200
 
@@ -35,24 +36,35 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     return conn.reply(m.chat, `❀ El texto puede tener como máximo ${MAX_TEXT_LENGTH} caracteres.`, m)
   }
 
-  if (command === 'vozloquendo') {
-    return conn.reply(
-      m.chat,
-      '⚠︎ La voz original de Loquendo requiere acceso autorizado a su servicio o motor. La voz anterior sigue disponible como *%vozloquendo2*.',
-      m
-    )
-  }
-
   const voice = voiceOptions[command]
-  if (command !== 'vozarg' && !voice) {
+  if (!['vozarg', 'vozloquendo'].includes(command) && !voice) {
     return conn.reply(m.chat, '✧ Ese comando de voz no está disponible.', m)
+  }
+  const voiceRequest = acquireVoiceRequest(m.sender)
+  if (!voiceRequest.allowed) {
+    return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`, m)
   }
 
   let tempDirectory
   try {
     await m.react('🕒')
     tempDirectory = await mkdtemp(path.join(os.tmpdir(), 'joa-king-tts-'))
-    if (command === 'vozarg') {
+    if (command === 'vozloquendo') {
+      const { wavBuffer } = await synthesizeLoquendoWav(spokenText)
+      const audio = await toPTT(wavBuffer, 'wav')
+      try {
+        await conn.sendMessage(m.chat, {
+          audio: audio.data,
+          mimetype: 'audio/ogg; codecs=opus',
+          fileName: 'vozloquendo.ogg',
+          ptt: true
+        }, { quoted: m })
+      } finally {
+        await audio.delete().catch(error => {
+          console.error('[VOZLOQUENDO] No se pudo limpiar el audio convertido:', error?.message || error)
+        })
+      }
+    } else if (command === 'vozarg') {
       const audioPath = path.join(tempDirectory, 'vozarg.mp3')
       await generateArgentinianVoice(spokenText, audioPath)
       const mp3 = await readFile(audioPath)
@@ -73,12 +85,10 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       }
     } else {
       const audioPath = path.join(tempDirectory, 'voz.mp3')
-      const tts = new EdgeTTS({
+      await synthesizeEdgeSpeech(spokenText, audioPath, {
         ...voice,
-        outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
         timeout: 30000
       })
-      await tts.ttsPromise(spokenText, audioPath)
 
       const audio = await readFile(audioPath)
       if (!audio.length) throw new Error('El servicio de voz devolvió un audio vacío.')
@@ -95,7 +105,9 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     console.error(`[${String(command).toUpperCase()}] Error generando audio:`, error?.stack || error)
     const detail = String(error?.message || error)
     const statusCode = detail.match(/(?:HTTP\s*|server response:\s*)(\d{3})/i)?.[1]
-    const failureMessage = statusCode === '403'
+    const failureMessage = /No encuentro el motor Loquendo|no est? instalado/i.test(detail)
+      ? 'Loquendo no esta instalado en este servidor. Sube loquendo.tar.gz y ejecuta *npm run loquendo:install*.'
+      : statusCode === '403'
       ? '⚠︎ El servicio de voz rechazó la conexión (HTTP 403). La integración está actualizada; si persiste, inténtalo más tarde.'
       : /network|ECONN|ETIMEDOUT|HTTP \d{3}|server response: \d{3}|fetch failed/i.test(detail)
       ? '⚠︎ No se pudo conectar al servicio de voz. Comprueba la conexión a Internet e inténtalo de nuevo.'

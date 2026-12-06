@@ -1,5 +1,7 @@
 ﻿import { getStickerMetadata, parseStickerFraming, sticker, addExif } from '../lib/sticker.js'
 import { clearMarkedSoundStickerAudio, extractSoundStickerAudio, getMarkedSoundStickerAudio, getSoundStickerMediaDuration, isAnimatedStickerWebP, markSoundStickerAudio, normalizeSoundStickerAudio, sendSoundSticker, DEFAULT_SOUND_STICKER_DURATION_SECONDS, MAX_SOUND_STICKER_DURATION_SECONDS } from '../lib/sound-sticker.js'
+import { acquireVoiceRequest } from '../lib/voice-services.js'
+import { synthesizeLoquendoWav } from '../lib/loquendo-tts.js'
 import { fileTypeFromBuffer } from 'file-type'
 import axios from 'axios'
 import fetch from 'node-fetch'
@@ -7,6 +9,7 @@ import fetch from 'node-fetch'
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 const soundStickerCooldowns = new Map()
 const SOUND_STICKER_COOLDOWNS = { sa2: 3 * 60 * 1000, sa3: 2 * 60 * 1000, sa: 2 * 60 * 1000 }
+const MAX_BRAT_AUDIO_TEXT_LENGTH = 120
 const fetchSticker = async (text, attempt = 1) => {
 try {
 const response = await axios.get(`https://skyzxu-brat.hf.space/brat`, { params: { text }, responseType: 'arraybuffer' })
@@ -26,32 +29,69 @@ return response.data
 }
 const fetchJson = (url, options) =>
 new Promise((resolve, reject) => { fetch(url, options).then(res => res.json()).then(json => resolve(json)).catch(err => reject(err)) })
+const sendBratWithAudio = async (conn, m, text, stickerBuffer, isAnimated) => {
+const { wavBuffer } = await synthesizeLoquendoWav(text)
+const audioBuffer = await normalizeSoundStickerAudio(wavBuffer, {
+ext: 'wav',
+durationSeconds: MAX_SOUND_STICKER_DURATION_SECONDS,
+})
+await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, {
+quoted: m,
+isAnimated,
+premium: false,
+})
+}
 const handler = async (m, { conn, text, args, command, usedPrefix }) => {
 try {
 const { packname: texto1, author: texto2 } = await getStickerMetadata(m, conn)
 switch (command) {
-case 'brat': {
+case 'brat': case 'abrat': {
+const withAudio = command === 'abrat'
 text = m.quoted?.text || text
 const { text: stickerText, framing } = parseStickerFraming(text)
 text = stickerText
 if (!text) return conn.sendMessage(m.chat, { text: 'â€ Por favor, responde a un mensaje o ingresa un texto para crear el Sticker.' }, { quoted: m })
+if (withAudio && text.length > MAX_BRAT_AUDIO_TEXT_LENGTH) {
+return conn.reply(m.chat, `El texto para *abrat* no puede superar ${MAX_BRAT_AUDIO_TEXT_LENGTH} caracteres para que el audio quepa en el sticker.`, m)
+}
+if (withAudio) {
+const voiceRequest = acquireVoiceRequest(m.sender)
+if (!voiceRequest.allowed) {
+return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`, m)
+}
+}
 await m.react('ðŸ•’')
 const buffer = await fetchSticker(text)
 const stiker = await sticker(buffer, false, texto1, texto2, [''], framing)
 if (!stiker) throw new Error('ê•¥ No se pudo generar el sticker.')
-await conn.sendFile(m.chat, stiker, 'sticker.webp', '', m)
+if (withAudio) await sendBratWithAudio(conn, m, text, stiker, false)
+else await conn.sendFile(m.chat, stiker, 'sticker.webp', '', m)
 await m.react('âœ”ï¸')
 break
 }
-case 'bratv': {
+case 'bratv': case 'abratv': {
+const withAudio = command === 'abratv'
 text = m.quoted?.text || text
 const { text: stickerText, framing } = parseStickerFraming(text)
 text = stickerText
 if (!text) return conn.sendMessage(m.chat, { text: 'â€ Por favor, responde a un mensaje o ingresa un texto para crear el Sticker.' }, { quoted: m })
+if (withAudio && text.length > MAX_BRAT_AUDIO_TEXT_LENGTH) {
+return conn.reply(m.chat, `El texto para *abratv* no puede superar ${MAX_BRAT_AUDIO_TEXT_LENGTH} caracteres para que el audio quepa en el sticker.`, m)
+}
+if (withAudio) {
+const voiceRequest = acquireVoiceRequest(m.sender)
+if (!voiceRequest.allowed) {
+return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`, m)
+}
+}
 await m.react('ðŸ•’')
 const videoBuffer = await fetchStickerVideo(text)
 const stickerBuffer = await sticker(videoBuffer, null, texto1, texto2, [''], framing)
-await conn.sendMessage(m.chat, { sticker: stickerBuffer }, { quoted: m })
+if (!stickerBuffer) throw new Error('No se pudo generar el sticker animado.')
+if (withAudio) {
+if (!isAnimatedStickerWebP(stickerBuffer)) throw new Error('La API no devolvió un sticker animado.')
+await sendBratWithAudio(conn, m, text, stickerBuffer, true)
+} else await conn.sendMessage(m.chat, { sticker: stickerBuffer }, { quoted: m })
 await m.react('âœ”ï¸')
 break
 }
@@ -209,7 +249,7 @@ await conn.sendMessage(m.chat, { text: `⚠︎ Se ha producido un problema.\n> U
 }}
 
 handler.tags = ['sticker']
-handler.help = ['brat', 'bratv', 'audiosticker (responde a audio/video; dura 5 min)', 's2 (responde a video/GIF)', 'sa2 (sticker con audio premium; espera 3 min)', 'sa3 / sa (sticker con audio sin premium; espera 2 min)', 'sa audio / sa3 audio (audio marcado + video/imagen/sticker)', 'agrega + cuadro [+ arriba|centro|abajo] a s, s2, sa, sa2, sa3, qc, brat, bratv o emojimix', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
-handler.command = ['brat', 'bratv', 'audiosticker', 's2', 'sa', 'sa2', 'sa3', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
+handler.help = ['brat', 'bratv', 'abrat / abratv (Brat con audio generado; 120 caracteres; un audio por minuto y usuario)', 'audiosticker (responde a audio/video; dura 5 min)', 's2 (responde a video/GIF)', 'sa2 (sticker con audio premium; espera 3 min)', 'sa3 / sa (sticker con audio sin premium; espera 2 min)', 'sa audio / sa3 audio (audio marcado + video/imagen/sticker)', 'agrega + cuadro [+ arriba|centro|abajo] a s, s2, sa, sa2, sa3, qc, brat, bratv o emojimix', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
+handler.command = ['brat', 'bratv', 'abrat', 'abratv', 'audiosticker', 's2', 'sa', 'sa2', 'sa3', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
 
 export default handler

@@ -108,8 +108,8 @@ let txt = `
 > Guardar stickers como reacciones automáticas o nativas.
  ✿  *%repoststicker • %copiarsticker • #toimg • #img • #take • #wm*
 > Reenviar, convertir o cambiar el pack de un sticker.
- ✿  *#brat • #bratv • #qc • #emojimix • .fms*
-> Crear stickers con texto, emojis o diseño de mensaje.
+ ✿  *#brat • #bratv • #abrat • #abratv • #qc • #emojimix • .fms*
+> Crear stickers con texto; abrat y abratv incluyen audio.
 ╰×…───────────────────────────────
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('UTILITIES')}✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -149,7 +149,7 @@ let txt = `
  ✿  *%edit canalmsg <link> + <nombre>*
 > 𓃦 Elegir el canal que aparecerá como origen en RW, fichas de personajes y menús (owner).
  ✿  *%vozarg • %vozloquendo • %vozloquendo2 • %vozanime* + [texto]
-> 𓃦 Generar audio con voz argentina, alternativa o anime; también puedes responder a un mensaje.
+> 𓃦 Un audio por minuto y usuario; máximo 1200 caracteres.
  ✿  *%vozfemenina • %vozmasculina • %vozniño • %vozanciano*
 > 𓃦 Responde a una nota de voz para aplicarle un efecto local.
  ✿  *#ejecutar* + [HTML] o respondiendo a un mensaje con HTML

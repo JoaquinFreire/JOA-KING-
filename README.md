@@ -178,3 +178,5 @@ Para compartirlo temporalmente con un enlace, instala `cloudflared` y escribe en
 ### Loquendo en Cafirexos
 
 Incluye `pruebas/voices/loquendo/loquendo.tar.gz` al subir el proyecto. Al iniciar, el bot lo extrae automaticamente en `data/loquendo/`; tambien puedes instalarlo manualmente con `npm run loquendo:install`. El paquete incluye un ejecutable ELF para Linux x86_64 y requiere un contenedor Linux compatible. Puedes cambiar las rutas con `LOQUENDO_BIN`, `LOQUENDO_DATA` y `LOQUENDO_ARCHIVE`; la voz predeterminada es Jorge y se cambia con `LOQUENDO_VOICE`.
+
+Si el servidor es ARM64 y el ejecutable local x86_64 no corre, configura el endpoint remoto con `LOQUENDO_TTS_API_URL` y `LOQUENDO_TTS_API_KEY`. El bot envia `text` y `format: wav` con el header `x-api-key`; admite audio WAV directo o base64 dentro de JSON.

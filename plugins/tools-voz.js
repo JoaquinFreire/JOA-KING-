@@ -105,7 +105,9 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     console.error(`[${String(command).toUpperCase()}] Error generando audio:`, error?.stack || error)
     const detail = String(error?.message || error)
     const statusCode = detail.match(/(?:HTTP\s*|server response:\s*)(\d{3})/i)?.[1]
-    const failureMessage = /No encuentro el motor Loquendo|no est? instalado/i.test(detail)
+    const failureMessage = /requiere Linux x86_64|binario compatible con esa arquitectura/i.test(detail)
+      ? detail
+      : /No encuentro el motor Loquendo|no est? instalado/i.test(detail)
       ? 'Loquendo no esta instalado en este servidor. Sube loquendo.tar.gz y ejecuta *npm run loquendo:install*.'
       : statusCode === '403'
       ? '⚠︎ El servicio de voz rechazó la conexión (HTTP 403). La integración está actualizada; si persiste, inténtalo más tarde.'

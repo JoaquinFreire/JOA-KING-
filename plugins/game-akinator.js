@@ -9,6 +9,36 @@ const answerChoices = [Answers.Yes, Answers.No, Answers.IDontKnow, Answers.Proba
 const answerLabels = ['Sí', 'No', 'No sé', 'Probablemente sí', 'Probablemente no']
 const normalize = (value = '') => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
+const clearIdleTimer = (game) => {
+  if (game.idleTimer) clearTimeout(game.idleTimer)
+  game.idleTimer = null
+}
+
+const removeGame = (key, game) => {
+  clearIdleTimer(game)
+  if (games.get(key) === game) games.delete(key)
+}
+
+const scheduleIdleClose = (conn, key, game) => {
+  clearIdleTimer(game)
+  if (games.get(key) !== game || game.busy || game.finished) return
+
+  const remainingMs = Math.max(1, GAME_IDLE_MS - (Date.now() - game.lastActivity))
+  game.idleTimer = setTimeout(() => {
+    game.idleTimer = null
+    if (games.get(key) !== game || game.finished || game.busy) return
+
+    const remaining = GAME_IDLE_MS - (Date.now() - game.lastActivity)
+    if (remaining > 0) return scheduleIdleClose(conn, key, game)
+
+    games.delete(key)
+    conn.sendMessage(key, {
+      text: 'La partida de Akinator se cerro por 2 minutos sin actividad. El cupo del grupo ya esta libre para iniciar otra.'
+    }).catch(error => console.warn('[AKINATOR] No se pudo avisar el cierre por inactividad:', error?.message || error))
+  }, remainingMs)
+  game.idleTimer.unref?.()
+}
+
 // The current Spanish game puts the session in the HTML and no longer requires
 // a signature. Keep the library's cookie jar and its answer/guess handling.
 class SpanishAkinator extends AkinatorClient {
@@ -165,15 +195,15 @@ const handler = async (m, { conn, text = '', usedPrefix = '%' }) => {
   if (!playerIds.length) return
 
   let game = games.get(key)
-  if (game && Date.now() - game.lastActivity >= GAME_IDLE_MS) {
-    games.delete(key)
+  if (game && !game.busy && Date.now() - game.lastActivity >= GAME_IDLE_MS) {
+    removeGame(key, game)
     game = null
   }
   if (game && !playerIds.some(id => game.playerIds.has(id))) return
   if (input === 'web') return conn.reply(key, `🧞 Jugá Akinator en español\n${akinatorUrl}`, m)
 
   if (['cancelar', 'fin', 'stop'].includes(input)) {
-    games.delete(key)
+    if (game) removeGame(key, game)
     return conn.reply(key, `🧞 La partida terminó. Escribí *${usedPrefix}akinator* para empezar otra.`, m)
   }
 
@@ -183,19 +213,27 @@ const handler = async (m, { conn, text = '', usedPrefix = '%' }) => {
     game = { playerIds: new Set(playerIds) }
     games.set(key, game)
   }
-  if (game.busy) return
+  if (game.busy) {
+    clearIdleTimer(game)
+    game.lastActivity = Date.now()
+    return
+  }
   for (const id of playerIds) game.playerIds.add(id)
 
+  clearIdleTimer(game)
   game.busy = true
   game.lastActivity = Date.now()
   try {
     const message = await playTurn(game, input, starting, usedPrefix)
     if (games.get(key) !== game) return
-    if (game.finished) games.delete(key)
+    if (game.finished) removeGame(key, game)
     return await conn.reply(key, message, m)
   } finally {
     game.busy = false
-    game.lastActivity = Date.now()
+    if (games.get(key) === game && !game.finished) {
+      game.lastActivity = Date.now()
+      scheduleIdleClose(conn, key, game)
+    }
   }
 }
 

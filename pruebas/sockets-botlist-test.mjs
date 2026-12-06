@@ -126,4 +126,13 @@ await serbotHandler(message(ownerJid), {
 })
 assert.match(codeReplies.at(-1).text, /Uso: %code \+549XXXXXXXXXX/)
 
+await serbotHandler(message(ownerJid), {
+  conn: { reply: async (chat, text) => codeReplies.push({ chat, text }) },
+  args: ['+1234'],
+  text: '+1234',
+  usedPrefix: '%',
+  command: 'qr',
+})
+assert.match(codeReplies.at(-1).text, /Uso: %qr \+549XXXXXXXXXX/)
+
 console.log('Todos los tests de bots y desconexión pasaron')

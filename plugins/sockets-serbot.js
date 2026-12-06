@@ -29,10 +29,12 @@ if (global.conns instanceof Array) console.log()
 else global.conns = []
 function isSubBotConnected(jid) { return global.conns.some(sock => sock?.user?.jid && sock.user.jid.split("@")[0] === jid.split("@")[0]) }
 let handler = async (m, { conn, args, text, usedPrefix, command, isOwner, groupMetadata }) => {
-if (command === 'code') {
-const digits = String(text || (Array.isArray(args) ? args.join(' ') : '')).replace(/\D/g, '')
-if (digits.length < 8 || digits.length > 15) {
-return conn.reply(m.chat, `Uso: ${usedPrefix}code +549XXXXXXXXXX\nIncluí el número completo de la cuenta que vas a vincular.`, m)
+const pairingInput = String(text || (Array.isArray(args) ? args.join(' ') : '')).trim()
+const isPhoneInput = /^\+?[\d\s().-]+$/.test(pairingInput) && /\d/.test(pairingInput)
+const pairingDigits = pairingInput.replace(/\D/g, '')
+if (command === 'code' || (command === 'qr' && isPhoneInput)) {
+if (pairingDigits.length < 8 || pairingDigits.length > 15) {
+return conn.reply(m.chat, `Uso: ${usedPrefix}${command} +549XXXXXXXXXX\nIncluí el número completo de la cuenta que vas a vincular.`, m)
 }}
 if (!globalThis.db.data.settings[conn.user.jid].jadibotmd) return m.reply(`ꕥ El Comando *${command}* está desactivado temporalmente.`)
 let time = global.db.data.users[m.sender].Subs + 120000
@@ -98,7 +100,7 @@ JoaKingSubBot(JoaKingSubBotOptions).catch((error) => {
 })
 global.db.data.users[m.sender].Subs = new Date * 1
 }
-handler.help = ['qr', 'code']
+handler.help = ['qr [número]', 'code <número>']
 handler.tags = ['serbot']
 handler.command = ['qr', 'code']
 export default handler 
@@ -116,7 +118,11 @@ command = 'qr'
 args = Array.isArray(args) ? [...args] : []
 args.unshift('code')
 }
-const mcode = args[0] && /(--code|code)/.test(args[0].trim()) ? true : args[1] && /(--code|code)/.test(args[1].trim()) ? true : false
+const explicitNumber = String(Array.isArray(args) ? args.join(' ') : '')
+  .match(/\+?\s*\d[\d\s().-]{6,}\d/)?.[0]
+const mcode = command === 'qr' && Boolean(explicitNumber) ||
+  Boolean(args[0] && /(--code|code)/.test(args[0].trim())) ||
+  Boolean(args[1] && /(--code|code)/.test(args[1].trim()))
 let txtCode, codeBot, txtQR
 if (mcode) {
 args[0] = args[0].replace(/^--code$|^code$/, "").trim()
@@ -156,6 +162,7 @@ let sock = makeWASocket(connectionOptions)
 sock.subBotOwnerJid = subBotOwnerJid
 sock.sessionPath = pathJoaKingSubBot
 sock.isInit = false
+let pairingCodeRequested = false
 let isInit = true
 setTimeout(async () => {
 if (!sock.user) {
@@ -182,27 +189,32 @@ setTimeout(() => { conn.sendMessage(m.sender, { delete: txtQR.key })}, 30000)
 return
 } 
 if (qr && mcode) {
-const explicitNumber = String(Array.isArray(args) ? args.join(' ') : '')
-  .match(/\+?\s*\d[\d\s().-]{6,}\d/)?.[0]
-const rawSenderNumber = String(m?.sender || '').replace(/@.*$/, '').replace(/\D/g, '')
 const pairingNumber = global.getSubBotPairingNumber ? global.getSubBotPairingNumber(explicitNumber, m?.sender, global.botNumber) : (
   explicitNumber ? String(explicitNumber).replace(/\D/g, '') : String(global.botNumber || '').replace(/\D/g, '')
 )
-console.log('[SUBBOT-CODE] rawSender=', m?.sender || 'undefined')
-console.log('[SUBBOT-CODE] rawSenderNumber=', rawSenderNumber || 'empty')
-console.log('[SUBBOT-CODE] explicitNumber=', explicitNumber || 'none')
-console.log('[SUBBOT-CODE] global.botNumber=', global.botNumber || 'empty')
-console.log('[SUBBOT-CODE] selectedPairingNumber=', pairingNumber || 'INVALID')
 if (!pairingNumber || pairingNumber.length < 8) {
 await conn.sendMessage(m.chat, { text: '⚠️ No pude detectar un número válido para vincular el subbot. Usa %code 5493517076366 o configura `global.botNumber` o `global.subBotSettings.defaultPairingNumber` en settings.js.' }, { quoted: m })
 return
 }
+if (!pairingCodeRequested) {
+pairingCodeRequested = true
+try {
+await sock.waitForSocketOpen()
 let secret = await sock.requestPairingCode(pairingNumber)
-secret = secret.match(/.{1,4}/g)?.join("-")
+secret = secret.match(/.{1,4}/g)?.join("-") || secret
 txtCode = await conn.sendMessage(m.chat, {text : rtx2}, { quoted: m })
 codeBot = await m.reply(secret)
-console.log('[SUBBOT-CODE] pairing secret=', secret)
-console.log('[SUBBOT-CODE] targetPhoneUsed=', pairingNumber)
+console.log('[SUBBOT-CODE] Código de vinculación solicitado correctamente.')
+} catch (error) {
+pairingCodeRequested = false
+console.error('[SUBBOT-CODE] No se pudo solicitar el código de vinculación:', error)
+try {
+await conn.sendMessage(m.chat, { text: '⚠️ No se pudo generar el código de vinculación. Espera un momento y vuelve a intentar con %code +número o %qr +número.' }, { quoted: m })
+} catch (sendError) {
+console.error('[SUBBOT-CODE] No se pudo informar el error al usuario:', sendError)
+}
+}
+}
 }
 if (txtCode && txtCode.key) {
 setTimeout(() => { conn.sendMessage(m.sender, { delete: txtCode.key })}, 30000)
@@ -259,7 +271,11 @@ if (options.fromCommand) m?.chat ? await conn.sendMessage(`${path.basename(pathJ
 } catch (error) {
 console.error(chalk.bold.yellow(`⚠︎ Error 405 no se pudo enviar mensaje a: +${path.basename(pathJoaKingSubBot)}`))
 }
-fs.rmdirSync(pathJoaKingSubBot, { recursive: true })
+try {
+fs.rmSync(pathJoaKingSubBot, { recursive: true, force: true })
+} catch (error) {
+console.error(`[SUBBOT] No se pudo eliminar la sesión ${path.basename(pathJoaKingSubBot)}:`, error)
+}
 }
 if (reason === 500) {
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ Conexión perdida en la sesión (+${path.basename(pathJoaKingSubBot)}). Borrando datos...\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
@@ -272,7 +288,11 @@ await creloadHandler(true).catch(console.error)
 }
 if (reason === 403) {
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ Sesión cerrada o cuenta en soporte para la sesión (+${path.basename(pathJoaKingSubBot)}).\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
-fs.rmdirSync(pathJoaKingSubBot, { recursive: true })
+try {
+fs.rmSync(pathJoaKingSubBot, { recursive: true, force: true })
+} catch (error) {
+console.error(`[SUBBOT] No se pudo eliminar la sesión ${path.basename(pathJoaKingSubBot)}:`, error)
+}
 }}
 if (global.db.data == null) loadDatabase()
 if (connection == `open`) {

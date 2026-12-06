@@ -141,7 +141,8 @@ const pathCreds = path.join(pathJoaKingSubBot, "creds.json")
 if (!fs.existsSync(pathJoaKingSubBot)){
 fs.mkdirSync(pathJoaKingSubBot, { recursive: true })}
 try {
-args[0] && args[0] != undefined ? fs.writeFileSync(pathCreds, JSON.stringify(JSON.parse(Buffer.from(args[0], "base64").toString("utf-8")), null, '\t')) : ""
+const serializedAuthState = explicitNumber ? undefined : args[0]
+serializedAuthState ? fs.writeFileSync(pathCreds, JSON.stringify(JSON.parse(Buffer.from(serializedAuthState, "base64").toString("utf-8")), null, '\t')) : ""
 } catch {
 conn.reply(m.chat, `ꕥ Use correctamente el comando » ${usedPrefix + command}`, m)
 return
@@ -270,6 +271,8 @@ await notifyCommand('⚠️ WhatsApp cerró la conexión porque detectó otra se
 }
 if (reason == 405 || reason == 401) {
 releasePendingSlot()
+const requestingUser = m?.sender ? global.db.data?.users?.[m.sender] : null
+if (requestingUser) requestingUser.Subs = 0
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ La sesión (+${path.basename(pathJoaKingSubBot)}) fue cerrada. Credenciales no válidas o dispositivo desconectado manualmente.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
 await notifyCommand('⚠️ WhatsApp cerró la conexión antes de completar la vinculación (401/405). Vuelve a iniciar con %qr o %code +número y completa el proceso enseguida.')
 try {

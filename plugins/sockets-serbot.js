@@ -113,6 +113,14 @@ pathJoaKingSubBot = path.join(subBotRoot, String((m?.sender || Date.now()).split
 }
 const subBotOwnerJid = ownerJid || m?.sender || `${path.basename(pathJoaKingSubBot)}@s.whatsapp.net`
 const releasePendingSlot = () => global.subBotPending?.delete(path.resolve(pathJoaKingSubBot))
+const notifyCommand = async (text) => {
+if (!options.fromCommand || !m?.chat) return
+try {
+await conn.sendMessage(m.chat, { text }, { quoted: m })
+} catch (error) {
+console.error('[SUBBOT] No se pudo enviar el estado de conexión al chat de solicitud:', error)
+}
+}
 if (command === 'code') {
 command = 'qr'
 args = Array.isArray(args) ? [...args] : []
@@ -258,19 +266,12 @@ await creloadHandler(true).catch(console.error)
 }
 if (reason === 440) {
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ La conexión (+${path.basename(pathJoaKingSubBot)}) fue reemplazada por otra sesión activa.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
-try {
-if (options.fromCommand) m?.chat ? await conn.sendMessage(`${path.basename(pathJoaKingSubBot)}@s.whatsapp.net`, {text : '⚠︎ Hemos detectado una nueva sesión, borre la antigua sesión para continuar.\n\n> ☁︎ Si Hay algún problema vuelva a conectarse.' }, { quoted: m || null }) : ""
-} catch (error) {
-console.error(chalk.bold.yellow(`⚠︎ Error 440 no se pudo enviar mensaje a: +${path.basename(pathJoaKingSubBot)}`))
-}}
+await notifyCommand('⚠️ WhatsApp cerró la conexión porque detectó otra sesión activa. Cierra la sesión anterior desde Dispositivos vinculados y vuelve a intentar.')
+}
 if (reason == 405 || reason == 401) {
 releasePendingSlot()
 console.log(chalk.bold.magentaBright(`\n╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡\n┆ La sesión (+${path.basename(pathJoaKingSubBot)}) fue cerrada. Credenciales no válidas o dispositivo desconectado manualmente.\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄ • • • ┄┄┄┄┄┄┄┄┄┄┄┄┄┄⟡`))
-try {
-if (options.fromCommand) m?.chat ? await conn.sendMessage(`${path.basename(pathJoaKingSubBot)}@s.whatsapp.net`, {text : '⚠︎ Sesión pendiente.\n\n> ☁︎ Vuelva a intentar nuevamente volver a ser *SUB-BOT*.' }, { quoted: m || null }) : ""
-} catch (error) {
-console.error(chalk.bold.yellow(`⚠︎ Error 405 no se pudo enviar mensaje a: +${path.basename(pathJoaKingSubBot)}`))
-}
+await notifyCommand('⚠️ WhatsApp cerró la conexión antes de completar la vinculación (401/405). Vuelve a iniciar con %qr o %code +número y completa el proceso enseguida.')
 try {
 fs.rmSync(pathJoaKingSubBot, { recursive: true, force: true })
 } catch (error) {
@@ -339,7 +340,12 @@ sock.ev.off("connection.update", sock.connectionUpdate)
 sock.ev.off('creds.update', sock.credsUpdate)
 }
 sock.handler = handler.handler.bind(sock)
-sock.connectionUpdate = connectionUpdate.bind(sock)
+sock.connectionUpdate = (update) => {
+connectionUpdate(update).catch(async (error) => {
+console.error('[SUBBOT] Error procesando la actualización de conexión:', error)
+await notifyCommand(`⚠️ Error durante la vinculación: ${error?.message || 'error inesperado'}. Vuelve a intentar con %qr o %code +número.`)
+})
+}
 sock.credsUpdate = saveCreds.bind(sock, true)
 sock.ev.on("messages.upsert", sock.handler)
 sock.ev.on("connection.update", sock.connectionUpdate)

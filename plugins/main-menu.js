@@ -352,8 +352,10 @@ let txt = `
 > 𓃦 Mencionar a los integrantes que registraron su género.
  ✿  *%on alertas • %off alertas*
 > 𓃦 Avisar sobre entradas, salidas, cambios de administradores y solicitudes de ingreso.
- ✿  *#antilink • #antienlace* + [enable/disable]
-> 𓃦 Activar/desactivar el antienlace
+ ✿  *%on antilink • %off antilink*
+> 𓃦 Borrar enlaces externos y conservar los enlaces oficiales del bot.
+ ✿  *%on antisticker [audio|simple] • %off antisticker [audio|simple]*
+> 𓃦 Borrar stickers con audio, sin audio o ambos.
  ✿  *%off bot • %on bot*
 > 𓃦 Activar/desactivar al bot
  ✿  *%off @bot • %on @bot*

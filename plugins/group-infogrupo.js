@@ -3,7 +3,7 @@ import { renderWelcomeTemplate } from './_welcome.js'
 
 const handler = async (m, {conn, participants, groupMetadata, chat}) => {
 const pp = await conn.profilePictureUrl(m.chat, 'image').catch(() => 'https://files.catbox.moe/xr2m6u.jpg')
-const { antiLink, detect, welcome, bye, sWelcome, sBye, modoadmin, nsfw, isBanned, economy, gacha, primaryBot } = chat
+const { antiLink, antiStickerMode, detect, welcome, bye, sWelcome, sBye, modoadmin, nsfw, isBanned, economy, gacha, primaryBot } = chat
 const groupAdmins = participants.filter(p => p.admin)
 const owner = groupMetadata.owner || groupAdmins.find(p => p.admin === 'superadmin')?.id || m.chat.split`-`[0] + '@s.whatsapp.net'
 const creador = (!owner || owner.startsWith('1203') || owner.length < 15) ? 'No encontrado' : `@${owner.split('@')[0]}`
@@ -44,6 +44,7 @@ const text = `「✦」Grupo ◢ ${groupMetadata.subject} ◤
 > ◆ *Bye* » ${(bye ?? welcome) ? '✓ Activado' : '✗ Desactivado'}
 > ◆ *Alertas* » ${detect ? '✓ Activado' : '✗ Desactivado'}
 > ◆ *Anti-Link* » ${antiLink ? '✓ Activado' : '✗ Desactivado'}
+> ◆ *Anti-Sticker* » ${{ all: 'Todos', audio: 'Solo audio', simple: 'Solo simples', off: 'Desactivado' }[antiStickerMode] || 'Desactivado'}
 > ◆ *Only-Admin* » ${modoadmin ? '✓ Activado' : '✗ Desactivado'}
 > ◆ *NSFW* » ${nsfw ? '✓ Activado' : '✗ Desactivado'}
 > ◆ *Gacha* » ${gacha ? '✓ Activado' : '✗ Desactivado'}

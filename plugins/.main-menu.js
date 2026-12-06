@@ -144,7 +144,8 @@ const menuSections = {
         commands: [
             ' 🎄  *#tag • #hidetag • #invocar • #tagall* + [mensaje]\n> ☃️ Envía un mensaje mencionando a todos los usuarios del grupo.',
             ' 🎄  *#detect • #alertas* + [enable/disable]\n> ☃️ Activar/desactivar las alertas de promote/demote',
-            ' 🎄  *#antilink • #antienlace* + [enable/disable]\n> ☃️ Activar/desactivar el antienlace (enlaces de WhatsApp)',
+            ' 🎄  *%on antilink • %off antilink*\n> ☃️ Borrar enlaces externos y conservar los enlaces oficiales del bot.',
+            ' 🎄  *%on antisticker [audio|simple] • %off antisticker [audio|simple]*\n> ☃️ Borrar stickers con audio, sin audio o ambos.',
             ' 🎄  *#bot* + [enable/disable]\n> ☃️ Activar/desactivar al bot',
             ' 🎄  *#close • #cerrar*\n> ☃️ Cerrar el grupo para que solo los administradores puedan enviar mensajes.',
             ' 🎄  *#demote* + <@usuario> | {mencion}\n> ☃️ Descender a un usuario de administrador.',

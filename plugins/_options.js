@@ -1,4 +1,4 @@
-const handler = async (m, { conn, usedPrefix, command, args, isOwner, isROwner, isAdmin, hasRoleCapability, hasRoleCommandAccess, isRoleCommandOpen, chat: chatConfig }) => {
+const handler = async (m, { conn, usedPrefix, command, args, isOwner, isROwner, isAdmin, isBotAdmin, hasRoleCapability, hasRoleCommandAccess, isRoleCommandOpen, chat: chatConfig }) => {
 const primaryBot = chatConfig.primaryBot
 if (primaryBot && conn.user.jid !== primaryBot) throw !1
 const chat = chatConfig
@@ -10,6 +10,7 @@ const aliases = {
   onlyadmin: 'modoadmin',
   soloadmin: 'modoadmin',
   alertas: 'detect',
+  antilink: 'antiLink',
   antienlace: 'antiLink',
   modohorny: 'nsfw',
   economia: 'economy',
@@ -41,11 +42,54 @@ return conn.reply(m.chat, enableRoles
 ? '✅ El sistema de roles quedó *activado*. Se restauraron los permisos y restricciones guardados para este grupo.'
 : '✅ El sistema de roles quedó *apagado*. Los roles y sus restricciones quedan inactivos; el bot vuelve a sus permisos normales.', m)
 }
+if (toggleCommand && requestedType === 'antisticker') {
+if (!['', 'audio', 'simple'].includes(String(args[1] || '').toLowerCase())) {
+return conn.reply(m.chat, `Usa *${usedPrefix}${command} antisticker*, *${usedPrefix}${command} antisticker audio* o *${usedPrefix}${command} antisticker simple*.`, m)
+}
+if (!isAdmin && !isOwner && !isROwner && !hasRoleCapability?.('group_settings') && !hasRoleCommandAccess?.(command) && !isRoleCommandOpen?.(command)) {
+global.dfail('admin', m, conn)
+throw false
+}
+const variant = String(args[1] || '').toLowerCase()
+const currentMode = ['all', 'audio', 'simple'].includes(chatConfig.antiStickerMode)
+? chatConfig.antiStickerMode
+: 'off'
+let nextMode = currentMode
+if (command.toLowerCase() === 'on') {
+nextMode = variant || 'all'
+} else if (!variant) {
+nextMode = 'off'
+} else if (currentMode === 'all') {
+nextMode = variant === 'audio' ? 'simple' : 'audio'
+} else if (currentMode === variant) {
+nextMode = 'off'
+}
+if (nextMode === currentMode) {
+return conn.reply(m.chat, `Anti-sticker ya estaba en modo *${currentMode}*.`, m)
+}
+chatConfig.antiStickerMode = nextMode
+await global.db.write()
+const modeDescription = {
+off: 'desactivado',
+all: 'bloquea stickers con y sin audio',
+audio: 'bloquea solo stickers con audio',
+simple: 'bloquea solo stickers sin audio',
+}[nextMode]
+const adminNotice = nextMode !== 'off' && !isBotAdmin
+? '\n⚠️ Para borrar mensajes, necesito ser administrador del grupo.'
+: ''
+return conn.reply(m.chat, `✅ Anti-sticker ${modeDescription}.${adminNotice}`, m)
+}
 if (toggleCommand && !['welcome', 'bye', 'modoadmin', 'detect', 'antiLink', 'nsfw', 'economy', 'gacha'].includes(type)) return
 let isEnable = Boolean(chat[type])
 const requestedAction = toggleCommand ? command.toLowerCase() : String(args[0] || '').toLowerCase()
 if (['on', 'enable'].includes(requestedAction)) {
-if (isEnable) return conn.reply(m.chat, `ꕥ *${type}* ya estaba *activado*.`, m)
+if (isEnable) {
+const adminNotice = type === 'antiLink' && !isBotAdmin
+? '\n⚠️ Para borrar mensajes, necesito ser administrador del grupo.'
+: ''
+return conn.reply(m.chat, `ꕥ *${type}* ya estaba *activado*.${adminNotice}`, m)
+}
 isEnable = true
 } else if (['off', 'disable'].includes(requestedAction)) {
 if (!isEnable) return conn.reply(m.chat, `ꕥ *${type}* ya estaba *desactivado*.`, m)
@@ -140,10 +184,13 @@ break
 }}
 chat[type] = isEnable
 await global.db.write()
-return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* *${displayName}* para este grupo.`, m)
+const adminNotice = type === 'antiLink' && isEnable && !isBotAdmin
+? '\n⚠️ Para borrar mensajes, necesito ser administrador del grupo.'
+: ''
+return conn.reply(m.chat, `❀ Has *${isEnable ? 'activado' : 'desactivado'}* *${displayName}* para este grupo.${adminNotice}`, m)
 }
 
-handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'on onlyadmin', 'off onlyadmin', 'on soloadmin', 'off soloadmin', 'onlyadmin', 'soloadmin', 'on alertas', 'off alertas', 'alertas', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'antilink', 'antienlace']
+handler.help = ['on roles', 'off roles', 'roles', 'on welcome', 'off welcome', 'on bienvenida', 'off bienvenida', 'on bye', 'off bye', 'on despedida', 'off despedida', 'welcome', 'bienvenida', 'bye', 'despedida', 'on onlyadmin', 'off onlyadmin', 'on soloadmin', 'off soloadmin', 'onlyadmin', 'soloadmin', 'on alertas', 'off alertas', 'alertas', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'on antilink', 'off antilink', 'on antienlace', 'off antienlace', 'on antisticker', 'off antisticker', 'on antisticker audio', 'off antisticker audio', 'on antisticker simple', 'off antisticker simple']
 handler.tags = ['nable']
 handler.command = ['roles', 'welcome', 'bienvenida', 'bye', 'despedida', 'modoadmin', 'onlyadmin', 'soloadmin', 'nsfw', 'modohorny', 'economy', 'economia', 'rpg', 'gacha', 'detect', 'alertas', 'antilink', 'antienlace', /^on$/, /^off$/]
 export default handler

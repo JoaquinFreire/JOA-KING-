@@ -292,6 +292,7 @@ if (!("detect" in chat)) chat.detect = true
 if (!("primaryBot" in chat)) chat.primaryBot = null
 if (!("modoadmin" in chat)) chat.modoadmin = false
 if (!("antiLink" in chat)) chat.antiLink = true
+if (!("antiStickerMode" in chat)) chat.antiStickerMode = "off"
 if (!("nsfw" in chat)) chat.nsfw = false
 if (!("economy" in chat)) chat.economy = true;
 if (!("gacha" in chat)) chat.gacha = true
@@ -308,6 +309,7 @@ detect: true,
 primaryBot: null,
 modoadmin: false,
 antiLink: true,
+antiStickerMode: "off",
 nsfw: false,
 economy: true,
 gacha: true,

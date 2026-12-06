@@ -1,21 +1,69 @@
-const linkRegex = /(chat\.whatsapp\.com\/[0-9A-Za-z]{20,24})|(z?https:\/\/whatsapp\.com\/channel\/[0-9A-Za-z]{20,24})/i
-const allowedLinks = ['https://whatsapp.com/channel/0029Vb64nWqLo4hb8cuxe23n']
+import { extractLinks, isBotOwnedLink } from '../lib/group-link-filter.js'
 
-export async function before(m, { conn, isAdmin, isBotAdmin, isROwner, participants }) {
-if (!m.isGroup) return
-if (!m || !m.text) return
-const chat = global?.db?.data?.chats[m.chat]
-const isGroupLink = linkRegex.test(m.text)
-const isChannelLink = /whatsapp\.com\/channel\//i.test(m.text)
-const hasAllowedLink = allowedLinks.some(link => m.text.includes(link))
-if (hasAllowedLink) return
-if ((isGroupLink || isChannelLink) && !isAdmin) {
-if (isBotAdmin) {
-const linkThisGroup = `https://chat.whatsapp.com/${await conn.groupInviteCode(m.chat)}`
-if (isGroupLink && m.text.includes(linkThisGroup)) return !0
+const defaultBotLinks = [
+  'https://whatsapp.com/channel/0029Vb64nWqLo4hb8cuxe23n',
+]
+
+function configuredBotLinks() {
+  const channelLinks = global.ch && typeof global.ch === 'object'
+    ? Object.values(global.ch)
+    : []
+  const configuredValues = [
+    global.community,
+    global.channel,
+    global.github,
+    global.website,
+    ...channelLinks,
+  ].filter((value) => typeof value === 'string' && value.trim())
+
+  return [
+    ...defaultBotLinks,
+    ...configuredValues.flatMap((value) => {
+      const link = value.trim()
+      return link.endsWith('@newsletter')
+        ? [`https://whatsapp.com/channel/${link.split('@')[0]}`]
+        : [link]
+    }),
+  ]
 }
-if (chat.antilink && isGroupLink && !isAdmin && !isROwner && isBotAdmin && m.key.participant !== conn.user.jid) {
-await conn.sendMessage(m.chat, { delete: { remoteJid: m.chat, fromMe: false, id: m.key.id, participant: m.key.participant }})
-await conn.reply(m.chat, `> ꕥ Se ha eliminado a *${global.db.data.users[m.key.participant].name || 'Usuario'}* del grupo por \`Anti-Link\`, no permitimos enlaces de *${isChannelLink ? 'canales' : 'otros grupos'}*.`, null)
-await conn.groupParticipantsUpdate(m.chat, [m.key.participant], 'remove')
-}}}
+
+export async function before(m, { conn, isBotAdmin, chat }) {
+  if (!m?.isGroup || !m.key?.id || m.fromMe || m.key.fromMe || !chat?.antiLink) return
+
+  const links = extractLinks(m.text)
+  if (!links.length) return
+
+  let groupInviteCode = ''
+  if (isBotAdmin) {
+    try {
+      groupInviteCode = await conn.groupInviteCode(m.chat)
+    } catch (error) {
+      console.error('[ANTILINK] No se pudo consultar el enlace de este grupo:', error)
+    }
+  }
+
+  const botNumber = conn.user?.phoneNumber || conn.user?.id || conn.user?.jid || global.botNumber
+  const officialLinks = configuredBotLinks()
+  const hasExternalLink = links.some((link) => !isBotOwnedLink(link, {
+    officialLinks,
+    groupInviteCode,
+    botNumber,
+  }))
+  if (!hasExternalLink || !isBotAdmin) return
+
+  try {
+    await conn.sendMessage(m.chat, { delete: m.key })
+  } catch (error) {
+    console.error('[ANTILINK] No se pudo eliminar el mensaje con enlaces:', error)
+  }
+  return true
+}
+
+const handler = () => {}
+
+handler.before = before
+handler.help = ['antilink', 'antienlace', 'on antilink', 'off antilink']
+handler.tags = ['group']
+handler.command = []
+
+export default handler

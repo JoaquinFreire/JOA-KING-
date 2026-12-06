@@ -21,6 +21,7 @@ import path, { join, dirname } from 'path'
 import { Boom } from '@hapi/boom'
 import { makeWASocket, protoType, serialize } from './lib/simple.js'
 import { withAuthStateFileRetry } from './lib/auth-state-retry.js'
+import { enableSoundStickerProtocol } from './lib/sound-sticker.js'
 import { Low, JSONFile } from 'lowdb'
 import store from './lib/store.js'
 import * as baileys from '@whiskeysockets/baileys'
@@ -47,6 +48,7 @@ const ownerErrorJid = '5493513117202@s.whatsapp.net'
 const reportedErrors = new Map()
 const cryptoErrorLogs = new Map()
 global.latestQR = null
+enableSoundStickerProtocol()
 
 global.reportOwnerError = async function reportOwnerError(error, context = 'runtime') {
 	const message = error instanceof Error ? error.stack || error.message : String(error)

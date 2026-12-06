@@ -94,7 +94,10 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     await m.react('✖️')
     console.error(`[${String(command).toUpperCase()}] Error generando audio:`, error?.stack || error)
     const detail = String(error?.message || error)
-    const failureMessage = /network|ECONN|ETIMEDOUT|HTTP \d{3}|fetch failed/i.test(detail)
+    const statusCode = detail.match(/(?:HTTP\s*|server response:\s*)(\d{3})/i)?.[1]
+    const failureMessage = statusCode === '403'
+      ? '⚠︎ El servicio de voz rechazó la conexión (HTTP 403). La integración está actualizada; si persiste, inténtalo más tarde.'
+      : /network|ECONN|ETIMEDOUT|HTTP \d{3}|server response: \d{3}|fetch failed/i.test(detail)
       ? '⚠︎ No se pudo conectar al servicio de voz. Comprueba la conexión a Internet e inténtalo de nuevo.'
         : '⚠︎ No se pudo generar el audio. Inténtalo de nuevo más tarde.'
     return conn.reply(m.chat, failureMessage, m)

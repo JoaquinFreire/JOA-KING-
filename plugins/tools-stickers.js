@@ -63,15 +63,6 @@ if (voice === 'loquendo') {
 const loquendoAudio = await synthesizeLoquendoStickerAudio(text)
 audioSource = loquendoAudio.audioBuffer
 extension = loquendoAudio.ext
-if (loquendoAudio.alreadyOpus) {
-const duration = await getSoundStickerMediaDuration(audioSource).catch(() => Infinity)
-if (duration <= MAX_SOUND_STICKER_DURATION_SECONDS) {
-await sendSoundSticker(conn, m.chat, stickerBuffer, audioSource, {
-quoted: m, isAnimated, premium: false, legacyField26: true,
-})
-return
-}
-}
 } else {
 const audioPath = path.join(directory, 'voice.mp3')
 if (voice === 'vozarg') await generateArgentinianVoice(text, audioPath)

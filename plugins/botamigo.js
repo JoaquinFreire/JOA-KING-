@@ -9,22 +9,41 @@ const FIXED_MESSAGES = [
   { id: 'night', time: '23:00', label: 'Buenas noches' },
   { id: 'wake-up', time: '04:20', label: 'Prendanlooo' },
 ]
+const BOT_TIME_ZONE = process.env.BOT_TIME_ZONE || 'America/Argentina/Buenos_Aires'
+const argentinaCalendarFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BOT_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+const argentinaWeekdayFormatter = new Intl.DateTimeFormat('es-AR', {
+  timeZone: BOT_TIME_ZONE,
+  weekday: 'long',
+})
 const MAX_CUSTOM_MESSAGES = 6
 const schedulerKey = Symbol.for('joa-king.botamigo.scheduler')
 const schedulerOwner = {}
 const inFlight = new Set()
 
+const getArgentinaDateParts = (date) => Object.fromEntries(
+  argentinaCalendarFormatter.formatToParts(date)
+    .filter(({ type }) => type !== 'literal')
+    .map(({ type, value }) => [type, value]),
+)
 const getDateKey = (date) => {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
+  const { year, month, day } = getArgentinaDateParts(date)
   return `${year}-${month}-${day}`
 }
-
-const getTimeKey = (date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+const getTimeKey = (date) => {
+  const { hour, minute } = getArgentinaDateParts(date)
+  return `${hour}:${minute}`
+}
 
 const getFixedMessage = (id, groupName, date) => {
-  const weekday = new Intl.DateTimeFormat('es', { weekday: 'long' }).format(date)
+  const weekday = argentinaWeekdayFormatter.format(date)
   const greetings = {
     morning: [
       `☀️🌷 ¡Muy buenos días, ${groupName}! 🌷☀️\n\nHoy es ${weekday}, una nueva oportunidad para empezar con una sonrisa, agradecer lo lindo que tenemos cerca y llenar el día de buenos momentos. Que cada cosa que hagan hoy salga mejor de lo esperado, que no les falten motivos para reír, personas que les hagan bien y energía para cumplir todo lo que se propongan. Tómense un ratito para disfrutar algo rico, respirar profundo y recordar que incluso los días comunes pueden traer sorpresas hermosas. ¡Que tengan un día precioso, lleno de luz, cariño y buenas noticias! 💛✨🌈`,
@@ -196,7 +215,7 @@ const handler = async (m, { conn, command, text, usedPrefix, chat, isAdmin, hasR
     state.enabled = command === 'on'
     await global.db.write()
     return m.reply(state.enabled
-      ? '🤖 Botamigo quedó activado en este grupo. Enviará los mensajes en el horario local del servidor.'
+      ? `🤖 Botamigo quedó activado en este grupo. Enviará los mensajes según la hora de ${BOT_TIME_ZONE}.`
       : '🤖 Botamigo quedó desactivado en este grupo.')
   }
 

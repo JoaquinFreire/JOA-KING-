@@ -1,6 +1,7 @@
 process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '1'
 const envPath = fileURLToPath(new URL('./.env', import.meta.url))
 if (typeof process.loadEnvFile === 'function' && existsSync(envPath)) process.loadEnvFile(envPath)
+process.env.TZ = process.env.BOT_TIME_ZONE || 'America/Argentina/Buenos_Aires'
 await import('./scripts/install-loquendo.mjs')
 await import('./settings.js')
 await import('./plugins/_allfake.js')

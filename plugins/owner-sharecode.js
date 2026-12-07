@@ -6,6 +6,7 @@ import { buildAntiStickerShareBundle } from '../scripts/antisticker-share-bundle
 import { GAME_HTML_CATALOG } from '../lib/games-html-catalog.js'
 
 const airichPluginFile = fileURLToPath(new URL('../sharecodes/airich-html.js', import.meta.url))
+const fakeMsg2PluginFile = fileURLToPath(new URL('./tools-fakemsg2.js', import.meta.url))
 const customAppsFile = fileURLToPath(new URL('../lib/custom-html-apps.json', import.meta.url))
 
 const normalizeGameName = (value) => String(value || '')
@@ -59,6 +60,21 @@ const handler = async (m, { conn, text = '', usedPrefix }) => {
     }
   }
 
+  if (share === 'fakemsg2') {
+    try {
+      const source = await readFile(fakeMsg2PluginFile)
+      return conn.sendMessage(m.chat, {
+        document: source,
+        fileName: 'fakemsg2.js',
+        mimetype: 'application/javascript',
+        caption: `Plugin fakemsg2 para editar un mensaje citado en un grupo. Responde al mensaje y escribe *${usedPrefix}fakemsg2 <texto nuevo>*. Requiere Baileys y el sistema de roles del bot. Copia fakemsg2.js a plugins y reinicia el bot.`
+      }, { quoted: m })
+    } catch (error) {
+      console.error('[SHARECODE] No se pudo crear fakemsg2.js:', error)
+      return conn.reply(m.chat, `No pude preparar el plugin fakemsg2: ${error?.message || String(error)}`, m)
+    }
+  }
+
   if (share === 'airich' || share === 'airch' || share === 'air-rich') {
     try {
       const source = await readFile(airichPluginFile)
@@ -103,7 +119,7 @@ const handler = async (m, { conn, text = '', usedPrefix }) => {
   }
 
   if (share !== 'caller') {
-    return conn.reply(m.chat, `Uso: ${usedPrefix}sharecode antisticker | ${usedPrefix}sharecode caller | ${usedPrefix}sharecode stickeraudio | ${usedPrefix}sharecode airich | ${usedPrefix}sharecode game [+ juego]`, m)
+    return conn.reply(m.chat, `Uso: ${usedPrefix}sharecode antisticker | ${usedPrefix}sharecode caller | ${usedPrefix}sharecode stickeraudio | ${usedPrefix}sharecode fakemsg2 | ${usedPrefix}sharecode airich | ${usedPrefix}sharecode game [+ juego]`, m)
   }
 
   try {
@@ -120,7 +136,7 @@ const handler = async (m, { conn, text = '', usedPrefix }) => {
   }
 }
 
-handler.help = ['sharecode antisticker', 'sharecode caller', 'sharecode stickeraudio', 'sharecode airich', 'sharecode game [+ juego]']
+handler.help = ['sharecode antisticker', 'sharecode caller', 'sharecode stickeraudio', 'sharecode fakemsg2', 'sharecode airich', 'sharecode game [+ juego]']
 handler.tags = ['owner']
 handler.command = ['sharecode']
 handler.rowner = true

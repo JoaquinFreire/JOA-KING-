@@ -1,7 +1,7 @@
 import { getStickerMetadata, parseStickerFraming, sticker, addExif } from '../lib/sticker.js'
 import { clearMarkedSoundStickerAudio, extractSoundStickerAudio, getMarkedSoundStickerAudio, getSoundStickerMediaDuration, isAnimatedStickerWebP, markSoundStickerAudio, normalizeSoundStickerAudio, sendSoundSticker, DEFAULT_SOUND_STICKER_DURATION_SECONDS, MAX_SOUND_STICKER_DURATION_SECONDS } from '../lib/sound-sticker.js'
 import { synthesizeEdgeSpeech } from '../lib/voice-services.js'
-import { synthesizeLoquendoWav } from '../lib/loquendo-tts.js'
+import { synthesizeLoquendoStickerAudio } from '../lib/loquendo-tts.js'
 import { generateArgentinianVoice } from '../lib/argentinian-tts.js'
 import { fileTypeFromBuffer } from 'file-type'
 import axios from 'axios'
@@ -60,9 +60,18 @@ try {
 let audioSource
 let extension
 if (voice === 'loquendo') {
-const { wavBuffer } = await synthesizeLoquendoWav(text)
-audioSource = wavBuffer
-extension = 'wav'
+const loquendoAudio = await synthesizeLoquendoStickerAudio(text)
+audioSource = loquendoAudio.audioBuffer
+extension = loquendoAudio.ext
+if (loquendoAudio.alreadyOpus) {
+const duration = await getSoundStickerMediaDuration(audioSource).catch(() => Infinity)
+if (duration <= MAX_SOUND_STICKER_DURATION_SECONDS) {
+await sendSoundSticker(conn, m.chat, stickerBuffer, audioSource, {
+quoted: m, isAnimated, premium: false, legacyField26: true,
+})
+return
+}
+}
 } else {
 const audioPath = path.join(directory, 'voice.mp3')
 if (voice === 'vozarg') await generateArgentinianVoice(text, audioPath)

@@ -7,13 +7,16 @@ const handler = async (m, { conn, text, participants, groupMetadata, command }) 
   if (!groupMembers.length) return conn.reply(m.chat, 'No pude obtener la lista de participantes del grupo.', m)
 
   const mentions = [...new Set(groupMembers
-    .filter((member) => observedParticipantDevicePlatform(member) === platform)
+    .filter((member) => {
+      const observed = observedParticipantDevicePlatform(member)
+      return platform === 'ios' ? observed === 'ios' || !observed : observed === 'android'
+    })
     .map((member) => participantMentionJid(member, groupMetadata?.addressingMode))
     .filter(Boolean))]
 
   if (!mentions.length) {
     const label = platform === 'ios' ? 'iPhone/iOS' : 'Android'
-    return conn.reply(m.chat, `Todavía no detecté mensajes de integrantes *${label}*. Baileys los clasifica a partir del ID de los mensajes que recibe.`, m)
+    return conn.reply(m.chat, `No hay integrantes para mencionar como *${label}*. Baileys clasifica iPhone y Android a partir del ID de los mensajes recibidos; los no identificados se presumen iPhone.`, m)
   }
 
   const label = platform === 'ios' ? 'iPhone/iOS' : 'Android'

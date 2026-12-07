@@ -351,7 +351,7 @@ let txt = `
  ✿  *#tagmujeres • #taghombres* + [mensaje opcional]
 > 𓃦 Mencionar a los integrantes que registraron su género.
  ✿  *%tagios • %tagoid • %tagiod* + [mensaje opcional]
-> Menciona a integrantes según los mensajes que Baileys detectó como iPhone o Android.
+> Menciona iPhone y Android detectados; los no identificados se presumen iPhone.
  ✿  *%on alertas • %off alertas*
 > 𓃦 Avisar sobre entradas, salidas, cambios de administradores y solicitudes de ingreso.
  ✿  *%on antilink • %off antilink*

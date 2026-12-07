@@ -5,7 +5,7 @@ const updates = [
       '🎴 *Mudae:* %rw ahora espera 3 segundos entre tiradas. Cuando el grupo tiene 50%, 75%, 90% o 95% de personajes reclamados, el peso de los personajes libres se duplica, triplica, cuadruplica o quintuplica.',
       '🎧 *Stickers con audio:* lbrat y sus variantes ajustan el audio para mejorar la reproducción en iPhone.',
       '▶️ *YouTube:* playc y playv actualizan yt-dlp al iniciar una descarga y prueban el cliente Android si el perfil usual no ofrece formatos; también reintentan sin cookies rechazadas.',
-      '📱 *Etiquetas por dispositivo:* %tagios, %tagoid y %tagiod mencionan según el dispositivo detectado automáticamente en los mensajes recibidos.',
+      '📱 *Etiquetas por dispositivo:* %tagios, %tagoid y %tagiod usan el dispositivo detectado automáticamente; quienes aún no tienen mensajes detectables se presumen iPhone.',
       '⌨️ *Alias:* %uact abre estas novedades; %bm consulta tu saldo de Mudae. %banm, %bankm y %bancom siguen funcionando.',
       '📣 *Canales:* %upcanal publica texto, audio, imagen, video/GIF, sticker o documento en el canal configurado con %edit canal + NombreCanal; requiere owner y que el bot sea admin.',
       '🐉 *Shenlong y esferas:* con las 7 esferas se puede pedir admirar un personaje (+1767), riqueza o bendición. Las esferas se liberan al día y medio; %ainfo muestra su estado.',

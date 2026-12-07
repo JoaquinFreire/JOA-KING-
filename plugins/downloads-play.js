@@ -17,6 +17,38 @@ const updateYtDlp = () => {
   return ytDlpUpdatePromise
 }
 
+export const isRetryableYoutubeError = (error) =>
+  /requested format is not available|sign in to confirm|not a bot|login_required|confirm you.re not a bot/i
+    .test(String(error?.stderr || error?.message || error || ''))
+
+export const makeExtractorProfiles = (cookiesPath) => {
+  const profiles = []
+  if (cookiesPath) profiles.push({ cookies: cookiesPath })
+  profiles.push({})
+  if (cookiesPath) profiles.push({ cookies: cookiesPath, extractorArgs: ['youtube:player_client=android'] })
+  profiles.push({ extractorArgs: ['youtube:player_client=android'] })
+  return profiles
+}
+
+export const createYoutubeRunner = (profiles, downloader = youtubeDl) => {
+  let nextProfile = 0
+  return async (url, options) => {
+    let lastError
+    while (nextProfile < profiles.length) {
+      const profile = profiles[nextProfile]
+      try {
+        return await downloader(url, { ...options, ...profile })
+      } catch (error) {
+        lastError = error
+        if (!isRetryableYoutubeError(error) || nextProfile + 1 >= profiles.length) throw error
+        nextProfile += 1
+        console.warn(`[PLAY] Falló el perfil de YouTube; pruebo el perfil ${nextProfile + 1}/${profiles.length}.`)
+      }
+    }
+    throw lastError
+  }
+}
+
 const getYoutubeCookiesPath = async (tempDir) => {
   const configuredPath = String(process.env.YOUTUBE_COOKIES_PATH || '').trim()
   if (configuredPath) {
@@ -54,6 +86,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-youtube-'))
     const youtubeCookies = await getYoutubeCookiesPath(tempDir)
     cookiesConfigured = youtubeCookies.configured
+    const runYoutube = createYoutubeRunner(makeExtractorProfiles(youtubeCookies.path))
 
     const videoMatch = query.match(YOUTUBE_VIDEO_ID)
     const youtubeUrl = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(query)
@@ -62,7 +95,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       : youtubeUrl
         ? (/^https?:\/\//i.test(query) ? query : `https://${query}`)
         : `ytsearch1:${query}`
-    const metadata = await youtubeDl(source, {
+    const metadata = await runYoutube(source, {
       dumpSingleJson: true,
       skipDownload: true,
       noPlaylist: true,
@@ -70,7 +103,6 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       quiet: true,
       socketTimeout: 30,
       retries: 2,
-      ...(youtubeCookies.path ? { cookies: youtubeCookies.path } : {}),
     })
     const result = Array.isArray(metadata?.entries)
       ? metadata.entries.find((entry) => entry?.id || entry?.webpage_url)
@@ -95,17 +127,16 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       retries: 3,
       fragmentRetries: 3,
       extractorRetries: 3,
-      ...(youtubeCookies.path ? { cookies: youtubeCookies.path } : {}),
     }
 
     if (isVideo) {
-      await youtubeDl(videoUrl, {
+      await runYoutube(videoUrl, {
         ...options,
         format: 'bestvideo[height<=360]+bestaudio/best[height<=360]/best',
         mergeOutputFormat: 'mp4',
       })
     } else {
-      await youtubeDl(videoUrl, {
+      await runYoutube(videoUrl, {
         ...options,
         format: 'bestaudio/best',
         extractAudio: true,

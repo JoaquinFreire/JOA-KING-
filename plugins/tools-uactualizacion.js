@@ -4,7 +4,9 @@ const updates = [
     text: [
       '🎴 *Mudae:* %rw ahora espera 3 segundos entre tiradas. Cuando el grupo tiene 50%, 75%, 90% o 95% de personajes reclamados, el peso de los personajes libres se duplica, triplica, cuadruplica o quintuplica.',
       '🎧 *Stickers con audio:* lbrat y sus variantes ajustan el audio para mejorar la reproducción en iPhone.',
-      '▶️ *YouTube:* playc y playv actualizan yt-dlp al iniciar una descarga para incorporar correcciones recientes del extractor. YouTube puede seguir pidiendo una sesión válida en algunos servidores.',
+      '▶️ *YouTube:* playc y playv actualizan yt-dlp al iniciar una descarga y prueban el cliente Android si el perfil usual no ofrece formatos; también reintentan sin cookies rechazadas.',
+      '📱 *Etiquetas por dispositivo:* %tagios, %tagoid y %tagiod mencionan según el dispositivo detectado automáticamente en los mensajes recibidos.',
+      '⌨️ *Alias:* %uact abre estas novedades; %bm consulta tu saldo de Mudae. %banm, %bankm y %bancom siguen funcionando.',
       '📣 *Canales:* %upcanal publica texto, audio, imagen, video/GIF, sticker o documento en el canal configurado con %edit canal + NombreCanal; requiere owner y que el bot sea admin.',
       '🐉 *Shenlong y esferas:* con las 7 esferas se puede pedir admirar un personaje (+1767), riqueza o bendición. Las esferas se liberan al día y medio; %ainfo muestra su estado.',
       '🐾 *Mascotas:* %lastimarp, %sanarp, %mascotap y %alimentarp permiten cuidar y proteger a la mascota; la protección acumulada dura 5 días por alimento.',
@@ -21,8 +23,8 @@ const handler = async (m, { conn }) => {
   return conn.reply(m.chat, `🆕 *ÚLTIMAS ACTUALIZACIONES*\n\n${body}`, m)
 }
 
-handler.help = ['uactualizacion']
+handler.help = ['uactualizacion', 'uact']
 handler.tags = ['main']
-handler.command = ['uactualizacion']
+handler.command = ['uactualizacion', 'uact']
 
 export default handler

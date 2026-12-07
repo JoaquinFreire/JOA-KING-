@@ -9,6 +9,7 @@ import ws from "ws"
 import { WAMessageStubType } from "@whiskeysockets/baileys"
 import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-management.js"
 import { getAssignedGroupRole, getGroupRoleRank, getMinimumRoleForCommand, getPluginRoleCapability, hasGroupRoleCapability, isRoleCommandExplicitlyOpen, normalizeRoleCommandSelector } from "./lib/group-roles.js"
+import { recordObservedDevicePlatform } from "./lib/group-mentions.js"
 
 const { proto } = (await import("@whiskeysockets/baileys")).default
 const isNumber = x => typeof x === "number" && !isNaN(x)
@@ -329,6 +330,9 @@ console.error(e)
 }
 if (typeof m.text !== "string") m.text = ""
 const user = global.db.data.users[m.sender]
+if (!messageKey.fromMe && typeof messageKey.id === 'string') {
+  recordObservedDevicePlatform(user, messageKey.id)
+}
 try {
 const actual = user.name || ""
 const nuevo = m.pushName || await this.getName(m.sender)

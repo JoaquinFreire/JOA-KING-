@@ -117,7 +117,7 @@ let txt = `
  ✿  *#help • #menu*
 > 𓃦 Ver el menú de comandos.
  ✿  *#menu <sección>*
- ✿  *%uactualizacion*
+ ✿  *%uactualizacion • %uact*
 > Ver las últimas novedades del bot.
 > 𓃦 Ver una parte del menú, por ejemplo *#menu descargar* o *#menu mudae*.
  ✿  *#sc • #script*
@@ -350,6 +350,8 @@ let txt = `
 > 𓃦 Envía un mensaje mencionando a todos los usuarios del grupo.
  ✿  *#tagmujeres • #taghombres* + [mensaje opcional]
 > 𓃦 Mencionar a los integrantes que registraron su género.
+ ✿  *%tagios • %tagoid • %tagiod* + [mensaje opcional]
+> Menciona a integrantes según los mensajes que Baileys detectó como iPhone o Android.
  ✿  *%on alertas • %off alertas*
 > 𓃦 Avisar sobre entradas, salidas, cambios de administradores y solicitudes de ingreso.
  ✿  *%on antilink • %off antilink*

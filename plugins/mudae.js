@@ -15,7 +15,7 @@ import { dragonBallCharacters, dragonBallIds } from '../lib/dragon-balls.js'
 import { searchPinterestImages } from './downloads-pinterest.js'
 
 export const MUDAE_CONFIG = Object.freeze({
-  ROLL_COOLDOWN: 5000,
+  ROLL_COOLDOWN: 3000,
   ROLL_LIMIT: 3,
   ROLL_PURCHASE_LIMIT: 10,
   ROLL_EXHAUSTED_COOLDOWN: 30 * 60 * 1000,
@@ -5856,11 +5856,17 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const rollableCharacters = current.characters.filter(isMudaeRollableCharacter)
       const unclaimedCount = rollableCharacters.filter((character) => !normalizeJid(character.owner)).length
       const unclaimedRatio = rollableCharacters.length ? unclaimedCount / rollableCharacters.length : 0
+      const claimedRatio = 1 - unclaimedRatio
+      const unclaimedClaimProgressMultiplier = claimedRatio >= 0.95 ? 5
+        : claimedRatio >= 0.90 ? 4
+          : claimedRatio >= 0.75 ? 3
+            : claimedRatio >= 0.50 ? 2
+              : 1
       const unclaimedWeightBoost = unclaimedRatio <= 0.10 ? 1.55 : unclaimedRatio <= 0.30 ? 1.40 : unclaimedRatio <= 0.50 ? 1.20 : 1
       const weightedCharacters = standardCharacters.map((character) => ({
         character,
         weight: (isSpellCard(character) ? getSpellRollWeight(current, character) : getRollWeight(rankById.get(character.id))) *
-          (!isSpellCard(character) && !normalizeJid(character.owner) ? unclaimedWeightBoost : 1),
+          (!isSpellCard(character) && !normalizeJid(character.owner) ? unclaimedWeightBoost * unclaimedClaimProgressMultiplier : 1),
       })).sort((first, second) =>
         (rankById.get(first.character.id) ?? Number.MAX_SAFE_INTEGER) -
         (rankById.get(second.character.id) ?? Number.MAX_SAFE_INTEGER)

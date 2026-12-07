@@ -6,6 +6,16 @@ import youtubeDl from 'youtube-dl-exec'
 const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
 const YOUTUBE_VIDEO_ID = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([a-zA-Z0-9_-]{11})/
+let ytDlpUpdatePromise
+
+const updateYtDlp = () => {
+  if (!ytDlpUpdatePromise) {
+    ytDlpUpdatePromise = youtubeDl.update().catch((error) => {
+      console.warn('[PLAY] No se pudo actualizar yt-dlp; sigo con la versión instalada:', error?.message || error)
+    })
+  }
+  return ytDlpUpdatePromise
+}
 
 const getYoutubeCookiesPath = async (tempDir) => {
   const configuredPath = String(process.env.YOUTUBE_COOKIES_PATH || '').trim()
@@ -38,6 +48,8 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
   let cookiesConfigured = false
   try {
     await m.react('🕒')
+
+    await updateYtDlp()
 
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-youtube-'))
     const youtubeCookies = await getYoutubeCookiesPath(tempDir)

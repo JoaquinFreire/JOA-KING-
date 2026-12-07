@@ -14,6 +14,9 @@ const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 const soundStickerCooldowns = new Map()
 const SOUND_STICKER_COOLDOWNS = { sa2: 3 * 60 * 1000, sa3: 2 * 60 * 1000, sa: 2 * 60 * 1000 }
 const MAX_BRAT_AUDIO_TEXT_LENGTH = 120
+// Keep a safety margin under WhatsApp's 10-second sound-sticker ceiling;
+// iOS clients have been less tolerant of clips that land exactly on the limit.
+const BRAT_AUDIO_DURATION_SECONDS = 9
 const BRAT_AUDIO_COOLDOWN_MS = 2 * 60 * 1000
 const bratAudioCooldowns = new Map()
 const BRAT_AUDIO_VOICES = {
@@ -74,7 +77,7 @@ extension = 'mp3'
 }
 const audioBuffer = await normalizeSoundStickerAudio(audioSource, {
 ext: extension,
-durationSeconds: MAX_SOUND_STICKER_DURATION_SECONDS,
+durationSeconds: BRAT_AUDIO_DURATION_SECONDS,
 })
 await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, {
 quoted: m, isAnimated, premium: false, legacyField26: true,

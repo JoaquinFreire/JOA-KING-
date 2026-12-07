@@ -620,18 +620,26 @@ let txt = `
 
 
 ╭───✱*.｡:｡✱*.:｡✧*✰GACHA✰*.:｡✧*.｡:｡*.｡✱ ───
-> Gacha clásica: estos comandos no funcionan mientras esté desactivada. Un administrador puede activarla con *${usedPrefix}on gacha*.
+> Gacha clásica: activala con *${usedPrefix}on gacha*. Usa *${usedPrefix}menumudae* para la colección del bot.
+
+*TIRADAS Y COLECCIÓN*
  ✿  *%rollwaifu · %claim · %c · %reclamar*
  ✿  *%harem · %waifus · %claims · %giveallharem*
+
+*PERSONAJES Y CAMBIOS*
  ✿  *%givechar · %givewaifu · %regalar · %robwaifu · %robarwaifu*
- ✿  *%trade · %intercambiar · %vote · %votar*
- ✿  *%ginfo · %infogacha · %gachainfo · %serielist · %slist · %animelist · %serieinfo · %animeinfo*
- ✿  *%charinfo · %winfo · %waifuinfo · %charimage · %waifuimage · %cimage · %wimage · %charvideo · %waifuvideo · %cvideo · %wvideo*
+ ✿  *%trade · %intercambiar · %sell · %vender · %buychar · %buyc*
+ ✿  *%removesale · %removerventa · %haremshop · %wshop*
+
+*INFORMACIÓN Y FAVORITOS*
+ ✿  *%ginfo · %infogacha · %gachainfo · %serielist · %animelist*
+ ✿  *%charinfo · %winfo · %charimage · %waifuimage · %charvideo*
  ✿  *%setclaimmsg · %setclaim · %delclaimmsg · %resetclaimmsg*
- ✿  *%setfav · %wfav · %favtop · %favoritetop · %favboard · %deletefav · %delfav*
+ ✿  *%setfav · %favtop · %favboard · %deletefav · %delfav*
  ✿  *%waifusboard · %waifustop · %topwaifus · %wtop*
+
+*ADMINISTRACIÓN*
  ✿  *%delchar · %deletewaifu · %delwaifu*
- ✿  *%sell · %vender · %removesale · %removerventa · %haremshop · %tiendawaifus · %wshop · %buycharacter · %buychar · %buyc*
 ╰×…─✱*.｡:｡✱*.:｡✧*.｡:｡*.｡✱ ───`.trim()
 txt = txt.replace(/[^\n]*#(?:pokedex|infoanime)[^\n]*\n>[^\n]*\n/g, '')
 const removeMenuSection = (title) => {

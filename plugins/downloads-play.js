@@ -7,6 +7,26 @@ const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
 const YOUTUBE_VIDEO_ID = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([a-zA-Z0-9_-]{11})/
 
+const getYoutubeCookiesPath = async (tempDir) => {
+  const configuredPath = String(process.env.YOUTUBE_COOKIES_PATH || '').trim()
+  if (configuredPath) {
+    const resolvedPath = path.resolve(configuredPath)
+    await fs.access(resolvedPath)
+    return { path: resolvedPath, configured: true }
+  }
+
+  const encodedCookies = String(process.env.YOUTUBE_COOKIES_BASE64 || '').trim()
+  if (!encodedCookies) return { path: undefined, configured: false }
+  const cookies = Buffer.from(encodedCookies, 'base64')
+  const firstLines = cookies.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/).slice(0, 5).join('\n')
+  if (!/^\s*# Netscape HTTP Cookie File|^\s*# HTTP Cookie File/m.test(firstLines)) {
+    throw new Error('YOUTUBE_COOKIES_BASE64 no contiene un cookies.txt válido en formato Netscape.')
+  }
+  const cookiePath = path.join(tempDir, 'youtube-cookies.txt')
+  await fs.writeFile(cookiePath, cookies, { mode: 0o600 })
+  return { path: cookiePath, configured: true }
+}
+
 const handler = async (m, { conn, text, usedPrefix, command }) => {
   const query = String(text || '').trim()
   if (!query) {
@@ -15,8 +35,13 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 
   const isVideo = ['playv', 'play2', 'ytv', 'ytmp4', 'mp4'].includes(command)
   let tempDir
+  let cookiesConfigured = false
   try {
     await m.react('🕒')
+
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-youtube-'))
+    const youtubeCookies = await getYoutubeCookiesPath(tempDir)
+    cookiesConfigured = youtubeCookies.configured
 
     const videoMatch = query.match(YOUTUBE_VIDEO_ID)
     const youtubeUrl = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(query)
@@ -33,6 +58,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       quiet: true,
       socketTimeout: 30,
       retries: 2,
+      ...(youtubeCookies.path ? { cookies: youtubeCookies.path } : {}),
     })
     const result = Array.isArray(metadata?.entries)
       ? metadata.entries.find((entry) => entry?.id || entry?.webpage_url)
@@ -46,7 +72,6 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       throw new Error('El contenido supera el límite de duración de 30 minutos.')
     }
 
-    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-youtube-'))
     const output = path.join(tempDir, 'media.%(ext)s')
     const options = {
       noPlaylist: true,
@@ -58,6 +83,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       retries: 3,
       fragmentRetries: 3,
       extractorRetries: 3,
+      ...(youtubeCookies.path ? { cookies: youtubeCookies.path } : {}),
     }
 
     if (isVideo) {
@@ -110,6 +136,12 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     await m.react('✖️')
     const detail = String(error?.stderr || error?.message || error || 'Error desconocido').trim().slice(0, 700)
     console.error(`[PLAY ${isVideo ? 'VIDEO' : 'AUDIO'}]`, detail)
+    if (/sign in to confirm|not a bot|login_required|confirm you.re not a bot/i.test(detail)) {
+      const cookieHelp = cookiesConfigured
+        ? 'La cookie configurada fue rechazada o venció. Exporta una nueva cookie de YouTube en formato Netscape y actualiza YOUTUBE_COOKIES_BASE64 o YOUTUBE_COOKIES_PATH en Cafirexos.'
+        : 'YouTube está bloqueando las solicitudes desde el servidor. Configura YOUTUBE_COOKIES_BASE64 en Cafirexos con una cookie Netscape exportada desde una sesión propia de YouTube; no la pegues en GitHub ni en el chat.'
+      return conn.reply(m.chat, `YouTube pidió verificar el acceso. ${cookieHelp}`, m)
+    }
     return conn.reply(m.chat, `⚠ No pude descargar el ${isVideo ? 'video' : 'audio'} de YouTube.\n${detail}`, m)
   } finally {
     if (tempDir) {

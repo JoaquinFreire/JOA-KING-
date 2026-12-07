@@ -1,15 +1,26 @@
-﻿import { getStickerMetadata, parseStickerFraming, sticker, addExif } from '../lib/sticker.js'
+import { getStickerMetadata, parseStickerFraming, sticker, addExif } from '../lib/sticker.js'
 import { clearMarkedSoundStickerAudio, extractSoundStickerAudio, getMarkedSoundStickerAudio, getSoundStickerMediaDuration, isAnimatedStickerWebP, markSoundStickerAudio, normalizeSoundStickerAudio, sendSoundSticker, DEFAULT_SOUND_STICKER_DURATION_SECONDS, MAX_SOUND_STICKER_DURATION_SECONDS } from '../lib/sound-sticker.js'
-import { acquireVoiceRequest } from '../lib/voice-services.js'
+import { synthesizeEdgeSpeech } from '../lib/voice-services.js'
 import { synthesizeLoquendoWav } from '../lib/loquendo-tts.js'
+import { generateArgentinianVoice } from '../lib/argentinian-tts.js'
 import { fileTypeFromBuffer } from 'file-type'
 import axios from 'axios'
 import fetch from 'node-fetch'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 const soundStickerCooldowns = new Map()
 const SOUND_STICKER_COOLDOWNS = { sa2: 3 * 60 * 1000, sa3: 2 * 60 * 1000, sa: 2 * 60 * 1000 }
 const MAX_BRAT_AUDIO_TEXT_LENGTH = 120
+const BRAT_AUDIO_COOLDOWN_MS = 2 * 60 * 1000
+const bratAudioCooldowns = new Map()
+const BRAT_AUDIO_VOICES = {
+abrat: 'vozarg', abratv: 'vozarg',
+lbrat: 'loquendo', lbratv: 'loquendo',
+l2brat: 'loquendo2', l2bratv: 'loquendo2',
+}
 const fetchSticker = async (text, attempt = 1) => {
 try {
 const response = await axios.get(`https://skyzxu-brat.hf.space/brat`, { params: { text }, responseType: 'arraybuffer' })
@@ -29,59 +40,92 @@ return response.data
 }
 const fetchJson = (url, options) =>
 new Promise((resolve, reject) => { fetch(url, options).then(res => res.json()).then(json => resolve(json)).catch(err => reject(err)) })
-const sendBratWithAudio = async (conn, m, text, stickerBuffer, isAnimated) => {
+const reserveBratAudioCooldown = (sender, isOwner) => {
+if (isOwner) return { allowed: true, remainingMs: 0 }
+const key = String(sender || 'unknown').toLowerCase()
+const now = Date.now()
+const expiresAt = Number(bratAudioCooldowns.get(key) || 0)
+if (expiresAt > now) return { allowed: false, remainingMs: expiresAt - now }
+const nextExpiresAt = now + BRAT_AUDIO_COOLDOWN_MS
+bratAudioCooldowns.set(key, nextExpiresAt)
+const timer = setTimeout(() => {
+if (bratAudioCooldowns.get(key) === nextExpiresAt) bratAudioCooldowns.delete(key)
+}, BRAT_AUDIO_COOLDOWN_MS)
+timer.unref?.()
+return { allowed: true, remainingMs: 0 }
+}
+const sendBratWithAudio = async (conn, m, text, stickerBuffer, isAnimated, voice) => {
+const directory = await mkdtemp(path.join(os.tmpdir(), 'joaking-brat-audio-'))
+try {
+let audioSource
+let extension
+if (voice === 'loquendo') {
 const { wavBuffer } = await synthesizeLoquendoWav(text)
-const audioBuffer = await normalizeSoundStickerAudio(wavBuffer, {
-ext: 'wav',
+audioSource = wavBuffer
+extension = 'wav'
+} else {
+const audioPath = path.join(directory, 'voice.mp3')
+if (voice === 'vozarg') await generateArgentinianVoice(text, audioPath)
+else await synthesizeEdgeSpeech(text, audioPath, {
+voice: 'es-MX-JorgeNeural', lang: 'es-MX', pitch: '-10%', rate: '-5%', timeout: 30000,
+})
+audioSource = await readFile(audioPath)
+extension = 'mp3'
+}
+const audioBuffer = await normalizeSoundStickerAudio(audioSource, {
+ext: extension,
 durationSeconds: MAX_SOUND_STICKER_DURATION_SECONDS,
 })
 await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, {
-quoted: m,
-isAnimated,
-premium: false,
+quoted: m, isAnimated, premium: false, legacyField26: true,
 })
+} finally {
+await rm(directory, { recursive: true, force: true }).catch(() => {})
 }
-const handler = async (m, { conn, text, args, command, usedPrefix }) => {
+}
+const handler = async (m, { conn, text, args, command, usedPrefix, isOwner = false, isROwner = false }) => {
 try {
 const { packname: texto1, author: texto2 } = await getStickerMetadata(m, conn)
 switch (command) {
-case 'brat': case 'abrat': {
-const withAudio = command === 'abrat'
+case 'brat': case 'abrat': case 'lbrat': case 'l2brat': {
+const audioVoice = BRAT_AUDIO_VOICES[command]
+const withAudio = Boolean(audioVoice)
 text = m.quoted?.text || text
 const { text: stickerText, framing } = parseStickerFraming(text)
 text = stickerText
 if (!text) return conn.sendMessage(m.chat, { text: 'â€ Por favor, responde a un mensaje o ingresa un texto para crear el Sticker.' }, { quoted: m })
 if (withAudio && text.length > MAX_BRAT_AUDIO_TEXT_LENGTH) {
-return conn.reply(m.chat, `El texto para *abrat* no puede superar ${MAX_BRAT_AUDIO_TEXT_LENGTH} caracteres para que el audio quepa en el sticker.`, m)
+return conn.reply(m.chat, `El texto para *${command}* no puede superar ${MAX_BRAT_AUDIO_TEXT_LENGTH} caracteres para que el audio quepa en el sticker.`, m)
 }
 if (withAudio) {
-const voiceRequest = acquireVoiceRequest(m.sender)
+const voiceRequest = reserveBratAudioCooldown(m.sender, isOwner || isROwner)
 if (!voiceRequest.allowed) {
-return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`, m)
+return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro sticker con audio. El límite es uno cada 2 minutos por usuario.`, m)
 }
 }
 await m.react('ðŸ•’')
 const buffer = await fetchSticker(text)
 const stiker = await sticker(buffer, false, texto1, texto2, [''], framing)
 if (!stiker) throw new Error('ê•¥ No se pudo generar el sticker.')
-if (withAudio) await sendBratWithAudio(conn, m, text, stiker, false)
+if (withAudio) await sendBratWithAudio(conn, m, text, stiker, false, audioVoice)
 else await conn.sendFile(m.chat, stiker, 'sticker.webp', '', m)
 await m.react('âœ”ï¸')
 break
 }
-case 'bratv': case 'abratv': {
-const withAudio = command === 'abratv'
+case 'bratv': case 'abratv': case 'lbratv': case 'l2bratv': {
+const audioVoice = BRAT_AUDIO_VOICES[command]
+const withAudio = Boolean(audioVoice)
 text = m.quoted?.text || text
 const { text: stickerText, framing } = parseStickerFraming(text)
 text = stickerText
 if (!text) return conn.sendMessage(m.chat, { text: 'â€ Por favor, responde a un mensaje o ingresa un texto para crear el Sticker.' }, { quoted: m })
 if (withAudio && text.length > MAX_BRAT_AUDIO_TEXT_LENGTH) {
-return conn.reply(m.chat, `El texto para *abratv* no puede superar ${MAX_BRAT_AUDIO_TEXT_LENGTH} caracteres para que el audio quepa en el sticker.`, m)
+return conn.reply(m.chat, `El texto para *${command}* no puede superar ${MAX_BRAT_AUDIO_TEXT_LENGTH} caracteres para que el audio quepa en el sticker.`, m)
 }
 if (withAudio) {
-const voiceRequest = acquireVoiceRequest(m.sender)
+const voiceRequest = reserveBratAudioCooldown(m.sender, isOwner || isROwner)
 if (!voiceRequest.allowed) {
-return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`, m)
+return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro sticker con audio. El límite es uno cada 2 minutos por usuario.`, m)
 }
 }
 await m.react('ðŸ•’')
@@ -90,7 +134,7 @@ const stickerBuffer = await sticker(videoBuffer, null, texto1, texto2, [''], fra
 if (!stickerBuffer) throw new Error('No se pudo generar el sticker animado.')
 if (withAudio) {
 if (!isAnimatedStickerWebP(stickerBuffer)) throw new Error('La API no devolvió un sticker animado.')
-await sendBratWithAudio(conn, m, text, stickerBuffer, true)
+await sendBratWithAudio(conn, m, text, stickerBuffer, true, audioVoice)
 } else await conn.sendMessage(m.chat, { sticker: stickerBuffer }, { quoted: m })
 await m.react('âœ”ï¸')
 break
@@ -178,7 +222,7 @@ if (soundStickerType && !audioBuffer) {
 throw new Error('El video no tiene una pista de audio. Podés marcar una con ' + usedPrefix + 'audiosticker y usar ' + usedPrefix + command + ' audio.')
 }
 if (audioBuffer) {
-await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m, isAnimated: isAnimatedStickerWebP(stickerBuffer), premium: !['sa', 'sa3'].includes(soundStickerType) })
+await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, { quoted: m, isAnimated: isAnimatedStickerWebP(stickerBuffer), premium: !['sa', 'sa3'].includes(soundStickerType), legacyField26: ['sa', 'sa3'].includes(soundStickerType) })
 if (useMarkedAudio && getMarkedSoundStickerAudio(m.chat, m.sender) === markedAudio) clearMarkedSoundStickerAudio(m.chat, m.sender)
 if (cooldownKey) {
 const expiresAt = Date.now() + cooldownMs
@@ -249,7 +293,7 @@ await conn.sendMessage(m.chat, { text: `⚠︎ Se ha producido un problema.\n> U
 }}
 
 handler.tags = ['sticker']
-handler.help = ['brat', 'bratv', 'abrat / abratv (Brat con audio generado; 120 caracteres; un audio por minuto y usuario)', 'audiosticker (responde a audio/video; dura 5 min)', 's2 (responde a video/GIF)', 'sa2 (sticker con audio premium; espera 3 min)', 'sa3 / sa (sticker con audio sin premium; espera 2 min)', 'sa audio / sa3 audio (audio marcado + video/imagen/sticker)', 'agrega + cuadro [+ arriba|centro|abajo] a s, s2, sa, sa2, sa3, qc, brat, bratv o emojimix', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
-handler.command = ['brat', 'bratv', 'abrat', 'abratv', 'audiosticker', 's2', 'sa', 'sa2', 'sa3', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
+handler.help = ['brat / bratv (sin audio)', 'abrat / abratv (vozarg)', 'lbrat / lbratv (Loquendo)', 'l2brat / l2bratv (Loquendo2)', 'stickers con audio: máximo 120 caracteres; uno cada 2 min por usuario (owner sin límite)', 'audiosticker (responde a audio/video; dura 5 min)', 's2 (responde a video/GIF)', 'sa2 (sticker con audio premium; espera 3 min)', 'sa3 / sa (sticker con audio sin premium; espera 2 min)', 'sa audio / sa3 audio (audio marcado + video/imagen/sticker)', 'agrega + cuadro [+ arriba|centro|abajo] a s, s2, sa, sa2, sa3, qc y todos los brat o emojimix', 'sticker2 (responde a video/GIF)', 'emojimix', 'qc', 'take', 'robar', 'wm']
+handler.command = ['brat', 'bratv', 'abrat', 'abratv', 'lbrat', 'lbratv', 'l2brat', 'l2bratv', 'audiosticker', 's2', 'sa', 'sa2', 'sa3', 'sticker2', 'emojimix', 'qc', 'take', 'wm']
 
 export default handler

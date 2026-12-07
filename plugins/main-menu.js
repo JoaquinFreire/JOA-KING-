@@ -108,8 +108,8 @@ let txt = `
 > Guardar stickers como reacciones automáticas o nativas.
  ✿  *%repoststicker • %copiarsticker • #toimg • #img • #take • #wm*
 > Reenviar, convertir o cambiar el pack de un sticker.
- ✿  *#brat • #bratv • #abrat • #abratv • #qc • #emojimix • .fms*
-> Crear stickers con texto; abrat y abratv incluyen audio.
+ ✿  *#brat • #bratv • #abrat • #abratv • #lbrat • #lbratv • #l2brat • #l2bratv • #qc • #emojimix • .fms*
+> Crear stickers con texto y audio en voces argentinas, Loquendo o Loquendo2.
 ╰×…───────────────────────────────
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('UTILITIES')}✰*.:｡✧*.｡:｡*.｡✱ ───

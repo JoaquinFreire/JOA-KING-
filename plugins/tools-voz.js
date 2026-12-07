@@ -7,6 +7,22 @@ import { acquireVoiceRequest, synthesizeEdgeSpeech } from '../lib/voice-services
 import { synthesizeLoquendoWav } from '../lib/loquendo-tts.js'
 
 const MAX_TEXT_LENGTH = 1200
+const LOQUENDO_COOLDOWN_MS = 2 * 60 * 1000
+const loquendoCooldowns = new Map()
+
+function acquireLoquendoCooldown(userId) {
+  const key = String(userId || 'unknown').toLowerCase()
+  const now = Date.now()
+  const expiresAt = Number(loquendoCooldowns.get(key) || 0)
+  if (expiresAt > now) return { allowed: false, remainingMs: expiresAt - now }
+  const nextExpiresAt = now + LOQUENDO_COOLDOWN_MS
+  loquendoCooldowns.set(key, nextExpiresAt)
+  const timer = setTimeout(() => {
+    if (loquendoCooldowns.get(key) === nextExpiresAt) loquendoCooldowns.delete(key)
+  }, LOQUENDO_COOLDOWN_MS)
+  timer.unref?.()
+  return { allowed: true, remainingMs: 0 }
+}
 
 const voiceOptions = {
   vozloquendo2: {
@@ -40,9 +56,14 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
   if (!['vozarg', 'vozloquendo'].includes(command) && !voice) {
     return conn.reply(m.chat, '✧ Ese comando de voz no está disponible.', m)
   }
-  const voiceRequest = acquireVoiceRequest(m.sender)
+  const voiceRequest = command === 'vozloquendo'
+    ? acquireLoquendoCooldown(m.sender)
+    : acquireVoiceRequest(m.sender)
   if (!voiceRequest.allowed) {
-    return conn.reply(m.chat, `⏳ Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`, m)
+    const waitText = command === 'vozloquendo'
+      ? `Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para volver a usar vozloquendo. El límite es uno cada 2 minutos por usuario.`
+      : `Esperá ${Math.ceil(voiceRequest.remainingMs / 1000)} segundos para generar otro audio. El límite es uno por minuto y usuario.`
+    return conn.reply(m.chat, `⏳ ${waitText}`, m)
   }
 
   let tempDirectory

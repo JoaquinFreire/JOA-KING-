@@ -1,5 +1,6 @@
 const http = require('http')
 const { execFileSync } = require('child_process')
+require('dotenv').config({ quiet: true })
 try {
   require('./scripts/patch-baileys-viewonce.cjs')
 } catch (error) {

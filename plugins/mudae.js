@@ -264,6 +264,8 @@ const defaultState = (groupId) => ({
   acceptedCharacterAdds: {},
   acceptedImageAdds: {},
   bonusClaimCredits: {},
+  cajamClaimProgress: {},
+  bonusLuckyBoxes: {},
   wallets: {},
   protectedMascots: {},
   claimPurchaseCooldowns: {},
@@ -663,6 +665,8 @@ const loadState = async (groupId) => {
       'acceptedCharacterAdds',
       'acceptedImageAdds',
       'bonusClaimCredits',
+      'cajamClaimProgress',
+      'bonusLuckyBoxes',
       'claimantAliases',
       'wallets',
       'protectedMascots',
@@ -5609,8 +5613,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const current = await loadState(m.chat)
       if (!current.enabled) return conn.reply(m.chat, 'Mudae está desactivado en este grupo.', m)
       const now = Date.now()
+      current.bonusLuckyBoxes ||= {}
+      const hasBonusBox = Number(current.bonusLuckyBoxes[actor] || 0) > 0
       const availableAt = Number(current.luckyBoxCooldowns?.[actor] || 0)
-      if (availableAt > now) {
+      if (availableAt > now && !hasBonusBox) {
         return conn.reply(m.chat, `📦 Ya abriste la caja. Podés volver a usar %cajam en ${formatSpellWait(availableAt - now)}.`, m)
       }
 
@@ -5633,19 +5639,36 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       current.wallets ||= {}
       current.luckyBoxCooldowns ||= {}
-      current.luckyBoxCooldowns[actor] = now + MUDAE_CONFIG.LUCKY_BOX_COOLDOWN
+      if (hasBonusBox) {
+        current.bonusLuckyBoxes[actor] = Math.max(0, Number(current.bonusLuckyBoxes[actor] || 0) - 1)
+        if (!current.bonusLuckyBoxes[actor]) delete current.bonusLuckyBoxes[actor]
+      } else {
+        current.luckyBoxCooldowns[actor] = now + MUDAE_CONFIG.LUCKY_BOX_COOLDOWN
+      }
       const outcomes = [
         { type: 'currency', amount: 10 },
         { type: 'currency', amount: 50 },
         { type: 'currency', amount: 25 },
+        { type: 'currency', amount: 75 },
+        { type: 'currency', amount: 44 },
         { type: 'claim' },
         { type: 'rolls', amount: 5 },
         { type: 'rolls', amount: 2 },
+        { type: 'rolls-claim-loss', amount: 20 },
+        { type: 'claim-roll-loss' },
+        { type: 'claim-fraction', amount: 0.5 },
+        { type: 'claim-fraction', amount: 0.25 },
+        { type: 'bonus-boxes', amount: 3 },
         { type: 'character-value', amount: 75 },
+        { type: 'character-high-loss', amount: 200 },
+        { type: 'character-low-value', amount: 150 },
+        { type: 'character-high-value', amount: 100 },
         { type: 'vote-reset' },
         { type: 'currency-loss', amount: 10 },
         { type: 'currency-loss', amount: 30 },
         { type: 'currency-loss', amount: 50 },
+        { type: 'currency-loss', amount: 15 },
+        { type: 'currency-loss', amount: 33 },
         { type: 'rw-penalty' },
         { type: 'character-loss', amount: 60 },
         { type: 'claim-penalty' },
@@ -5653,9 +5676,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         { type: 'aura-loss', amount: 20 },
         { type: 'aura', amount: 200 },
         { type: 'aura-loss', amount: 150 },
-        { type: 'currency-loss', amount: 15 },
+        { type: 'aura', amount: 400 },
+        { type: 'aura-loss', amount: 1000 },
         { type: 'roll-loss' },
         { type: 'kiss' },
+        { type: 'passion' },
+        { type: 'group-distrust' },
         { type: 'nothing' },
       ]
       const outcome = outcomes[Math.floor(Math.random() * outcomes.length)]
@@ -5676,6 +5702,59 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const grantedCredit = getAvailableBonusClaim(current, actor, now).availableSpell
         if (!grantedCredit) throw new Error('No se pudo activar el reclamo extra de la caja.')
         result = '❤️ ¡Ganaste *1 reclamo extra*! Reacciona con ❤️ a un personaje de RW para reclamarlo; vence en 10 minutos.'
+      } else if (outcome.type === 'claim-fraction') {
+        current.cajamClaimProgress ||= {}
+        const progress = Math.round((Math.max(0, Number(current.cajamClaimProgress[actor] || 0)) + outcome.amount) * 100) / 100
+        const earned = Math.floor(progress + 1e-9)
+        current.cajamClaimProgress[actor] = Math.round((progress - earned) * 100) / 100
+        if (!current.cajamClaimProgress[actor]) delete current.cajamClaimProgress[actor]
+        if (earned) {
+          current.bonusClaimCredits ||= {}
+          current.bonusClaimCredits[actor] = Number(current.bonusClaimCredits[actor] || 0) + earned
+          result = `La fracción completó *${earned} claim*; ya está disponible. ${current.cajamClaimProgress[actor] ? `Progreso del siguiente: ${Math.round(current.cajamClaimProgress[actor] * 100)}%.` : ''}`.trim()
+        } else {
+          result = `Ganaste *${Math.round(outcome.amount * 100)}% de un claim*. Progreso acumulado de cajam: *${Math.round(current.cajamClaimProgress[actor] * 100)}%*; al completar el 100% recibís un claim extra.`
+        }
+      } else if (outcome.type === 'bonus-boxes') {
+        current.bonusLuckyBoxes[actor] = Number(current.bonusLuckyBoxes[actor] || 0) + outcome.amount
+        result = `Ganaste *2 cajam*: podés abrir la caja *${outcome.amount} veces más* sin esperar el cooldown.`
+      } else if (outcome.type === 'rolls-claim-loss') {
+        current.bonusRollCredits ||= {}
+        current.bonusRollExpirations ||= {}
+        current.bonusRollCredits[actor] = Number(current.bonusRollCredits[actor] || 0) + outcome.amount
+        current.bonusRollExpirations[actor] = Array.isArray(current.bonusRollExpirations[actor]) ? current.bonusRollExpirations[actor] : []
+        current.bonusRollExpirations[actor].push(...Array(outcome.amount).fill(now + MUDAE_CONFIG.LUCKY_BOX_REWARD_DURATION))
+        current.bonusClaimCredits ||= {}
+        let claimLossText
+        if (Number(current.bonusClaimCredits[actor] || 0) > 0) {
+          current.bonusClaimCredits[actor] -= 1
+          if (!current.bonusClaimCredits[actor]) delete current.bonusClaimCredits[actor]
+          claimLossText = 'Perdiste 1 reclamo extra.'
+        } else {
+          const claimCooldown = Number(current.claimCooldowns?.[actor] || 0)
+          if (claimCooldown > now) {
+            current.claimCooldowns[actor] = claimCooldown + MUDAE_CONFIG.CLAIM_COOLDOWN
+          } else {
+            current.claimCounts ||= {}
+            current.claimCounts[actor] = Math.min(MUDAE_CONFIG.CLAIM_LIMIT, Number(current.claimCounts[actor] || 0) + 1)
+            if (current.claimCounts[actor] >= MUDAE_CONFIG.CLAIM_LIMIT) current.claimCooldowns[actor] = now + MUDAE_CONFIG.CLAIM_COOLDOWN
+          }
+          claimLossText = 'Perdiste 1 de tus reclamos disponibles.'
+        }
+        result = `Ganaste *${outcome.amount} RW*, pero ${claimLossText.toLowerCase()}`
+      } else if (outcome.type === 'claim-roll-loss') {
+        current.bonusClaimCredits ||= {}
+        current.bonusClaimCredits[actor] = Number(current.bonusClaimCredits[actor] || 0) + 1
+        const rollLimit = getRollLimitFor(current, actor, now)
+        const usedRolls = Math.max(0, Number(current.rollCounts?.[actor] || 0))
+        if (usedRolls < rollLimit) {
+          current.rollCounts[actor] = usedRolls + 1
+          result = 'Ganaste *1 claim extra*, pero perdiste *1 RW*.'
+        } else {
+          current.nextRollPenalties ||= {}
+          current.nextRollPenalties[actor] = Math.max(1, Number(current.nextRollPenalties[actor] || 0) + 1)
+          result = 'Ganaste *1 claim extra*, pero quedaste sin RW: la próxima recarga tendrás 1 tirada menos.'
+        }
       } else if (outcome.type === 'rolls') {
         current.bonusRollCredits ||= {}
         current.bonusRollExpirations ||= {}
@@ -5702,6 +5781,21 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
               ? `💥 *${updated.name}* perdió *${loss} de valor*. Ahora vale ${formatMoney(updated.value)}.`
               : `💥 *${updated.name}* ya no tenía valor para perder.`
         }
+      } else if (['character-high-loss', 'character-low-value', 'character-high-value'].includes(outcome.type)) {
+        const ownedCharacters = current.characters.filter((character) => normalizeJid(character.owner) === actor)
+        if (!ownedCharacters.length) {
+          result = 'La caja quiso cambiar el valor de uno de tus personajes, pero todavía no tenés ninguno. Esta vez no hubo efecto.'
+        } else {
+          const ordered = [...ownedCharacters].sort((a, b) => Number(a.value || 0) - Number(b.value || 0))
+          const target = outcome.type === 'character-low-value' ? ordered[0] : ordered.at(-1)
+          const delta = outcome.type === 'character-high-loss'
+            ? -Math.min(outcome.amount, Math.max(0, Number(target.value || 0)))
+            : outcome.amount
+          const updated = await updateCatalogCharacterValue(current, target.id, delta)
+          result = delta < 0
+            ? `Tu personaje de mayor valor, *${updated.name}*, bajó *${Math.abs(delta)}* y ahora vale ${formatMoney(updated.value)}.`
+            : `Tu personaje de ${outcome.type === 'character-low-value' ? 'menor' : 'mayor'} valor, *${updated.name}*, subió *${delta}* y ahora vale ${formatMoney(updated.value)}.`
+        }
       } else if (outcome.type === 'vote-reset') {
         delete current.voteCooldowns[actor]
         delete current.pendingVotes[actor]
@@ -5725,6 +5819,14 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           : delta > 0
             ? `✨ ¡Ganaste *${delta} de aura*! Ahora tenés ${auraUser.exp.toLocaleString('es-AR')} aura.`
             : `💫 Perdiste *${Math.abs(delta)} de aura*. Ahora tenés ${auraUser.exp.toLocaleString('es-AR')} aura.`
+      } else if (outcome.type === 'passion') {
+        const ownedCharacters = current.characters.filter((character) => normalizeJid(character.owner) === actor)
+        const beloved = ownedCharacters[Math.floor(Math.random() * ownedCharacters.length)]
+        result = beloved
+          ? `Ganaste una noche de pasión con *${beloved.name}*. La caja guarda el secreto.`
+          : 'La caja prometió una noche de pasión, pero primero necesitás tener un personaje reclamado.'
+      } else if (outcome.type === 'group-distrust') {
+        result = 'Perdiste la confianza del grupo en que servís para algo. La caja no se hace responsable.'
       } else if (outcome.type === 'roll-loss') {
         const rollLimit = getRollLimitFor(current, actor, now)
         const usedRolls = Math.max(0, Number(current.rollCounts?.[actor] || 0))

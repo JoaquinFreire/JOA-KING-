@@ -1,11 +1,15 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import youtubeDl from 'youtube-dl-exec'
 
 const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
 const YOUTUBE_VIDEO_ID = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([a-zA-Z0-9_-]{11})/
+const require = createRequire(import.meta.url)
+const denoPackagePath = require.resolve('deno/package.json')
+const denoPath = path.join(path.dirname(denoPackagePath), process.platform === 'win32' ? 'deno.exe' : 'deno')
 let ytDlpUpdatePromise
 
 const updateYtDlp = () => {
@@ -87,6 +91,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     const youtubeCookies = await getYoutubeCookiesPath(tempDir)
     cookiesConfigured = youtubeCookies.configured
     const runYoutube = createYoutubeRunner(makeExtractorProfiles(youtubeCookies.path))
+    await fs.access(denoPath)
 
     const videoMatch = query.match(YOUTUBE_VIDEO_ID)
     const youtubeUrl = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(query)
@@ -96,6 +101,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
         ? (/^https?:\/\//i.test(query) ? query : `https://${query}`)
         : `ytsearch1:${query}`
     const metadata = await runYoutube(source, {
+      jsRuntimes: `deno:${denoPath}`,
       dumpSingleJson: true,
       skipDownload: true,
       noPlaylist: true,
@@ -118,6 +124,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 
     const output = path.join(tempDir, 'media.%(ext)s')
     const options = {
+      jsRuntimes: `deno:${denoPath}`,
       noPlaylist: true,
       noWarnings: true,
       quiet: true,

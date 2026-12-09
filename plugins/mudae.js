@@ -2641,6 +2641,37 @@ const buildCharacterInfo = async (conn, character, state) => {
   return `🎴 *${formatCharacterDisplayName(state, character, rankEmojis)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}\n👑 *Dueño:* ${character.owner ? `@${character.owner.split('@')[0]}` : 'Disponible'}${mascot ? `\n🐾 Mascota de @${mascot.owner.split('@')[0]}` : ''}`
 }
 
+const sendCharacterValueCarousel = async (conn, m, state, characters, title) => {
+  if (typeof conn.sendCarousel !== 'function') {
+    return conn.reply(m.chat, 'La conexión actual no cargó el helper de carruseles nativos.', m)
+  }
+  const ranked = [...characters]
+    .filter((character) => !character.isGift && character.mediaType !== 'video' && (character.imageUrl || character.localMediaPath || character.cloudinaryPublicId))
+    .sort((left, right) => Number(right.value || 0) - Number(left.value || 0) || left.name.localeCompare(right.name, 'es'))
+    .slice(0, 10)
+  const cards = []
+  for (const character of ranked) {
+    try {
+      const value = await getCharacterMedia(character)
+      const media = Buffer.isBuffer(value) || typeof value === 'string' ? value : value?.url
+      if (!media) continue
+      cards.push([
+        character.name,
+        `${character.album}\nValor: ${formatMoney(character.value)}`,
+        media,
+        [],
+        [],
+        [],
+        [],
+      ])
+    } catch (error) {
+      console.warn(`[MUDAE] Se omite la imagen de ${character.name} en el carrusel:`, error?.message || error)
+    }
+  }
+  if (cards.length < 2) return conn.reply(m.chat, 'No hay al menos dos imágenes disponibles para armar el carrusel.', m)
+  return conn.sendCarousel(m.chat, title, 'Ordenados por valor · máximo 10 personajes', 'JOA-KING · Mudae', cards, m)
+}
+
 const getReactionSender = (conn, update) => {
   const reactionKey = update?.reaction?.key
   if (reactionKey?.fromMe) return ''
@@ -3046,7 +3077,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
   if (commandName === 'list' && normalizeMudaeIdentity(text) !== 'mudae hechizos') return
   const canonicalAlias = Object.fromEntries([
     ...handler.command.filter((name) => name.endsWith('pj')).map((name) => [name.slice(0, -1), name]),
-    ['tradepj', 'cambiarpj'], ['vp', 'verpj'], ['bankm', 'banm'], ['bancom', 'banm'], ['bm', 'banm'],
+    ['tradepj', 'cambiarpj'], ['vp', 'verpj'], ['vp2', 'verpj'], ['ainfo2', 'ainfo'], ['bankm', 'banm'], ['bancom', 'banm'], ['bm', 'banm'],
   ])
   const resolvedCommand = canonicalAlias[commandName] || commandName
   const action = resolvedCommand === 'wishl' ? 'wishlist'
@@ -6322,9 +6353,12 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const owner = character.owner ? await getUserDisplay(character.owner) : null
       return `${number}. *${formatCharacterDisplayName(state, character, rankEmojis)}* — ${formatMoney(character.value)}${owner ? ` · 👑 ${owner.label}` : ''}`
     }))
-    return sendLongText(conn, m.chat, `📚 *PERSONAJES DE ${album.toLocaleUpperCase('es')}* (👑 = reclamado)\n${dragonBallStatusLine ? `${dragonBallStatusLine}\n` : ''}Página ${page}/${totalPages}\n${lines.join('\n')}\n🎴 Total: ${totalEntries} · Sin imagen: ${missing.length}`, m)
+    await sendLongText(conn, m.chat, `📚 *PERSONAJES DE ${album.toLocaleUpperCase('es')}* (👑 = reclamado)\n${dragonBallStatusLine ? `${dragonBallStatusLine}\n` : ''}Página ${page}/${totalPages}\n${lines.join('\n')}\n🎴 Total: ${totalEntries} · Sin imagen: ${missing.length}`, m)
+    if (commandName === 'ainfo2') {
+      await sendCharacterValueCarousel(conn, m, state, characters.filter((character) => normalizeMudaeIdentity(character.album) === albumQuery), `Top del album ${album}`)
+    }
+    return
   }
-
   if (action === 'toppj') {
     const albumQuery = String(text || '').replace(/^\s*\+\s*/, '').trim()
     if (albumQuery) {
@@ -6485,11 +6519,15 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         mentions: character.owner ? [character.owner] : [],
       }), { quoted: m })
     }
-    return conn.sendMessage(m.chat, withNewsletterForwardContext({
+    const sent = await conn.sendMessage(m.chat, withNewsletterForwardContext({
       image: await getCharacterMedia(character),
       caption: info,
       mentions: character.owner ? [character.owner] : [],
     }), { quoted: m })
+    if (commandName === 'vp2') {
+      await sendCharacterValueCarousel(conn, m, state, state.characters, 'Los 10 personajes de mayor valor')
+    }
+    return sent
   }
 
   if (action === 'infopj') {
@@ -6656,7 +6694,7 @@ handler.help = [
   'apostarpj <tu pj> + @persona: <pj1>, <pj2> / aceptar / iniciar / numero <n> / cancelar',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
   'shenlong libertad <personaje> / admirar <nombre exacto> / riqueza [@usuarios] / bendicion [@usuario] (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
-  'personajes [página] [@usuario|número|ID]', 'pjs / inv [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'topp / toppj [+ <álbum>]', 'gpjs', 'verpj <personaje>', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
+  'personajes [página] [@usuario|número|ID]', 'pjs / inv [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'ainfo2 <álbum> [página] (agrega carrusel con hasta 10 imágenes de mayor valor del álbum)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'topp / toppj [+ <álbum>]', 'gpjs', 'verpj <personaje>', 'vp2 <personaje> (agrega carrusel de los 10 de mayor valor)', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'mascotap <personaje> + <emoji>', 'alimentarp (200 monedas; protege la mascota 5 dias por comida)', 'bm (alias: banm / bankm / bancom; saldo y apuestas)', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje>', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'bm', 'banm', 'bankm', 'bancom', 'alimentarp', 'comprarrw [simple|permanente]', 'comprarrwsimple', 'comprarclaim', 'comprarwish',
   'venderpj <personaje> + <precio>', 'comprarpj <personaje>', 'rventapj <personaje>', 'omoverpj <álbum> + <personaje> [@persona] (owner principal)',
@@ -6673,7 +6711,7 @@ handler.command = [
 ]
 handler.command.push(
   ...handler.command.filter((name) => name.endsWith('pj')).map((name) => name.slice(0, -1)),
-  'tradepj', 'vp',
+  'tradepj', 'vp', 'vp2', 'ainfo2',
 )
 handler.group = true
 handler.getEnabledState = async (groupId) => Boolean((await loadState(groupId)).enabled)

@@ -202,7 +202,9 @@ const replyCommands = {
 joa_misex_hombre: '%misexo hombre',
 joa_misex_mujer: '%misexo mujer'
 }
+const menuSection = /^joa_menu_section_(descargar|sticker|sockets|tools|fun|games|profiles|groups|impostor|gacha|mudae)$/.exec(String(replyId || ''))?.[1]
 if (replyCommands[replyId]) m.text = replyCommands[replyId]
+else if (menuSection) m.text = `%menu ${menuSection}`
 } catch {}
 }
 if (!m.mtype) {
@@ -507,7 +509,15 @@ return [regex.exec(m.text), regex]
 const prefixMatch = match?.[0]?.[0]
 const isGroupThemeRequest = prefixMatch && /^(?:(?:edit|add|del|list)\s+themeo?|themeo?)(?:\s|$)/i.test(m.text.slice(prefixMatch.length).trim())
 if (isGroupThemeRequest && name !== 'group-background.js') continue
-if (typeof plugin.before === "function") {
+const pluginTagsForBefore = (Array.isArray(plugin.tags) ? plugin.tags : [plugin.tags])
+  .filter(Boolean)
+  .map(tag => String(tag).toLowerCase())
+const disabledFeatureBefore = m.isGroup && (
+  ((name.startsWith('rpg-') || pluginTagsForBefore.some(tag => ['economy', 'economía'].includes(tag))) && chat.economy === false) ||
+  ((name.startsWith('gacha-') || pluginTagsForBefore.includes('gacha')) && chat.gacha === false) ||
+  ((name.startsWith('nsfw-') || pluginTagsForBefore.includes('nsfw')) && chat.nsfw !== true)
+)
+if (typeof plugin.before === "function" && !disabledFeatureBefore) {
 let skipPlugin = false
 try {
 skipPlugin = await plugin.before.call(this, m, {
@@ -579,6 +589,24 @@ chat.primaryBot = null
 }
 
 if (!isAccept) continue
+const normalizedPluginTags = (Array.isArray(plugin.tags) ? plugin.tags : [plugin.tags])
+  .filter(Boolean)
+  .map(tag => String(tag).toLowerCase())
+const isEconomyCommand = name.startsWith('rpg-') || normalizedPluginTags.some(tag => ['economy', 'economía'].includes(tag))
+const isGachaCommand = name.startsWith('gacha-') || normalizedPluginTags.includes('gacha')
+const isNsfwCommand = name.startsWith('nsfw-') || normalizedPluginTags.includes('nsfw')
+if (m.isGroup && isEconomyCommand && chat.economy === false) {
+  await this.reply(m.chat, `《✦》Los comandos de *Economía* están desactivados en este grupo.\n\nUn administrador puede activarlos con *${usedPrefix}on economy* o *${usedPrefix}on economia*.`, m)
+  continue
+}
+if (m.isGroup && isGachaCommand && chat.gacha === false) {
+  await this.reply(m.chat, `ꕥ Los comandos de *Gacha* están desactivados en este grupo.\n\nUn administrador puede activarlos con *${usedPrefix}on gacha*.`, m)
+  continue
+}
+if (m.isGroup && isNsfwCommand && chat.nsfw !== true) {
+  await this.reply(m.chat, `ꕥ El contenido *NSFW* está desactivado en este grupo.\n\nUn administrador puede activarlo con *${usedPrefix}on nsfw*.`, m)
+  continue
+}
 const isGroupThemeCommand =
 command === 'theme' || command === 'themeo' ||
 (['edit', 'add', 'del', 'list'].includes(command) && /^themeo?(?:\s|$)/i.test(String(text || '').trim()))

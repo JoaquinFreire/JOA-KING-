@@ -183,6 +183,11 @@ chat.gacha = isEnable
 break
 }}
 chat[type] = isEnable
+if (['nsfw', 'economy', 'gacha'].includes(type)) {
+  // Mantiene compatibles los plugins que todavía consultan el registro global del grupo.
+  global.db.data.chats[m.chat] ||= {}
+  global.db.data.chats[m.chat][type] = isEnable
+}
 await global.db.write()
 const adminNotice = type === 'antiLink' && isEnable && !isBotAdmin
 ? '\n⚠️ Para borrar mensajes, necesito ser administrador del grupo.'

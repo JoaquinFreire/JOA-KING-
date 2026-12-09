@@ -3,7 +3,7 @@ const handler = async (m, { conn }) => {
     const { Button } = await import('@japofc/baileys')
     const button = new Button(conn)
       .setTitle('❤TU PAREJA EN EL GRUPO❤')
-      .setBody('La ia lo dirá')
+      .setBody('Verificación por instagram de cada uno, si da error informar.')
       .addUrl('❤', 'https://html-preview-fda7c3.previewship.net/')
 
     await button.send(m.chat, { validate: true })

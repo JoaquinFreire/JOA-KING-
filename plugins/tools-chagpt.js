@@ -46,7 +46,7 @@ await m.react('✔️')
 } else throw new Error("No se pudo crear la imagen")
 break
 }
-case 'ia': case 'chatgpt': {
+case 'ia': case 'ia2': case 'chatgpt': {
 if (!text) return conn.reply(m.chat, 'Che ' + username + ', decime algo para charlar. Ejemplo: ' + usedPrefix + 'ia como estas?', m)
 const apiKey = process.env.FREEMODEL_API_KEY?.trim()
 if (!apiKey) return conn.reply(m.chat, 'Che ' + username + ', falta configurar FREEMODEL_API_KEY en .env. Pega ahi tu clave de FreeModel y reinicia el bot.', m)
@@ -75,7 +75,16 @@ try {
   conversation.messages.push({ role: 'assistant', content: answer })
   conversation.messages = conversation.messages.slice(-12)
   conversation.updatedAt = Date.now()
-  await conn.sendMessage(m.chat, { text: answer }, { quoted: m })
+  if (command === 'ia2') {
+    const { AIRich } = await import('@yudzxml/baileys/lib/MessageBuilder/index.js')
+    const rich = (typeof conn.createAIRich === 'function' ? conn.createAIRich({ dynamic: false }) : new AIRich(conn, { dynamic: false }))
+      .setTitle(`${global.botname || 'JOA-KING'} · IA`)
+      .addText(answer)
+    const sent = await rich.send(m.chat, { quoted: m, bypassDownload: true })
+    if (sent?.unifiedResponseEditError) console.warn('[IA2] WhatsApp no confirmó la actualización visual AIRich:', sent.unifiedResponseEditError?.message || sent.unifiedResponseEditError)
+  } else {
+    await conn.sendMessage(m.chat, { text: answer }, { quoted: m })
+  }
   await m.react('\u2705')
 } catch (error) {
   const status = error.response?.status
@@ -101,8 +110,8 @@ await m.react('✖️')
 conn.reply(m.chat, `⚠︎ Che, hubo un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${error.message}`, m)
 }}
 
-handler.command = ['gemini', 'bard', 'openai', 'dalle', 'flux', 'ia', 'chatgpt', 'luminai']
-handler.help = ['gemini', 'bard', 'openai', 'dalle', 'flux', 'ia', 'chatgpt', 'luminai']
+handler.command = ['gemini', 'bard', 'openai', 'dalle', 'flux', 'ia', 'ia2', 'chatgpt', 'luminai']
+handler.help = ['gemini', 'bard', 'openai', 'dalle', 'flux', 'ia', 'ia2', 'chatgpt', 'luminai']
 handler.tags = ['tools']
 
 export default handler

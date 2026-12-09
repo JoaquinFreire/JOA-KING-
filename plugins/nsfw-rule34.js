@@ -1,9 +1,8 @@
 import fetch from 'node-fetch'
 import axios from 'axios'
 
-const handler = async (m, { conn, command, args, usedPrefix }) => {
+const handler = async (m, { conn, command, args, usedPrefix, chat }) => {
 try {
-if (!db.data.chats[m.chat].nsfw && m.isGroup) return m.reply(`ꕥ El contenido *NSFW* está desactivado en este grupo.\n\nUn *administrador* puede activarlo con:\n» *${usedPrefix}nsfw on*`)
 if (!args[0]) return conn.reply(m.chat, `❀ Ingresa un tag para buscar.`, m)
 await m.react('🕒')
 const tag = args[0].replace(/\s+/g, '_')

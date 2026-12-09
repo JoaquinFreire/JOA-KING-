@@ -2,9 +2,9 @@ import fetch from 'node-fetch'
 import axios from 'axios'
 import cheerio from 'cheerio'
 
-const handler = async (m, { text, conn, usedPrefix }) => {
-if (!db.data.chats[m.chat].nsfw && m.isGroup) {
-return m.reply(`ꕥ El contenido *NSFW* está desactivado en este grupo.\n\nUn *administrador* puede activarlo con el comando:\n» *${usedPrefix}nsfw on*`)
+const handler = async (m, { text, conn, usedPrefix, chat }) => {
+if (chat?.nsfw !== true && m.isGroup) {
+return m.reply(`ꕥ El contenido *NSFW* está desactivado en este grupo.\n\nUn *administrador* puede activarlo con el comando:\n» *${usedPrefix}on nsfw*`)
 }
 if (!text) {
 return m.reply('❀ Por favor, ingresa el título o URL del video de *(xnxx)*.')

@@ -12,7 +12,7 @@ return /^[A-Z]$/.test(normalized)
 }).join(' '))
 .join('   ')
 
-let handler = async (m, { conn, args, usedPrefix }) => {
+let handler = async (m, { conn, args, usedPrefix, chat, user }) => {
 let mentionedJid = await m.mentionedJid
 let userId = mentionedJid && mentionedJid[0] ? mentionedJid[0] : m.sender
 const settings = global.db.data.settings?.[conn.user.jid]
@@ -430,6 +430,12 @@ let txt = `
 > 𓃦 Crear y listar respuestas personalizadas para este grupo (admins).
  ✿  *%edit cmd <nombre> + <respuesta> • %del cmd <nombre>*
 > 𓃦 Editar o borrar una respuesta personalizada de este grupo (admins).
+ - *%on economy / %off economy*; tambien *economia*
+> Activar o desactivar trabajos, recompensas, banco y apuestas con coins.
+ - *%on gacha / %off gacha*
+> Activar o desactivar tiradas, reclamos e intercambio de personajes Gacha.
+ - *%on nsfw / %off nsfw*
+> Activar o desactivar los comandos de contenido para adultos; al activarlo aparecen en el menu.
  ✿  *#link*
 > 𓃦 Ver enlace de invitación del grupo.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───ׅ
@@ -622,38 +628,66 @@ let txt = `
 
 
 ╭───✱*.｡:｡✱*.:｡✧*✰GACHA✰*.:｡✧*.｡:｡*.｡✱ ───
-> Gacha clásica: activala con *${usedPrefix}on gacha*. Usa *${usedPrefix}menumudae* para la colección del bot.
+> Gacha clasica: activala con *${usedPrefix}on gacha*. Usa *${usedPrefix}menumudae* para la coleccion Mudae del bot.
 
-*TIRADAS Y COLECCIÓN*
- ✿  *%rollwaifu · %claim · %c · %reclamar*
- ✿  *%harem · %waifus · %claims · %giveallharem*
+*TIRADAS Y COLECCION*
+ - *%rollwaifu*
+> Lanza un personaje aleatorio para que el grupo pueda reclamarlo.
+ - *%claim / %c / %reclamar* (responde al personaje)
+> Reclama el personaje que salio en una tirada.
+ - *%harem / %waifus / %claims*
+> Consulta tu coleccion de personajes reclamados.
 
 *PERSONAJES Y CAMBIOS*
- ✿  *%givechar · %givewaifu · %regalar · %robwaifu · %robarwaifu*
- ✿  *%trade · %intercambiar · %sell · %vender · %buychar · %buyc*
- ✿  *%removesale · %removerventa · %haremshop · %wshop*
+ - *%givechar / %givewaifu / %regalar* + @usuario + personaje
+> Regala uno de tus personajes a otro usuario.
+ - *%robwaifu / %robarwaifu* + @usuario
+> Intenta robar un personaje de la coleccion de otro usuario.
+ - *%trade / %intercambiar* + personajes
+> Intercambia personajes con otro usuario.
+ - *%sell / %vender* + personaje + precio; *%buychar / %buyc* + personaje
+> Pon un personaje a la venta o compra uno disponible.
+ - *%removesale / %removerventa / %haremshop / %wshop*
+> Revisa la tienda o retira un personaje que pusiste en venta.
+ - *%giveallharem* + @usuario
+> Regala toda tu coleccion a otro usuario.
 
-*INFORMACIÓN Y FAVORITOS*
- ✿  *%ginfo · %infogacha · %gachainfo · %serielist · %animelist*
- ✿  *%charinfo · %winfo · %charimage · %waifuimage · %charvideo*
- ✿  *%setclaimmsg · %setclaim · %delclaimmsg · %resetclaimmsg*
- ✿  *%setfav · %favtop · %favboard · %deletefav · %delfav*
- ✿  *%waifusboard · %waifustop · %topwaifus · %wtop*
+*INFORMACION Y FAVORITOS*
+ - *%ginfo / %infogacha / %gachainfo*
+> Consulta tus datos y progreso en la Gacha.
+ - *%serielist / %animelist*
+> Muestra las series disponibles en la coleccion.
+ - *%charinfo / %winfo* + personaje
+> Consulta la informacion de un personaje.
+ - *%charimage / %waifuimage / %charvideo* + personaje
+> Busca imagenes o videos de un personaje.
+ - *%setfav / %favtop / %favboard / %deletefav / %delfav*
+> Configura tu favorito o consulta los personajes favoritos.
+ - *%waifusboard / %waifustop / %topwaifus / %wtop*
+> Consulta el ranking de personajes por valor.
 
-*ADMINISTRACIÓN*
- ✿  *%delchar · %deletewaifu · %delwaifu*
-╰×…─✱*.｡:｡✱*.:｡✧*.｡:｡*.｡✱ ───`.trim()
-txt = txt.replace(/[^\n]*#(?:pokedex|infoanime)[^\n]*\n>[^\n]*\n/g, '')
-const removeMenuSection = (title) => {
-const sectionIndex = txt.indexOf(title)
-if (sectionIndex === -1) return
-const sectionStart = txt.lastIndexOf('\n╭', sectionIndex)
-const sectionEnd = txt.indexOf('\n???', sectionIndex)
-if (sectionStart !== -1 && sectionEnd !== -1) {
-txt = txt.slice(0, sectionStart) + txt.slice(txt.indexOf('\n', sectionEnd + 1))
+*ADMINISTRACION*
+ - *%delchar / %deletewaifu / %delwaifu*
+> Elimina un personaje de la coleccion (administracion).
+ - *%setclaimmsg / %setclaim / %delclaimmsg / %resetclaimmsg*
+> Configura o restablece el mensaje que aparece al reclamar.
+\u2570\u2500\u2500\u2500\u2500\u2500\u2500`.trim()
+const nsfwSection = `\u256d--- ${toRegionalText('NSFW')}\u2730---
+> Contenido para adultos; aparece al activar *${usedPrefix}on nsfw*.
+- *%r34 / %rule34 / %rule* + [etiqueta]
+> Busca imagenes o videos por etiqueta en Rule34 y sitios compatibles.
+- *%danbooru / %dbooru / %gelbooru / %gbooru* + [etiqueta]
+> Busca contenido por etiqueta en Booru.
+- *%xvideos / %xvsearch / %xvid* + [busqueda o enlace]
+> Busca videos o descarga uno a partir de su enlace.
+- *%xnxx / %xnxxsearch / %xnxxdl* + [busqueda o enlace]
+> Busca videos o descarga uno a partir de su enlace.
+\u2570\u2500\u2500\u2500\u2500\u2500`.trim()
+if (chat?.nsfw === true) {
+  const gachaHeading = txt.indexOf('GACHA')
+  const gachaStart = gachaHeading >= 0 ? txt.lastIndexOf('\n', gachaHeading) : -1
+  if (gachaStart >= 0) txt = `${txt.slice(0, gachaStart)}\n\n${nsfwSection}${txt.slice(gachaStart)}`
 }
-}
-removeMenuSection('ANIME')
 const requestedSection = Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
 if (requestedSection) {
 const sectionAliases = {
@@ -683,12 +717,13 @@ groups: 'GROUPS',
 mudae: 'MUDAE',
 gacha: 'GACHA',
 impostor: 'IMPOSTOR',
+nsfw: 'NSFW',
 }
 const sectionName = sectionAliases[requestedSection]
 if (!sectionName) {
 return conn.reply(
   m.chat,
-  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sticker*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor* o *${usedPrefix}menu mudae*.`,
+  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sticker*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor*, *${usedPrefix}menu mudae* o *${usedPrefix}menu nsfw* (si est? activado).`,
   m
 )
 }
@@ -729,6 +764,26 @@ ${section}`
  text: txt.replaceAll('#', usedPrefix),
  contextInfo: { mentionedJid: [userId] },
  }), { quoted: m })
+if (!requestedSection && user?.observedDevicePlatform === 'android') {
+  const buttonPages = [
+    [['Descargas', 'descargar'], ['Stickers', 'sticker'], ['Sockets', 'sockets']],
+    [['Herramientas', 'tools'], ['Diversión', 'fun'], ['Juegos', 'games']],
+    [['Perfiles', 'profiles'], ['Grupos', 'groups'], ['Impostor', 'impostor']],
+    [['Gacha', 'gacha'], ['Mudae', 'mudae']],
+  ]
+  try {
+    const { Button } = await import('@japofc/baileys')
+    for (const [index, page] of buttonPages.entries()) {
+      const menuButtons = new Button(conn)
+        .setTitle(`Secciones del menú ${index + 1}/${buttonPages.length}`)
+        .setBody('Toca una opción para abrir esa sección.')
+      for (const [label, section] of page) menuButtons.addReply(label, `joa_menu_section_${section}`)
+      await menuButtons.send(m.chat, { validate: true })
+    }
+  } catch (error) {
+    console.warn('[MENU] No se pudieron enviar los botones Android:', error?.message || error)
+  }
+}
 }
 
 handler.help = ['menu']

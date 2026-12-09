@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import youtubeDl from 'youtube-dl-exec'
 import yts from 'yt-search'
-import { downloadSong } from '../lib/youtubeDownloader.js'
+import { downloadSong, searchSong } from '../lib/youtubeDownloader.js'
+import { downloadFromRemoteProviders } from '../lib/youtubeRemoteProviders.js'
 
 const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
@@ -85,7 +86,24 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     try {
       await m.react('⏳')
       await updateYtDlp()
-      song = await downloadSong(query)
+      try {
+        song = await downloadSong(query)
+      } catch (localError) {
+        console.warn('[PLAYC] Falló yt-dlp; pruebo los proveedores del play.ts:', localError?.message || localError)
+        const found = await searchSong(query)
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'playc-remote-'))
+        try {
+          const remote = await downloadFromRemoteProviders(found, 'audio', folder)
+          song = {
+            ...found,
+            ...remote,
+            cleanup: () => fs.rm(folder, { recursive: true, force: true }),
+          }
+        } catch (error) {
+          await fs.rm(folder, { recursive: true, force: true })
+          throw error
+        }
+      }
       await conn.sendMessage(m.chat, {
         audio: { url: song.filePath },
         fileName: song.fileName,
@@ -113,7 +131,6 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 
   const isVideo = ['playv', 'play2', 'ytv', 'ytmp4', 'mp4'].includes(command)
   let tempDir
-  let cookiesConfigured = false
   try {
     await m.react('🕒')
 
@@ -121,24 +138,31 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-youtube-'))
     const youtubeCookies = await getYoutubeCookiesPath(tempDir)
-    cookiesConfigured = youtubeCookies.configured
     const runYoutube = createYoutubeRunner(makeExtractorProfiles(youtubeCookies.path), runYtDlp)
     const videoMatch = query.match(YOUTUBE_VIDEO_ID)
     const youtubeUrl = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(query)
     let result
     if (videoMatch || youtubeUrl) {
       const videoUrl = videoMatch ? `https://www.youtube.com/watch?v=${videoMatch[1]}` : (/^https?:\/\//i.test(query) ? query : `https://${query}`)
-      result = await runYoutube(videoUrl, {
-        dumpSingleJson: true,
-        skipDownload: true,
-        noPlaylist: true,
-        noWarnings: true,
-        quiet: true,
-        socketTimeout: 30,
-        retries: 2,
-        jsRuntimes: 'node',
-        remoteComponents: 'ejs:npm',
-      })
+      try {
+        result = await runYoutube(videoUrl, {
+          dumpSingleJson: true,
+          skipDownload: true,
+          noPlaylist: true,
+          noWarnings: true,
+          quiet: true,
+          socketTimeout: 30,
+          retries: 2,
+          jsRuntimes: 'node',
+          remoteComponents: 'ejs:npm',
+        })
+      } catch (error) {
+        if (!youtubeUrl) throw error
+        const search = await yts(videoUrl)
+        const found = search.videos?.find((item) => item.videoId === videoMatch?.[1]) || search.videos?.[0]
+        if (!found) throw error
+        result = found
+      }
     } else {
       const search = await yts(query)
       const found = search.videos?.[0]
@@ -175,19 +199,28 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       extractorRetries: 3,
     }
 
-    if (isVideo) {
-      await runYoutube(videoUrl, {
-        ...options,
-        format: 'best[ext=mp4][acodec!=none]/best[acodec!=none]/best',
-      })
-    } else {
-      await runYoutube(videoUrl, {
-        ...options,
-        format: 'bestaudio/best',
-        extractAudio: true,
-        audioFormat: 'mp3',
-        audioQuality: 5
-      })
+    try {
+      if (isVideo) {
+        await runYoutube(videoUrl, {
+          ...options,
+          format: 'best[ext=mp4][acodec!=none]/best[acodec!=none]/best',
+        })
+      } else {
+        await runYoutube(videoUrl, {
+          ...options,
+          format: 'bestaudio/best',
+          extractAudio: true,
+          audioFormat: 'mp3',
+          audioQuality: 5
+        })
+      }
+    } catch (localError) {
+      console.warn(`[PLAY ${isVideo ? 'VIDEO' : 'AUDIO'}] Falló yt-dlp; pruebo los proveedores del play.ts:`, localError?.message || localError)
+      const incompleteFiles = await fs.readdir(tempDir)
+      await Promise.all(incompleteFiles.filter((name) => name.startsWith('media.')).map((name) =>
+        fs.rm(path.join(tempDir, name), { force: true })
+      ))
+      await downloadFromRemoteProviders({ url: videoUrl, title: result.title }, isVideo ? 'video' : 'audio', tempDir)
     }
 
     const extension = isVideo ? '.mp4' : '.mp3'
@@ -225,10 +258,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     const detail = String(error?.stderr || error?.message || error || 'Error desconocido').trim().slice(0, 700)
     console.error(`[PLAY ${isVideo ? 'VIDEO' : 'AUDIO'}]`, detail)
     if (/sign in to confirm|not a bot|login_required|confirm you.re not a bot/i.test(detail)) {
-      const cookieHelp = cookiesConfigured
-        ? 'La cookie configurada fue rechazada o venció. Exporta una nueva cookie de YouTube en formato Netscape y actualiza YOUTUBE_COOKIES_BASE64 o YOUTUBE_COOKIES_PATH en Cafirexos.'
-        : 'YouTube está bloqueando las solicitudes desde el servidor. Configura YOUTUBE_COOKIES_BASE64 en Cafirexos con una cookie Netscape exportada desde una sesión propia de YouTube; no la pegues en GitHub ni en el chat.'
-      return conn.reply(m.chat, `YouTube pidió verificar el acceso. ${cookieHelp}`, m)
+      return conn.reply(m.chat, `yt-dlp quedó bloqueado por YouTube y fallaron los proveedores alternativos del play.ts. Detalle: ${detail}`, m)
     }
     return conn.reply(m.chat, `⚠ No pude descargar el ${isVideo ? 'video' : 'audio'} de YouTube.\n${detail}`, m)
   } finally {

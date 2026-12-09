@@ -73,12 +73,15 @@ async function loadStatus() {
     ytdlpAvailable = Boolean(data.ytdlp?.available);
     if (ytdlpAvailable) {
       dot.className = "status-dot ok";
-      text.textContent = `Node ${data.node} · yt-dlp ${data.ytdlp.version}`;
-      searchHint.textContent = "Los dos motores están disponibles. Selecciona un resultado para descargar o comparar.";
+      text.textContent = `Scraper + Node ${data.node} · yt-dlp ${data.ytdlp.version}`;
+      searchHint.textContent = "Búsqueda por scraper. Descarga con Node.js o con yt-dlp; puedes comparar ambos sobre el mismo vídeo.";
     } else {
       dot.className = "status-dot bad";
-      text.textContent = "Node disponible · falta yt-dlp";
-      searchHint.textContent = "El motor Node.js está listo. Para habilitar yt-dlp, ejecuta el instalador incluido en esta carpeta.";
+      text.textContent = "Scraper disponible · yt-dlp con error";
+      const reason = data.ytdlp?.fileExists === false
+        ? `No se encontró: ${data.ytdlp?.expectedPath || "bin/yt-dlp.exe"}`
+        : `No se pudo ejecutar: ${data.ytdlp?.error || "error sin detalle"}`;
+      searchHint.textContent = `El scraper funciona. El motor yt-dlp no está listo. ${reason} Ejecuta setup-ytdlp.ps1.`;
     }
   } catch {
     dot.className = "status-dot bad";
@@ -163,7 +166,7 @@ searchForm.addEventListener("submit", async (event) => {
     renderResults(data.items || []);
     resultCount.textContent = `${data.items.length} resultados · ${(data.searchMs / 1000).toFixed(2)} s`;
     searchHint.textContent = data.items.length
-      ? "Selecciona un resultado. Podrás bajar el audio o el vídeo con cualquiera de los dos motores."
+      ? "Búsqueda realizada por scraper. Selecciona un resultado y elige descarga Node.js o yt-dlp."
       : "No encontré resultados. Prueba con otro título o artista.";
   } catch (error) {
     resultsEl.innerHTML = `<div class="error-box">${escapeHtml(error.message)}</div>`;

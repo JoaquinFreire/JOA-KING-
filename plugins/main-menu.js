@@ -36,8 +36,8 @@ let txt = `
 > 𓃦 Descargar un archivo de MediaFire.
  ✿  *#mega • #mg* + [Link]
 > 𓃦 Descargar un archivo de MEGA.
- ✿  *#playc • #playv* + [Canción / Link]
-> 𓃦 Descargar audio (#playc) o vídeo (#playv) de YouTube.
+ ✿  *%playc • %playv* + [Canción / Link]
+> 𓃦 Descargar audio (%playc) o vídeo (%playv) de YouTube.
  ✿  *#facebook • #fb* + [Link]
 > 𓃦 Descargar un video de Facebook.
  ✿  *#twitter • #x* + [Link]
@@ -422,8 +422,8 @@ let txt = `
 > 𓃦 Cambiar la descripción del grupo.
  ✿  *#del • #delete* + {citar un mensaje}
 > 𓃦 Eliminar un mensaje.
- ✿  *#linea • #listonline*
-> 𓃦 Ver lista de usuarios en linea.
+ ✿  *%linea • %linea2*
+> 𓃦 Ver quiénes aparecen en línea según la presencia de WhatsApp (%linea) o consultar los mensajes en memoria (%linea2).
  ✿  *#gp • #infogrupo*
 > 𓃦 Ver la Informacion del grupo.
  ✿  *%add cmd <nombre> + <respuesta> • %list cmd*

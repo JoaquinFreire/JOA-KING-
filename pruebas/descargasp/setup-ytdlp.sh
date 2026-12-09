@@ -2,8 +2,10 @@
 set -eu
 
 mkdir -p bin
+target="bin/yt-dlp"
 echo "Descargando yt-dlp desde el repositorio oficial..."
-curl -L "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o "bin/yt-dlp"
-chmod +x "bin/yt-dlp"
-echo "yt-dlp instalado en bin/yt-dlp"
-echo "Puedes iniciar la aplicación con: npm start"
+curl -fL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o "$target"
+chmod +x "$target"
+echo "Probando yt-dlp..."
+"$target" --version
+echo "Instalación verificada en $target"

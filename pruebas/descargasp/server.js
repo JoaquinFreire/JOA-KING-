@@ -1,3 +1,4 @@
+
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,13 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { Ytdl, Quality, chooseFormat } from "@distube/ytdl-core";
+import { Readable, Transform } from "node:stream";
+import { Innertube, Platform } from "youtubei.js/web";
+import yts from "yt-search";
+
+Platform.shim.eval = async (data) => {
+  return new Function(data.output)();
+};
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,8 +27,20 @@ const HOST = process.env.YT_SCRAPER_HOST || "127.0.0.1";
 await mkdir(DOWNLOAD_DIR, { recursive: true });
 await mkdir(path.join(ROOT, "bin"), { recursive: true });
 
-const yt = new Ytdl({ lang: "es", country: "AR" });
 const jobs = new Map();
+let innertubePromise = null;
+
+function getInnertube() {
+  if (!innertubePromise) {
+    innertubePromise = Innertube.create({
+      lang: "es",
+      location: "AR",
+      retrieve_player: true,
+      enable_session_cache: true
+    });
+  }
+  return innertubePromise;
+}
 
 function ytdlpCommand() {
   if (process.env.YT_DLP_PATH) return process.env.YT_DLP_PATH;
@@ -55,13 +74,6 @@ function safeName(value) {
     .slice(0, 85) || "youtube-download";
 }
 
-function getThumbnail(video) {
-  const thumbnails = Array.isArray(video.thumbnails) ? video.thumbnails : [];
-  if (!thumbnails.length) return "";
-  const best = [...thumbnails].sort((a, b) => (b.width || 0) - (a.width || 0))[0];
-  return best?.url || "";
-}
-
 function publicJob(job) {
   return {
     id: job.id,
@@ -83,6 +95,18 @@ function publicJob(job) {
   };
 }
 
+function updateProgress(job, downloaded, total = 0, speedBps = 0) {
+  job.downloadedBytes = Number(downloaded) || 0;
+  job.totalBytes = Number(total) || 0;
+  job.percent = job.totalBytes > 0
+    ? Math.min(99.9, (job.downloadedBytes / job.totalBytes) * 100)
+    : null;
+
+  const elapsedSeconds = Math.max(0.25, (Date.now() - job.startedAt) / 1000);
+  job.speedBps = Number(speedBps) || job.downloadedBytes / elapsedSeconds;
+  job.elapsedMs = Date.now() - job.startedAt;
+}
+
 function unitMultiplier(unit) {
   return ({
     "b": 1,
@@ -102,66 +126,137 @@ function parseYtDlpSpeed(value) {
   return Number(match[1]) * unitMultiplier(match[2]);
 }
 
-function updateProgress(job, downloaded, total = 0, speedBps = 0) {
-  job.downloadedBytes = Number(downloaded) || 0;
-  job.totalBytes = Number(total) || 0;
-  job.percent = job.totalBytes > 0
-    ? Math.min(99.9, (job.downloadedBytes / job.totalBytes) * 100)
-    : null;
-
-  const elapsedSeconds = Math.max(0.25, (Date.now() - job.startedAt) / 1000);
-  job.speedBps = Number(speedBps) || job.downloadedBytes / elapsedSeconds;
-  job.elapsedMs = Date.now() - job.startedAt;
-}
-
 function humanError(error) {
   const message = String(error?.message || error || "Error desconocido");
   if (error?.code === "ENOENT" || /not recognized|not found/i.test(message)) {
-    return "No se encontró yt-dlp. Ejecuta setup-ytdlp.ps1 (Windows) o setup-ytdlp.sh (Linux/macOS).";
+    return `No se pudo ejecutar yt-dlp. Ruta comprobada: ${LOCAL_YTDLP}. Ejecuta setup-ytdlp.ps1 y verifica que el archivo exista.`;
   }
   if (/RATE_LIMITED|429/i.test(message)) {
     return "YouTube limitó temporalmente las solicitudes. Espera unos minutos y vuelve a intentarlo.";
   }
   if (/NO_FORMAT/i.test(message)) {
-    return "Ese método no encontró un formato compatible para este vídeo. Prueba el otro descargador.";
+    return "El motor Node.js no encontró un formato compatible para este vídeo. Prueba yt-dlp.";
   }
   return message.slice(0, 900);
 }
 
-async function downloadWithNode(job, videoId, requestedTitle) {
-  const info = await yt.getInfo(videoId);
-  const title = info.videoDetails?.title || requestedTitle || "youtube-download";
+function getThumbnail(video) {
+  if (video.thumbnail) return video.thumbnail;
+  const thumbnails = Array.isArray(video.thumbnails) ? video.thumbnails : [];
+  if (thumbnails.length) {
+    const best = [...thumbnails].sort((a, b) => (b.width || 0) - (a.width || 0)).at(0);
+    if (best?.url) return best.url;
+  }
+  return video.videoId ? `https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg` : "";
+}
+
+// Método A: búsqueda por scraping con yt-search.
+async function searchWithScraper(query) {
+  const result = await yts(query);
+  const videos = Array.isArray(result.videos) ? result.videos : [];
+
+  return videos.slice(0, 12).map((video) => {
+    const id = video.videoId || (() => {
+      const match = String(video.url || "").match(/[?&]v=([A-Za-z0-9_-]{11})/);
+      return match?.[1] || "";
+    })();
+
+    return {
+      id,
+      url: video.url || `https://www.youtube.com/watch?v=${id}`,
+      title: video.title || "Sin título",
+      channel: video.author?.name || video.author || "Canal desconocido",
+      duration: Number.isFinite(video.seconds) ? video.seconds : null,
+      views: Number.isFinite(video.views) ? video.views : null,
+      thumbnail: getThumbnail({ ...video, videoId: id }),
+      isLive: Boolean(video.live)
+    };
+  }).filter((video) => /^[A-Za-z0-9_-]{11}$/.test(video.id));
+}
+
+// Método A: descarga Node.js mediante YouTube.js (InnerTube).
+// Prueba varios clientes porque YouTube no siempre ofrece los mismos formatos a todos.
+async function downloadWithScraper(job, videoId, requestedTitle) {
+  const innertube = await getInnertube();
+  const requestedType = job.kind === "audio" ? "audio" : "video+audio";
+  const clients = ["ANDROID", "IOS", "TV", "WEB_EMBEDDED", "WEB"];
+
+  let selectedInfo = null;
+  let selectedFormat = null;
+  let selectedClient = null;
+  let lastError = null;
+
+  for (const client of clients) {
+    try {
+      const info = await innertube.getInfo(videoId, { client });
+      const format = info.chooseFormat({
+        type: requestedType,
+        quality: "best",
+        format: "any"
+      });
+
+      if (format?.itag) {
+        selectedInfo = info;
+        selectedFormat = format;
+        selectedClient = client;
+        break;
+      }
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  if (!selectedInfo || !selectedFormat) {
+    const detail = lastError?.message ? ` Último error: ${lastError.message}` : "";
+    throw new Error(
+      `YouTube.js no encontró un formato ${job.kind === "audio" ? "de solo audio" : "de vídeo con audio"} tras probar ${clients.join(", ")}.${detail}`
+    );
+  }
+
+  const title = selectedInfo.basic_info?.title || requestedTitle || "youtube-download";
   job.title = title;
 
-  const options = job.kind === "audio"
-    ? {
-        quality: Quality.HighestAudio,
-        filter: [{ hasAudio: true, hasVideo: false }]
-      }
-    : {
-        quality: Quality.Highest,
-        filter: [
-          { hasAudio: true, hasVideo: true, container: "mp4" },
-          { hasAudio: true, hasVideo: true }
-        ]
-      };
+  const mimeType = String(selectedFormat.mime_type || "").toLowerCase();
+  let extension;
 
-  const format = chooseFormat(info.formats, options);
-  const extension = job.kind === "audio"
-    ? (format.container === "mp4" ? "m4a" : (format.container || "webm"))
-    : (format.container || "mp4");
+  if (mimeType.includes("webm")) extension = "webm";
+  else if (mimeType.includes("mp4")) extension = job.kind === "audio" ? "m4a" : "mp4";
+  else if (mimeType.includes("ogg")) extension = "ogg";
+  else extension = job.kind === "audio" ? "m4a" : "mp4";
 
   const fileName = `${safeName(title)}-${videoId}-${Date.now()}.${extension}`;
   const filePath = path.join(DOWNLOAD_DIR, fileName);
-  job.formatLabel = [format.qualityLabel, format.container].filter(Boolean).join(" · ") || extension.toUpperCase();
+  const totalBytes = Number(selectedFormat.content_length) || 0;
 
-  const stream = yt.download(info, {
-    format,
-    onProgress: ({ downloaded, total }) => updateProgress(job, downloaded, total)
+  job.formatLabel = [
+    selectedFormat.quality_label || selectedFormat.audio_quality || "Mejor disponible",
+    mimeType || extension.toUpperCase(),
+    `itag ${selectedFormat.itag}`,
+    selectedClient
+  ].filter(Boolean).join(" · ");
+
+  const webStream = await selectedInfo.download({
+    itag: selectedFormat.itag,
+    type: requestedType,
+    quality: "best",
+    format: "any"
+  });
+
+  let downloadedBytes = 0;
+  const meter = new Transform({
+    transform(chunk, encoding, callback) {
+      downloadedBytes += chunk.length;
+      updateProgress(job, downloadedBytes, totalBytes);
+      callback(null, chunk);
+    }
   });
 
   try {
-    await pipeline(stream, createWriteStream(filePath));
+    await pipeline(
+      Readable.fromWeb(webStream),
+      meter,
+      createWriteStream(filePath)
+    );
   } catch (error) {
     await rm(filePath, { force: true }).catch(() => {});
     throw error;
@@ -170,13 +265,14 @@ async function downloadWithNode(job, videoId, requestedTitle) {
   return filePath;
 }
 
+// Método B: descarga directa mediante el ejecutable yt-dlp.
 async function downloadWithYtDlp(job, videoId, requestedTitle) {
   const command = ytdlpCommand();
   const prefix = `${safeName(requestedTitle)}-${videoId}-${Date.now()}`;
   const outputTemplate = path.join(DOWNLOAD_DIR, `${prefix}.%(ext)s`);
   const formatSelector = job.kind === "audio"
     ? "bestaudio/best"
-    : "best[ext=mp4]/best";
+    : "best[ext=mp4][acodec!=none]/best[acodec!=none]/best";
 
   const args = [
     "--no-warnings",
@@ -195,7 +291,7 @@ async function downloadWithYtDlp(job, videoId, requestedTitle) {
     : "Mejor vídeo con audio disponible";
 
   await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(command, args, { cwd: ROOT, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     let pending = "";
     let stderrTail = "";
 
@@ -212,18 +308,12 @@ async function downloadWithYtDlp(job, videoId, requestedTitle) {
         const speedMatch = line.match(/\bat\s+([\d.]+\s*(?:B|KiB|MiB|GiB|KB|MB|GB)\/s)/i);
         const totalMatch = line.match(/\bof\s+~?\s*([\d.]+)\s*(B|KiB|MiB|GiB|KB|MB|GB)/i);
 
-        if (percentMatch) {
-          job.percent = Math.min(99.9, Number(percentMatch[1]));
-        }
+        if (percentMatch) job.percent = Math.min(99.9, Number(percentMatch[1]));
         if (totalMatch) {
           job.totalBytes = Number(totalMatch[1]) * unitMultiplier(totalMatch[2]);
-          if (job.percent != null) {
-            job.downloadedBytes = job.totalBytes * (job.percent / 100);
-          }
+          if (job.percent != null) job.downloadedBytes = job.totalBytes * (job.percent / 100);
         }
-        if (speedMatch) {
-          job.speedBps = parseYtDlpSpeed(speedMatch[1]);
-        }
+        if (speedMatch) job.speedBps = parseYtDlpSpeed(speedMatch[1]);
         job.elapsedMs = Date.now() - job.startedAt;
       }
     });
@@ -237,9 +327,7 @@ async function downloadWithYtDlp(job, videoId, requestedTitle) {
 
   const candidates = (await readdir(DOWNLOAD_DIR))
     .filter((name) => name.startsWith(prefix) && !name.endsWith(".part"));
-  if (!candidates.length) {
-    throw new Error("yt-dlp terminó, pero no encontré el archivo descargado.");
-  }
+  if (!candidates.length) throw new Error("yt-dlp terminó, pero no encontré el archivo descargado.");
 
   const fileName = candidates.sort().at(-1);
   const filePath = path.join(DOWNLOAD_DIR, fileName);
@@ -254,7 +342,7 @@ async function runDownload(job, videoId, requestedTitle) {
   try {
     const filePath = job.engine === "ytdlp"
       ? await downloadWithYtDlp(job, videoId, requestedTitle)
-      : await downloadWithNode(job, videoId, requestedTitle);
+      : await downloadWithScraper(job, videoId, requestedTitle);
 
     const fileStats = await stat(filePath);
     job.fileName = path.basename(filePath);
@@ -277,14 +365,32 @@ async function runDownload(job, videoId, requestedTitle) {
 }
 
 async function getYtDlpStatus() {
+  const command = ytdlpCommand();
+  const isPath = path.isAbsolute(command) || command.includes("/") || command.includes("\\");
+  const fileExists = isPath ? existsSync(command) : null;
+
   try {
-    const { stdout } = await execFileAsync(ytdlpCommand(), ["--version"], {
+    const { stdout } = await execFileAsync(command, ["--version"], {
+      cwd: ROOT,
       windowsHide: true,
-      timeout: 5000
+      timeout: 10000
     });
-    return { available: true, version: stdout.trim(), local: existsSync(LOCAL_YTDLP) };
-  } catch {
-    return { available: false, version: null, local: false };
+    return {
+      available: true,
+      version: stdout.trim(),
+      path: command,
+      fileExists: fileExists ?? "PATH"
+    };
+  } catch (error) {
+    return {
+      available: false,
+      version: null,
+      path: command,
+      expectedPath: LOCAL_YTDLP,
+      fileExists,
+      errorCode: error.code || null,
+      error: String(error.message || error).slice(0, 500)
+    };
   }
 }
 
@@ -321,7 +427,8 @@ async function handle(req, res) {
     sendJson(res, 200, {
       ok: true,
       node: process.version,
-      nodeDownloader: true,
+      scraper: "yt-search",
+      nodeDownloader: "youtubei.js",
       ytdlp,
       downloadsFolder: "pruebas/descargasp/downloads"
     });
@@ -337,20 +444,10 @@ async function handle(req, res) {
 
     try {
       const started = Date.now();
-      const videos = await yt.search(query, { limit: 12 });
-      const items = videos.map((video) => ({
-        id: video.id,
-        url: video.url || `https://www.youtube.com/watch?v=${video.id}`,
-        title: video.title || "Sin título",
-        channel: video.author?.name || "Canal desconocido",
-        duration: video.lengthSeconds ?? null,
-        views: video.viewCount ?? null,
-        thumbnail: getThumbnail(video),
-        isLive: Boolean(video.isLive)
-      }));
-      sendJson(res, 200, { ok: true, items, searchMs: Date.now() - started });
+      const items = await searchWithScraper(query);
+      sendJson(res, 200, { ok: true, items, searchMs: Date.now() - started, engine: "scraper" });
     } catch (error) {
-      sendJson(res, 502, { error: humanError(error) });
+      sendJson(res, 502, { error: `El scraper no pudo buscar en YouTube: ${humanError(error)}` });
     }
     return;
   }
@@ -359,7 +456,7 @@ async function handle(req, res) {
     try {
       const body = await readJson(req);
       const videoId = String(body.id || "").trim();
-      const engine = body.engine === "ytdlp" ? "ytdlp" : "node";
+      const engine = body.engine === "ytdlp" ? "ytdlp" : "scraper";
       const kind = body.kind === "video" ? "video" : "audio";
       const title = String(body.title || "youtube-download").slice(0, 200);
 
@@ -368,11 +465,15 @@ async function handle(req, res) {
         return;
       }
 
-      if (engine === "ytdlp" && !(await getYtDlpStatus()).available) {
-        sendJson(res, 503, {
-          error: "yt-dlp no está instalado. Ejecuta setup-ytdlp.ps1 o setup-ytdlp.sh."
-        });
-        return;
+      if (engine === "ytdlp") {
+        const status = await getYtDlpStatus();
+        if (!status.available) {
+          const detail = status.fileExists === false
+            ? `No existe el ejecutable en ${status.expectedPath}.`
+            : `El ejecutable no pudo iniciarse (${status.errorCode || "error"}): ${status.error || "sin detalle"}`;
+          sendJson(res, 503, { error: `yt-dlp no está disponible. ${detail} Ejecuta setup-ytdlp.ps1.` });
+          return;
+        }
       }
 
       const jobId = randomUUID();
@@ -487,6 +588,8 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, () => {
   console.log("");
   console.log("YouTube Search + Downloader");
+  console.log(`Node: ${process.version}`);
+  console.log(`Scraper: yt-search`);
   console.log(`Abre: http://${HOST}:${PORT}`);
   console.log(`Descargas: ${DOWNLOAD_DIR}`);
   console.log("Servidor local: no está expuesto a la red.");

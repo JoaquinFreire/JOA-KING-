@@ -1,20 +1,23 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { existsSync } from 'node:fs'
 import youtubeDl from 'youtube-dl-exec'
+import yts from 'yt-search'
 
 const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
 const YOUTUBE_VIDEO_ID = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([a-zA-Z0-9_-]{11})/
-const require = createRequire(import.meta.url)
-const denoPackagePath = require.resolve('deno/package.json')
-const denoPath = path.join(path.dirname(denoPackagePath), process.platform === 'win32' ? 'deno.exe' : 'deno')
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const packagedYtDlpPath = path.join(projectRoot, 'pruebas', 'descargasp', 'bin', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
+const ytDlpPath = process.env.YT_DLP_PATH || (existsSync(packagedYtDlpPath) ? packagedYtDlpPath : youtubeDl.constants.YOUTUBE_DL_PATH)
+const runYtDlp = ytDlpPath === youtubeDl.constants.YOUTUBE_DL_PATH ? youtubeDl : youtubeDl.create(ytDlpPath)
 let ytDlpUpdatePromise
 
 const updateYtDlp = () => {
   if (!ytDlpUpdatePromise) {
-    ytDlpUpdatePromise = youtubeDl.update().catch((error) => {
+    ytDlpUpdatePromise = youtubeDl.update(ytDlpPath).catch((error) => {
       console.warn('[PLAY] No se pudo actualizar yt-dlp; sigo con la versión instalada:', error?.message || error)
     })
   }
@@ -90,30 +93,36 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-king-youtube-'))
     const youtubeCookies = await getYoutubeCookiesPath(tempDir)
     cookiesConfigured = youtubeCookies.configured
-    const runYoutube = createYoutubeRunner(makeExtractorProfiles(youtubeCookies.path))
-    await fs.access(denoPath)
-
+    const runYoutube = createYoutubeRunner(makeExtractorProfiles(youtubeCookies.path), runYtDlp)
     const videoMatch = query.match(YOUTUBE_VIDEO_ID)
     const youtubeUrl = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)\//i.test(query)
-    const source = videoMatch
-      ? `https://www.youtube.com/watch?v=${videoMatch[1]}`
-      : youtubeUrl
-        ? (/^https?:\/\//i.test(query) ? query : `https://${query}`)
-        : `ytsearch1:${query}`
-    const metadata = await runYoutube(source, {
-      jsRuntimes: `deno:${denoPath}`,
-      dumpSingleJson: true,
-      skipDownload: true,
-      noPlaylist: true,
-      noWarnings: true,
-      quiet: true,
-      socketTimeout: 30,
-      retries: 2,
-    })
-    const result = Array.isArray(metadata?.entries)
-      ? metadata.entries.find((entry) => entry?.id || entry?.webpage_url)
-      : metadata
-
+    let result
+    if (videoMatch || youtubeUrl) {
+      const videoUrl = videoMatch ? `https://www.youtube.com/watch?v=${videoMatch[1]}` : (/^https?:\/\//i.test(query) ? query : `https://${query}`)
+      result = await runYoutube(videoUrl, {
+        dumpSingleJson: true,
+        skipDownload: true,
+        noPlaylist: true,
+        noWarnings: true,
+        quiet: true,
+        socketTimeout: 30,
+        retries: 2,
+        jsRuntimes: 'node',
+        remoteComponents: 'ejs:npm',
+      })
+    } else {
+      const search = await yts(query)
+      const found = search.videos?.[0]
+      if (found) result = {
+        id: found.videoId,
+        webpage_url: found.url,
+        title: found.title,
+        duration: found.seconds,
+        duration_string: found.timestamp,
+        uploader: found.author?.name,
+        thumbnail: found.thumbnail,
+      }
+    }
     if (!result) throw new Error('YouTube no encontró resultados para esa búsqueda o enlace.')
     const videoUrl = result.webpage_url || result.original_url || result.url
     if (!videoUrl || !result.title) throw new Error('YouTube devolvió un resultado incompleto.')
@@ -124,7 +133,8 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 
     const output = path.join(tempDir, 'media.%(ext)s')
     const options = {
-      jsRuntimes: `deno:${denoPath}`,
+      jsRuntimes: 'node',
+      remoteComponents: 'ejs:npm',
       noPlaylist: true,
       noWarnings: true,
       quiet: true,
@@ -139,8 +149,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     if (isVideo) {
       await runYoutube(videoUrl, {
         ...options,
-        format: 'bestvideo[height<=360]+bestaudio/best[height<=360]/best',
-        mergeOutputFormat: 'mp4',
+        format: 'best[ext=mp4][acodec!=none]/best[acodec!=none]/best',
       })
     } else {
       await runYoutube(videoUrl, {

@@ -64,7 +64,7 @@ Los owners pueden restringir comandos por grupo con `%add rol <rol> + <comando>`
 
 Para asignar comandos que comparten nombre, especifica la acción completa: `%add rol Friend + add` habilita agregar integrantes y `%add rol Friend + add piropo` o `%add rol Friend + add chiste` seleccionan esos catálogos. Usa `%edit welcome`, `%del tv` y formas similares para identificar cada subcomando. `%list roles Friend` muestra el acceso exacto y los integrantes del rango. Las operaciones exclusivas del owner, como editar o borrar catálogos protegidos, no se pueden asignar.
 
-Por defecto, las consultas `%admins`, `%infogrupo`, `%gp`, `%online` y `%linea`, además de `%list cmd`, siguen abiertas a todos. `%ejecutar` requiere Coordinador. Los admins reales y owners pueden seguir consultando roles aunque el comando `list` se haya restringido para miembros.
+Por defecto, las consultas `%admins`, `%infogrupo`, `%gp`, `%online`, `%linea` y `%linea2`, además de `%list cmd`, siguen abiertas a todos. `%ejecutar` requiere Coordinador. Los admins reales y owners pueden seguir consultando roles aunque el comando `list` se haya restringido para miembros.
 
 ## Mudae
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import youtubeDl from 'youtube-dl-exec'
 import yts from 'yt-search'
+import { downloadSong } from '../lib/youtubeDownloader.js'
 
 const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
@@ -78,6 +79,30 @@ const getYoutubeCookiesPath = async (tempDir) => {
 
 const handler = async (m, { conn, text, usedPrefix, command }) => {
   const query = String(text || '').trim()
+  if (command === 'playc') {
+    if (!query) return conn.reply(m.chat, `Uso: *${usedPrefix}playc nombre de la canción*`, m)
+    let song
+    try {
+      await m.react('⏳')
+      song = await downloadSong(query)
+      await conn.sendMessage(m.chat, {
+        audio: { url: song.filePath },
+        fileName: song.fileName,
+        mimetype: song.mimetype,
+        ptt: false,
+      }, { quoted: m })
+      await m.react('✅')
+      console.log(`[PLAYC] ${song.title} | ${(song.elapsedMs / 1000).toFixed(2)}s | ${(song.size / 1048576).toFixed(2)} MB`)
+    } catch (error) {
+      console.error('[PLAYC ERROR]', error?.stack || error)
+      await m.react('❌').catch(() => {})
+      return conn.reply(m.chat, 'No se pudo descargar la canción. Revisa el error en la consola.', m)
+    } finally {
+      if (song) await song.cleanup().catch((error) => console.error('[PLAYC CLEANUP ERROR]', error?.stack || error))
+    }
+    return
+  }
+
   if (!query) {
     return conn.reply(m.chat, `❀ Indica una canción o un enlace de YouTube.\nEjemplos: *${usedPrefix}playc Soda Stereo De música ligera* o *${usedPrefix}playv https://youtu.be/VIDEO_ID*`, m)
   }

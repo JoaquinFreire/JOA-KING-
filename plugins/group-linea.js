@@ -3,6 +3,7 @@ import { getParticipantIds, mentionText, participantMentionJid } from '../lib/gr
 // Keep collecting after the first edit: WhatsApp can deliver group receipts
 // in separate waves, well after the first member opens the probe message.
 const MAX_RECEIPT_WAIT_MS = 5 * 60_000
+const INITIAL_RESULT_DELAY_MS = 2_000
 const EDIT_DEBOUNCE_MS = 250
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
 const isUserJid = (jid) => typeof jid === 'string' && /^.+@(?:s\.whatsapp\.net|lid|hosted|hosted\.lid)$/.test(jid)
@@ -56,12 +57,15 @@ const handler = async (m, { conn, participants = [], groupMetadata }) => {
   const participantLookup = makeParticipantLookup(groupParticipants, addressingMode)
   const resolveMentionJid = createResolver(participantLookup)
   const senderAliases = [m.sender, m.key?.participant, m.key?.senderPn].filter(Boolean)
-  const requesterJid = senderAliases.map(resolveMentionJid).find(Boolean) || null
+  const requesterJid = senderAliases
+    .map((jid) => resolveMentionJid(jid) || (isUserJid(jid) ? jid : null))
+    .find(Boolean) || null
   const readers = new Map()
   const pendingReceipts = []
   let messageKey
   let closed = false
   let editTimer
+  let initialEditTimer
   let expiryTimer
 
   const editMessage = async () => {
@@ -96,7 +100,9 @@ const handler = async (m, { conn, participants = [], groupMetadata }) => {
       if (!reader) continue
       const botAliases = [conn.user?.jid, conn.user?.lid].filter(Boolean).map(normalizeJid)
       if (botAliases.includes(normalizeJid(reader))) continue
-      readers.set(normalizeJid(readerJid), reader)
+      // Store by the resolved mention JID so PN/LID aliases for one person
+      // do not show up as duplicate readers.
+      readers.set(normalizeJid(reader), reader)
       scheduleEdit()
     }
   }
@@ -111,8 +117,14 @@ const handler = async (m, { conn, participants = [], groupMetadata }) => {
 
     if (pendingReceipts.length) handleReceipt(pendingReceipts.splice(0))
 
+    // Publish the first useful snapshot quickly, then keep updating as
+    // WhatsApp delivers the remaining read receipts.
+    initialEditTimer = setTimeout(() => { void editMessage() }, INITIAL_RESULT_DELAY_MS)
+    initialEditTimer.unref?.()
+
     expiryTimer = setTimeout(() => {
       closed = true
+      if (initialEditTimer) clearTimeout(initialEditTimer)
       if (editTimer) clearTimeout(editTimer)
       void editMessage().finally(() => conn.ev.off('message-receipt.update', handleReceipt))
     }, MAX_RECEIPT_WAIT_MS)
@@ -120,6 +132,7 @@ const handler = async (m, { conn, participants = [], groupMetadata }) => {
     return sent
   } catch (error) {
     closed = true
+    if (initialEditTimer) clearTimeout(initialEditTimer)
     if (editTimer) clearTimeout(editTimer)
     if (expiryTimer) clearTimeout(expiryTimer)
     conn.ev.off('message-receipt.update', handleReceipt)

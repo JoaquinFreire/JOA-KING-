@@ -9,6 +9,45 @@ const USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/13
 const REQUEST_HEADERS = { 'user-agent': USER_AGENT, 'accept-language': 'es-AR,es;q=0.9,en;q=0.5' }
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024
 let busy = false
+let cookieCacheValue
+let cookieCache = []
+
+function cookiesForUrl(urlValue) {
+  const source = String(process.env.YOUTUBE_SCRAPER_COOKIES_BASE64 || '').trim()
+  if (!source) return ''
+  if (source !== cookieCacheValue) {
+    try {
+      const parsed = JSON.parse(Buffer.from(source, 'base64').toString('utf8'))
+      if (!Array.isArray(parsed)) throw new Error('La lista de cookies no es un array.')
+      cookieCache = parsed.filter((cookie) => cookie?.name && typeof cookie.value === 'string' && cookie.domain)
+      cookieCacheValue = source
+    } catch {
+      throw new Error('No pude leer YOUTUBE_SCRAPER_COOKIES_BASE64 desde .env.')
+    }
+  }
+
+  const url = new URL(urlValue)
+  const now = Date.now() / 1000
+  const matching = cookieCache.filter((cookie) => {
+    const domain = String(cookie.domain).replace(/^\./, '').toLowerCase()
+    const host = url.hostname.toLowerCase()
+    const domainMatches = cookie.hostOnly ? host === domain : host === domain || host.endsWith(`.${domain}`)
+    const cookiePath = String(cookie.path || '/')
+    const pathMatches = url.pathname === cookiePath || url.pathname.startsWith(cookiePath.endsWith('/') ? cookiePath : `${cookiePath}/`)
+    const secureMatches = !cookie.secure || url.protocol === 'https:'
+    const expires = Number(cookie.expirationDate || 0)
+    const unexpired = !expires || expires <= 0 || expires > now
+    return domainMatches && pathMatches && secureMatches && unexpired
+  })
+  return matching.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ')
+}
+
+function requestHeadersFor(url) {
+  const headers = { ...REQUEST_HEADERS }
+  const cookie = cookiesForUrl(url)
+  if (cookie) headers.cookie = cookie
+  return headers
+}
 
 const json = (response, status, body) => {
   response.writeHead(status, {
@@ -48,7 +87,7 @@ function extractJsonAssignment(html, name) {
 }
 
 async function fetchYoutubePage(url) {
-  const response = await fetch(url, { headers: REQUEST_HEADERS, signal: AbortSignal.timeout(20_000) })
+  const response = await fetch(url, { headers: requestHeadersFor(url), signal: AbortSignal.timeout(20_000) })
   if (!response.ok) throw new Error(`YouTube respondió HTTP ${response.status}.`)
   const finalUrl = new URL(response.url)
   if (finalUrl.hostname !== 'www.youtube.com') throw new Error(`YouTube redirigió a ${finalUrl.hostname}.`)
@@ -131,6 +170,7 @@ function publicFormat(format) {
     quality: format.qualityLabel || format.audioQuality || '',
     bitrate: Number(format.bitrate || format.averageBitrate || 0),
     direct: Boolean(format.url),
+    requiresSignature: Boolean(format.signatureCipher || format.cipher),
     extension: extensionFor(format),
   }
 }
@@ -168,7 +208,7 @@ async function saveDirectFormat(format, folder) {
   if (url.protocol !== 'https:' || !(url.hostname === 'googlevideo.com' || url.hostname.endsWith('.googlevideo.com'))) {
     throw new Error('YouTube devolvió una URL multimedia de un origen no admitido.')
   }
-  const response = await fetch(url, { headers: REQUEST_HEADERS, redirect: 'error', signal: AbortSignal.timeout(90_000) })
+  const response = await fetch(url, { headers: requestHeadersFor(url), redirect: 'error', signal: AbortSignal.timeout(90_000) })
   if (!response.ok || !response.body) throw new Error(`El servidor multimedia respondió HTTP ${response.status}.`)
 
   const declaredSize = Number(response.headers.get('content-length'))
@@ -230,7 +270,7 @@ el('go').onclick=async()=>{el('buttons').replaceChildren();el('link').textConten
 async function streamFormatToResponse(format, response) {
   const url = new URL(format.url)
   if (url.protocol !== 'https:' || !(url.hostname === 'googlevideo.com' || url.hostname.endsWith('.googlevideo.com'))) throw new Error('Origen multimedia no admitido.')
-  const upstream = await fetch(url, { headers: REQUEST_HEADERS, redirect: 'error', signal: AbortSignal.timeout(90_000) })
+  const upstream = await fetch(url, { headers: requestHeadersFor(url), redirect: 'error', signal: AbortSignal.timeout(90_000) })
   if (!upstream.ok || !upstream.body) throw new Error(`Servidor multimedia HTTP ${upstream.status}.`)
   const sizeLimit = new Transform({
     transform(chunk, encoding, callback) {

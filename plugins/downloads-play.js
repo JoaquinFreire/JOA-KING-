@@ -94,7 +94,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       await m.react('✅')
       console.log(`[PLAYC] ${song.title} | ${(song.elapsedMs / 1000).toFixed(2)}s | ${(song.size / 1048576).toFixed(2)} MB`)
     } catch (error) {
-      console.error('[PLAYC ERROR]', error?.stack || error)
+      console.error('[PLAYC ERROR]', error)
       await m.react('❌').catch(() => {})
       return conn.reply(m.chat, 'No se pudo descargar la canción. Revisa el error en la consola.', m)
     } finally {

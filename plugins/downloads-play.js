@@ -95,8 +95,11 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       console.log(`[PLAYC] ${song.title} | ${(song.elapsedMs / 1000).toFixed(2)}s | ${(song.size / 1048576).toFixed(2)} MB`)
     } catch (error) {
       console.error('[PLAYC ERROR]', error)
-      await m.react('❌').catch(() => {})
-      return conn.reply(m.chat, 'No se pudo descargar la canción. Revisa el error en la consola.', m)
+      await m.react('\u274C').catch(() => {})
+      if (/sign in to confirm|not a bot|login_required|confirm you.re not a bot/i.test(String(error?.message || error))) {
+        return conn.reply(m.chat, 'YouTube rechazo las descargas anonimas desde la IP de Cafirexos. Para que yt-dlp lo intente con una sesion autorizada, configura YOUTUBE_COOKIES_BASE64 (cookies.txt Netscape) o YOUTUBE_COOKIES_PATH como secreto en el hosting. No pegues las cookies en el chat. Si YouTube sigue rechazando la cookie, hay que renovar la sesion o usar una IP que YouTube permita.', m)
+      }
+      return conn.reply(m.chat, 'No se pudo descargar la cancion. Revisa el error en la consola.', m)
     } finally {
       if (song) await song.cleanup().catch((error) => console.error('[PLAYC CLEANUP ERROR]', error?.stack || error))
     }

@@ -3,7 +3,7 @@ import { getParticipantIds, mentionText, participantMentionJid } from '../lib/gr
 const MAX_RECEIPT_WAIT_MS = 60_000
 const EDIT_DEBOUNCE_MS = 250
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
-const isUserJid = (jid) => typeof jid === 'string' && /^.+@(?:s\.whatsapp\.net|lid)$/.test(jid)
+const isUserJid = (jid) => typeof jid === 'string' && /^.+@(?:s\.whatsapp\.net|lid|hosted|hosted\.lid)$/.test(jid)
 
 const makeParticipantLookup = (participants, addressingMode) => {
   const lookup = new Map()
@@ -18,7 +18,7 @@ const makeParticipantLookup = (participants, addressingMode) => {
 const createResolver = (participantLookup) => (jid) => {
   const normalized = normalizeJid(jid)
   if (participantLookup.has(normalized)) return participantLookup.get(normalized)
-  if (normalized.endsWith('@lid')) {
+  if (normalized.endsWith('@lid') || normalized.endsWith('@hosted.lid')) {
     const pnJid = global.lidResolver?.getUserInfo?.(normalized.split('@')[0])?.jid
     if (pnJid && participantLookup.has(normalizeJid(pnJid))) return participantLookup.get(normalizeJid(pnJid))
   }
@@ -84,7 +84,9 @@ const handler = async (m, { conn, participants = [], groupMetadata }) => {
         if (pendingReceipts.length > 100) pendingReceipts.shift()
         continue
       }
-      if (closed || normalizeJid(key?.remoteJid) !== normalizeJid(groupId) || key?.id !== messageKey.id) continue
+      // Baileys assigns globally unique message IDs. Match on the ID so
+      // alternate group JID forms (PN/LID) do not discard a valid receipt.
+      if (closed || key?.id !== messageKey.id) continue
       const readerJid = receipt?.userJid || key?.participant
       if (!(Number(receipt?.readTimestamp) > 0) || !isUserJid(readerJid)) continue
 
@@ -92,7 +94,7 @@ const handler = async (m, { conn, participants = [], groupMetadata }) => {
       if (!reader) continue
       const botAliases = [conn.user?.jid, conn.user?.lid].filter(Boolean).map(normalizeJid)
       if (botAliases.includes(normalizeJid(reader))) continue
-      readers.set(normalizeJid(reader), reader)
+      readers.set(normalizeJid(readerJid), reader)
       scheduleEdit()
     }
   }

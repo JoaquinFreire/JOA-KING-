@@ -84,6 +84,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     let song
     try {
       await m.react('⏳')
+      await updateYtDlp()
       song = await downloadSong(query)
       await conn.sendMessage(m.chat, {
         audio: { url: song.filePath },

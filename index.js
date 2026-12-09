@@ -33,6 +33,7 @@ const phoneUtil = PhoneNumberUtil.getInstance()
 const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, makeCacheableSignalKeyStore, jidNormalizedUser } = baileys
 import { format } from 'util'
 import { createServer } from 'http'
+import { youtubeRequest } from './youtube-scraper.mjs'
 import { createInterface } from 'node:readline/promises'
 import crypto from 'crypto'
 import NodeCache from 'node-cache'
@@ -193,6 +194,9 @@ const mudaeAdminRequest = async (request, response, requestUrl) => {
 
 const webRequestHandler = async (request, response) => {
 	const requestUrl = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
+	if (requestUrl.pathname === '/youtube' || requestUrl.pathname.startsWith('/youtube/api/')) {
+		return youtubeRequest(request, response, requestUrl)
+	}
 	const authorized = pairingSecret && requestUrl.searchParams.get('key') === pairingSecret
 	if (requestUrl.pathname === '/mudae-admin' || requestUrl.pathname.startsWith('/mudae-admin/media/') || requestUrl.pathname.startsWith('/api/mudae-admin/')) {
 		return mudaeAdminRequest(request, response, requestUrl)

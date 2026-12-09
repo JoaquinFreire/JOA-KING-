@@ -1,0 +1,84 @@
+import { timingSafeEqual } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+const headers = { 'user-agent': UA, 'accept-language': 'es-AR,es;q=0.9,en;q=0.5' };
+let busy = false;
+const json = (res, status, body) => { res.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}); res.end(JSON.stringify(body)); };
+function authorized(req) {
+  const expected = Buffer.from(process.env.YOUTUBE_SCRAPER_TOKEN || '');
+  const actual = Buffer.from(String(req.headers['x-scraper-token'] || ''));
+  return expected.length >= 20 && expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+function extract(html, name) {
+  const m = new RegExp('(?:var\\s+)?' + name + '\\s*=\\s*').exec(html);
+  if (!m) throw new Error('YouTube no devolvió ' + name);
+  const start = m.index + m[0].length;
+  let depth=0, quoted=false, escaped=false;
+  for(let i=start;i<html.length;i++) {
+    const c=html[i];
+    if(quoted){ if(escaped) escaped=false; else if(c==='\\') escaped=true; else if(c==='"') quoted=false; continue; }
+    if(c==='"') quoted=true;
+    else if(c==='{') depth++;
+    else if(c==='}' && --depth===0) return JSON.parse(html.slice(start,i+1));
+  }
+  throw new Error('JSON incompleto');
+}
+async function page(url) {
+  const r=await fetch(url,{headers,signal:AbortSignal.timeout(15000)});
+  if(!r.ok) throw new Error('YouTube HTTP '+r.status);
+  if(new URL(r.url).hostname !== 'www.youtube.com') throw new Error('YouTube redirigió a '+new URL(r.url).hostname);
+  return r.text();
+}
+function firstVideo(x) {
+  if(!x || typeof x!=='object') return null;
+  if(x.videoRenderer && /^[\w-]{11}$/.test(x.videoRenderer.videoId || '')) return x.videoRenderer;
+  for(const v of Object.values(x)){const r=firstVideo(v);if(r)return r;}
+  return null;
+}
+const text = x => x?.simpleText || x?.runs?.map(r=>r.text).join('') || '';
+async function search(q){
+  const data=extract(await page('https://www.youtube.com/results?search_query='+encodeURIComponent(q)),'ytInitialData');
+  const v=firstVideo(data.contents?.twoColumnSearchResultsRenderer?.primaryContents || data.contents);
+  if(!v) throw new Error('No se encontró un resultado de vídeo');
+  return {id:v.videoId,title:text(v.title),channel:text(v.ownerText),duration:text(v.lengthText),url:'https://www.youtube.com/watch?v='+v.videoId};
+}
+async function inspect(id){
+  const p=extract(await page('https://www.youtube.com/watch?v='+id),'ytInitialPlayerResponse');
+  const formats=[...(p.streamingData?.formats||[]),...(p.streamingData?.adaptiveFormats||[])];
+  return {status:p.playabilityStatus?.status,reason:p.playabilityStatus?.reason||null,formats};
+}
+function kind(f){return f.mimeType?.startsWith('audio/')?'audio':f.mimeType?.startsWith('video/') && f.audioQuality?'video':null;}
+const HTML = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>JOA-KING · YouTube</title><style>body{font:16px system-ui;background:#151515;color:#eee;max-width:720px;margin:40px auto;padding:16px}input,button{font:inherit;padding:10px;margin:5px 0}input{width:95%}button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#9cf}</style><h1>YouTube scraper</h1><input id="token" type="password" placeholder="Token privado del scraper"><input id="q" placeholder="Buscar vídeo"><button id="go">Buscar primer vídeo</button><p id="status"></p><a id="link" target="_blank" rel="noopener"></a><p id="buttons"></p><pre id="info"></pre><script>
+const el=id=>document.getElementById(id); let video;
+async function api(path){const r=await fetch(path,{headers:{'x-scraper-token':el('token').value}});return r;}
+el('go').onclick=async()=>{el('buttons').replaceChildren();el('link').textContent='';el('link').removeAttribute('href');el('info').textContent='';el('status').textContent='Buscando…';try{let r=await api('/youtube/api/search?q='+encodeURIComponent(el('q').value));video=await r.json();if(!r.ok)throw Error(video.error);el('link').href=video.url;el('link').textContent=video.title;el('status').textContent=video.channel+' · '+video.duration;r=await api('/youtube/api/formats?id='+video.id);const d=await r.json();el('info').textContent=JSON.stringify(d,null,2);if(!r.ok)throw Error(d.error);for(const f of d.formats.filter(x=>x.direct&&x.kind)){const b=document.createElement('button');b.textContent='Descargar '+f.kind+' '+(f.quality||f.mime);b.onclick=async()=>{if(!confirm('¿Tienes autorización para descargar este contenido?'))return;b.disabled=true;try{const r=await api('/youtube/api/download?id='+video.id+'&itag='+f.itag);if(!r.ok)throw Error((await r.json()).error);const u=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=u;a.download=video.id+'.'+f.extension;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}catch(e){el('status').textContent=e.message;}finally{b.disabled=false;}};el('buttons').append(b);}}catch(e){el('status').textContent=e.message;}};
+</script></html>`;
+export async function youtubeRequest(req,res,url){
+  if(req.method!=='GET') return json(res,405,{error:'Método no permitido'});
+  if(url.pathname==='/youtube'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(HTML);}
+  if(!authorized(req))return json(res,401,{error:'Token incorrecto o YOUTUBE_SCRAPER_TOKEN no configurado'});
+  if(busy)return json(res,429,{error:'Hay otra petición en curso'});
+  busy=true;
+  try{
+    if(url.pathname==='/youtube/api/search'){
+      const q=(url.searchParams.get('q')||'').trim();if(q.length<2||q.length>200)return json(res,400,{error:'Consulta inválida'});
+      return json(res,200,await search(q));
+    }
+    const id=url.searchParams.get('id')||'';if(!/^[\w-]{11}$/.test(id))return json(res,400,{error:'ID inválido'});
+    const p=await inspect(id);
+    if(url.pathname==='/youtube/api/formats')return json(res,200,{status:p.status,reason:p.reason,formats:p.formats.map(f=>({itag:f.itag,mime:f.mimeType,kind:kind(f),quality:f.qualityLabel||f.audioQuality,direct:!!f.url,extension:f.mimeType?.includes('webm')?'webm':kind(f)==='audio'?'m4a':'mp4'}))});
+    if(url.pathname!=='/youtube/api/download')return json(res,404,{error:'Ruta desconocida'});
+    const f=p.formats.find(f=>String(f.itag)===url.searchParams.get('itag') && kind(f));
+    if(!f?.url)return json(res,422,{error:'No hay URL directa disponible para este formato'});
+    const u=new URL(f.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.googlevideo.com'))throw Error('Origen multimedia no admitido');
+    const r=await fetch(u,{headers,redirect:'error',signal:AbortSignal.timeout(90000)});
+    if(!r.ok||!r.body)throw Error('Servidor multimedia HTTP '+r.status);
+    const max=50*1024*1024, size=Number(r.headers.get('content-length'));
+    if(!size||size>max){await r.body.cancel();return json(res,413,{error:'Tamaño desconocido o superior a 50 MB'});}
+    const ext=f.mimeType?.includes('webm')?'webm':kind(f)==='audio'?'m4a':'mp4';
+    res.writeHead(200,{'content-type':'application/octet-stream','content-length':size,'content-disposition':`attachment; filename="${id}.${ext}"`,'cache-control':'no-store'});
+    await pipeline(Readable.fromWeb(r.body),res);
+  }catch(e){if(!res.headersSent)json(res,502,{error:e.message});else res.destroy();}finally{busy=false;}
+}

@@ -7,6 +7,7 @@ import youtubeDl from 'youtube-dl-exec'
 import yts from 'yt-search'
 import { searchSong } from '../lib/youtubeDownloader.js'
 import { downloadFromRemoteProviders } from '../lib/youtubeRemoteProviders.js'
+import { downloadYouTubeMedia } from '../youtube-scraper.mjs'
 
 const MAX_DURATION_SECONDS = 30 * 60
 const MAX_FILE_SIZE = '49M'
@@ -115,6 +116,44 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
       return conn.reply(m.chat, 'No se pudo descargar la cancion. Revisa el error en la consola.', m)
     } finally {
       if (song) await song.cleanup().catch((error) => console.error('[PLAYC CLEANUP ERROR]', error?.stack || error))
+    }
+    return
+  }
+
+  if (command === 'playc2' || command === 'playv2') {
+    const isVideo = command === 'playv2'
+    if (!query) return conn.reply(m.chat, `Uso: *${usedPrefix}${command} nombre o enlace de YouTube*`, m)
+    let tempDir
+    try {
+      await m.react('⏳')
+      tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `joa-${command}-`))
+      const media = await downloadYouTubeMedia(query, isVideo ? 'video' : 'audio', tempDir)
+      const title = safeFilename(media.title)
+      const details = `*${media.title}*\nCanal: ${media.channel || 'Desconocido'}\n${media.url}`
+      if (isVideo) {
+        await conn.sendMessage(m.chat, {
+          video: { url: media.filePath },
+          fileName: `${title}.${media.extension}`,
+          caption: details,
+          mimetype: media.mimetype,
+        }, { quoted: m })
+      } else {
+        await conn.sendMessage(m.chat, {
+          audio: { url: media.filePath },
+          fileName: `${title}.${media.extension}`,
+          mimetype: media.mimetype,
+          ptt: false,
+        }, { quoted: m })
+        await conn.reply(m.chat, details, m)
+      }
+      await m.react('✅')
+      console.log(`[${command.toUpperCase()}] ${media.title} | ${media.format.mime} | ${(media.size / 1048576).toFixed(2)} MB`)
+    } catch (error) {
+      console.error(`[${command.toUpperCase()} ERROR]`, error?.stack || error)
+      await m.react('❌').catch(() => {})
+      return conn.reply(m.chat, `El scraper de YouTube no pudo descargar el ${isVideo ? 'video' : 'audio'}: ${String(error?.message || error).slice(0, 900)}`, m)
+    } finally {
+      if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch((error) => console.error(`[${command.toUpperCase()} CLEANUP ERROR]`, error))
     }
     return
   }
@@ -280,6 +319,7 @@ const formatDuration = (value) => {
 
 handler.command = handler.help = [
   'playc', 'playv',
+  'playc2', 'playv2',
   'play', 'yta', 'ytmp3', 'playaudio',
   'play2', 'ytv', 'ytmp4', 'mp4'
 ]

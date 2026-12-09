@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>YouTube Search + Downloader</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark">YT</span>
+        <span>
+          <strong>YT Downloader Lab</strong>
+          <small>Buscador y comparador de velocidad</small>
+        </span>
+      </a>
+      <div class="status-wrap">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Comprobando motores...</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow">YOUTUBE · NODE.JS · YT-DLP</div>
+        <h1>Busca una canción.<br><span>Descárgala a tu manera.</span></h1>
+        <p>Busca vídeos, elige audio o vídeo y compara cuánto tarda cada descargador con el mismo resultado.</p>
+
+        <form id="searchForm" class="searchbar">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="Escribe el nombre de una canción o artista..." autocomplete="off" required minlength="2">
+          <button id="searchButton" type="submit">Buscar</button>
+        </form>
+        <div class="helper-line" id="searchHint">La búsqueda utiliza el motor Node.js. Luego podrás descargar con Node.js o yt-dlp.</div>
+      </section>
+
+      <section id="resultsSection" class="section hidden">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">RESULTADOS</div>
+            <h2>Elige un vídeo</h2>
+          </div>
+          <span id="resultCount" class="muted"></span>
+        </div>
+        <div id="results" class="results-grid"></div>
+      </section>
+
+      <section id="selectedSection" class="section selected-section hidden">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">SELECCIÓN</div>
+            <h2>Configura la descarga</h2>
+          </div>
+          <a id="youtubeLink" class="text-link" href="#" target="_blank" rel="noopener">Abrir en YouTube ↗</a>
+        </div>
+
+        <div id="selectedVideo" class="selected-video"></div>
+
+        <div class="download-controls">
+          <div class="control-group">
+            <label>¿Qué quieres descargar?</label>
+            <div class="segmented">
+              <button class="segment active" type="button" data-kind="audio">♫ Audio</button>
+              <button class="segment" type="button" data-kind="video">▣ Vídeo</button>
+            </div>
+          </div>
+
+          <div class="engine-actions">
+            <button id="downloadNode" class="action-button node-button" type="button">
+              <span>Descargar con Node.js</span>
+              <small>Motor JavaScript</small>
+            </button>
+            <button id="downloadYtdlp" class="action-button ytdlp-button" type="button">
+              <span>Descargar con yt-dlp</span>
+              <small>Motor externo</small>
+            </button>
+            <button id="compareButton" class="compare-button" type="button">
+              Comparar velocidad
+              <small>Ejecuta ambos en secuencia</small>
+            </button>
+          </div>
+          <p class="format-note">Se conserva el formato disponible en YouTube. El audio puede guardarse como M4A o WEBM; el vídeo prioriza MP4. No se recodifica el archivo.</p>
+        </div>
+      </section>
+
+      <section id="progressSection" class="section progress-section hidden">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">DESCARGA EN CURSO</div>
+            <h2 id="progressTitle">Preparando...</h2>
+          </div>
+          <span id="progressPercent" class="progress-percent">0%</span>
+        </div>
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+        <div class="progress-meta">
+          <span id="progressStatus">Conectando...</span>
+          <span id="progressSpeed">-- MB/s</span>
+        </div>
+      </section>
+
+      <section id="downloadResultSection" class="section hidden">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">DESCARGA TERMINADA</div>
+            <h2>Archivo listo</h2>
+          </div>
+        </div>
+        <div id="downloadResult"></div>
+      </section>
+
+      <section id="comparisonSection" class="section hidden">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">BENCHMARK</div>
+            <h2>Comparación de velocidad</h2>
+          </div>
+          <span class="muted">Mismo vídeo · misma modalidad</span>
+        </div>
+        <div id="comparisonResults"></div>
+        <p class="format-note">La comparación mide el tiempo total de cada método y su velocidad media. Si los motores eligen formatos o tamaños distintos, no es una prueba de laboratorio perfectamente equivalente: revisa también el tamaño y la extensión.</p>
+      </section>
+
+      <section class="footnote">
+        <strong>Nota:</strong> úsalo para descargar contenido propio, de dominio público o para el que tengas autorización. Respeta los derechos de autor y las condiciones de YouTube.
+      </section>
+    </main>
+
+    <footer>
+      <span>YT Downloader Lab</span>
+      <span>Procesamiento local · Archivos en <code>downloads/</code></span>
+    </footer>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

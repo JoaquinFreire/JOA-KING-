@@ -7,22 +7,18 @@ const handler = async (m, { conn, text, participants, groupMetadata, command }) 
   if (!groupMembers.length) return conn.reply(m.chat, 'No pude obtener la lista de participantes del grupo.', m)
 
   const mentions = [...new Set(groupMembers
-    .filter((member) => {
-      const observed = observedParticipantDevicePlatform(member)
-      return platform === 'ios' ? observed === 'ios' || !observed : observed === 'android'
-    })
+    .filter((member) => observedParticipantDevicePlatform(member) === platform)
     .map((member) => participantMentionJid(member, groupMetadata?.addressingMode))
     .filter(Boolean))]
 
+  const label = platform === 'ios' ? 'iPhone/iOS' : 'Android'
   if (!mentions.length) {
-    const label = platform === 'ios' ? 'iPhone/iOS' : 'Android'
-    return conn.reply(m.chat, `No hay integrantes para mencionar como *${label}*. Baileys clasifica iPhone y Android a partir del ID de los mensajes recibidos; los no identificados se presumen iPhone.`, m)
+    return conn.reply(m.chat, `No hay integrantes con dispositivo ${label} detectado.`, m)
   }
 
-  const label = platform === 'ios' ? 'iPhone/iOS' : 'Android'
   const note = String(text || '').trim()
   return conn.sendMessage(m.chat, {
-    text: [`📱 *${label} del grupo (${mentions.length})*`, note, mentions.map(mentionText).join(' ')].filter(Boolean).join('\n\n'),
+    text: [`📱 *${label} del grupo (${mentions.length})*`, note, mentions.map((jid, index) => `${index + 1}. ${mentionText(jid)}`).join('\n')].filter(Boolean).join('\n\n'),
     mentions,
   }, { quoted: m })
 }

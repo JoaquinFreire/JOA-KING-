@@ -1705,10 +1705,17 @@ const savePendingCharacterImage = async (state, pendingId, uploaded, contributor
       const catalog = await loadCatalog()
       const pending = catalog.pendingImageCharacters.find((character) => character.id === pendingId)
       if (!pending) throw new Error('Ese personaje ya recibió una imagen.')
-      if (catalog.characters.some((character) =>
-        normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(pending.name)
-      )) throw new Error('Ya hay otro personaje con ese nombre en el catálogo.')
+      const existingWithoutImage = catalog.characters.find((character) =>
+        makeCharacterIdentity(character.album, character.name) === makeCharacterIdentity(pending.album, pending.name) &&
+        !character.imageUrl && !character.localMediaPath
+      )
+      const duplicateWithImage = catalog.characters.find((character) =>
+        makeCharacterIdentity(character.album, character.name) === makeCharacterIdentity(pending.album, pending.name) &&
+        character.id !== existingWithoutImage?.id
+      )
+      if (duplicateWithImage) throw new Error('Ya hay otro personaje con ese nombre y album en el catalogo.')
       savedCharacter = normalizeCatalogCharacter({
+        ...(existingWithoutImage || {}),
         ...pending,
         imageUrl: uploaded.imageUrl,
         cloudinaryPublicId: uploaded.cloudinaryPublicId,
@@ -1717,7 +1724,12 @@ const savePendingCharacterImage = async (state, pendingId, uploaded, contributor
         isGift: false,
         imageAddedBy: contributor,
       })
-      catalog.characters.push(savedCharacter)
+      if (existingWithoutImage) {
+        const existingIndex = catalog.characters.findIndex((character) => character.id === existingWithoutImage.id)
+        catalog.characters[existingIndex] = savedCharacter
+      } else {
+        catalog.characters.push(savedCharacter)
+      }
       catalog.pendingImageCharacters = catalog.pendingImageCharacters.filter((character) => character.id !== pendingId)
       await saveCatalog(catalog)
       catalogSaved = true
@@ -4820,8 +4832,15 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         try {
           await withCatalogLock(async () => {
             const lockedCatalog = await loadCatalog()
+            const pendingImage = lockedCatalog.pendingImageCharacters.find((item) =>
+              makeCharacterIdentity(item.album, item.name) === makeCharacterIdentity(album, character.name)
+            )
             if (lockedCatalog.characters.some((item) => normalizeMudaeIdentity(item.name) === identity)) {
               throw new Error('Ya existe un personaje con ese nombre en el catalogo global.')
+            }
+            if (pendingImage) {
+              character.id = pendingImage.id
+              lockedCatalog.pendingImageCharacters = lockedCatalog.pendingImageCharacters.filter((item) => item.id !== pendingImage.id)
             }
             lockedCatalog.characters.push(normalizeCatalogCharacter(character))
             addCatalogAlbum(lockedCatalog, album)
@@ -4989,16 +5008,27 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const current = await loadState(m.chat)
       const catalog = await loadCatalog()
       const identity = makeCharacterIdentity(parts[0], parts[1])
-      const matchingCharacters = catalog.characters.filter((item) =>
-        makeCharacterIdentity(item.album, item.name) === identity
-      )
-      const matchingPending = catalog.pendingImageCharacters.filter((item) =>
-        makeCharacterIdentity(item.album, item.name) === identity
-      )
-      if (matchingCharacters.length + matchingPending.length > 1) {
-        return conn.reply(m.chat, 'Hay personajes duplicados con ese álbum y nombre; no eliminé ninguno para preservar los datos.', m)
+      const matches = [
+        ...catalog.characters.filter((item) => makeCharacterIdentity(item.album, item.name) === identity)
+          .map((item) => ({ item, pending: false, hasImage: Boolean(item.imageUrl || item.localMediaPath) })),
+        ...catalog.pendingImageCharacters.filter((item) => makeCharacterIdentity(item.album, item.name) === identity)
+          .map((item) => ({ item, pending: true, hasImage: false })),
+      ]
+      if (!matches.length) return conn.reply(m.chat, 'No encontre ese personaje en este grupo.', m)
+      const withoutImages = matches.filter((match) => !match.hasImage)
+      let candidates = withoutImages.length ? withoutImages : matches
+      if (!withoutImages.length) {
+        const lowestValue = Math.min(...candidates.map(({ item }) => Number.isFinite(Number(item.value)) ? Number(item.value) : Infinity))
+        candidates = candidates.filter(({ item }) => (Number.isFinite(Number(item.value)) ? Number(item.value) : Infinity) === lowestValue)
       }
-      const pending = matchingPending[0]
+      const dated = candidates.map((match) => ({ ...match, timestamp: Number(match.item.addedAt || match.item.createdAt || 0) }))
+      const knownTimes = dated.filter((match) => match.timestamp > 0)
+      if (knownTimes.length && knownTimes.length === dated.length) {
+        const latest = Math.max(...knownTimes.map((match) => match.timestamp))
+        candidates = knownTimes.filter((match) => match.timestamp === latest)
+      }
+      const selected = candidates[Math.floor(Math.random() * candidates.length)]
+      const pending = selected.pending ? selected.item : null
       if (pending) {
         await withCatalogLock(async () => {
           const lockedCatalog = await loadCatalog()
@@ -5009,8 +5039,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         await saveState(current)
         return conn.reply(m.chat, `🗑️ *PERSONAJE ELIMINADO DEL CATÁLOGO GLOBAL*\n🎴 *${pending.name}* — ${pending.album} (sin imagen)`, m)
       }
-      const character = matchingCharacters[0]
-      if (!character) return conn.reply(m.chat, 'No encontré ese personaje en este grupo.', m)
+      const character = selected.item
       if (isMascotProtected(current, current.characters.find((item) => item.id === character.id))) {
         return conn.reply(m.chat, `*${character.name}* es una mascota protegida y no se puede eliminar hasta que venza la proteccion.`, m)
       }

@@ -1,0 +1,17 @@
+{
+  "name": "youtube-search-downloader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Buscador de YouTube y comparador de descargas Node.js vs yt-dlp",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@distube/ytdl-core": "^5.2.2"
+  }
+}

@@ -1,6 +1,8 @@
 import { getParticipantIds, mentionText, participantMentionJid } from '../lib/group-mentions.js'
 
-const MAX_RECEIPT_WAIT_MS = 60_000
+// Keep collecting after the first edit: WhatsApp can deliver group receipts
+// in separate waves, well after the first member opens the probe message.
+const MAX_RECEIPT_WAIT_MS = 5 * 60_000
 const EDIT_DEBOUNCE_MS = 250
 const normalizeJid = (jid) => String(jid || '').trim().replace(/:\d+(?=@)/, '').toLowerCase()
 const isUserJid = (jid) => typeof jid === 'string' && /^.+@(?:s\.whatsapp\.net|lid|hosted|hosted\.lid)$/.test(jid)

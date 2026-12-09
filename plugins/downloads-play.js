@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import youtubeDl from 'youtube-dl-exec'
 import yts from 'yt-search'
-import { downloadSong, searchSong } from '../lib/youtubeDownloader.js'
+import { searchSong } from '../lib/youtubeDownloader.js'
 import { downloadFromRemoteProviders } from '../lib/youtubeRemoteProviders.js'
 
 const MAX_DURATION_SECONDS = 30 * 60
@@ -27,7 +27,7 @@ const updateYtDlp = () => {
 }
 
 export const isRetryableYoutubeError = (error) =>
-  /requested format is not available|sign in to confirm|not a bot|login_required|confirm you.re not a bot/i
+  /requested format is not available/i
     .test(String(error?.stderr || error?.message || error || ''))
 
 export const makeExtractorProfiles = (cookiesPath) => {
@@ -85,24 +85,18 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
     let song
     try {
       await m.react('⏳')
-      await updateYtDlp()
+      const found = await searchSong(query)
+      const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'playc-snowping-'))
       try {
-        song = await downloadSong(query)
-      } catch (localError) {
-        console.warn('[PLAYC] Falló yt-dlp; pruebo los proveedores del play.ts:', localError?.message || localError)
-        const found = await searchSong(query)
-        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'playc-remote-'))
-        try {
-          const remote = await downloadFromRemoteProviders(found, 'audio', folder)
-          song = {
-            ...found,
-            ...remote,
-            cleanup: () => fs.rm(folder, { recursive: true, force: true }),
-          }
-        } catch (error) {
-          await fs.rm(folder, { recursive: true, force: true })
-          throw error
+        const remote = await downloadFromRemoteProviders(found, 'audio', folder)
+        song = {
+          ...found,
+          ...remote,
+          cleanup: () => fs.rm(folder, { recursive: true, force: true }),
         }
+      } catch (error) {
+        await fs.rm(folder, { recursive: true, force: true })
+        throw error
       }
       await conn.sendMessage(m.chat, {
         audio: { url: song.filePath },

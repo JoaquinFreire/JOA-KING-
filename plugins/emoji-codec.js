@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 
 const EMOJI_ALPHABET = '😀 😃 😄 😁 😆 😅 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐'.split(/\s+/).map((emoji) => emoji.replace(/\uFE0F/g, ''))
@@ -8,6 +10,23 @@ const BASE64_TO_EMOJI = new Map([...BASE64_ALPHABET].map((character, index) => [
 const PREFIX = '🔐'
 const V2_MARKER = '🧬'
 const MAX_DECODED_BYTES = 1024 * 1024
+const CUSTOM_APPS_PATH = path.resolve('lib/custom-html-apps.json')
+
+const removeCustomHtmlApp = async (name) => {
+  let registry
+  try {
+    registry = JSON.parse(await fs.readFile(CUSTOM_APPS_PATH, 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return false
+    throw error
+  }
+  const apps = Array.isArray(registry?.apps) ? registry.apps : []
+  const remaining = apps.filter((app) => String(app?.name || '').toLowerCase() !== name)
+  if (remaining.length === apps.length) return false
+  await fs.writeFile(CUSTOM_APPS_PATH, `${JSON.stringify({ ...registry, apps: remaining }, null, 2)}\n`, 'utf8')
+  if (typeof global.reload === 'function') await global.reload(null, 'custom-html-apps.js')
+  return true
+}
 
 const getEmojiPrefixPayload = (value) => {
   let payload = value.replace(/^\s*%bonuspro\s*/i, '').replace(/\s+/gu, '')
@@ -66,7 +85,7 @@ const decodeCompactEmojiPayload = (payload) => {
   return decoded.toString('utf8')
 }
 
-const handler = async (m, { command, text, usedPrefix, conn }) => {
+const handler = async (m, { command, text, usedPrefix, conn, isOwner, isROwner }) => {
   const quotedText = [m.quoted?.text, m.quoted?.caption, m.quoted?.msg?.text, m.quoted?.msg?.caption]
     .find((value) => typeof value === 'string' && value.trim()) || ''
   const input = String(text || (command === 'uintcode' ? quotedText : '')).trim()
@@ -77,6 +96,19 @@ const handler = async (m, { command, text, usedPrefix, conn }) => {
         ? `${usedPrefix}uintcode <código> (o responde al código)`
         : `${usedPrefix}emojidecode <emojis>`
     return conn.reply(m.chat, `Uso: ${usage}`, m)
+  }
+
+  // `%uintcode nombre` also removes a custom HTML app registered with
+  // `%intcode nombre + ...`, including its HTML and dynamically loaded command.
+  if (command === 'uintcode' && /^[a-z][a-z0-9_-]{1,31}$/i.test(input)) {
+    if (!isOwner && !isROwner) return conn.reply(m.chat, 'Solo un owner puede borrar una mini app HTML.', m)
+    try {
+      const removed = await removeCustomHtmlApp(input.toLowerCase())
+      if (removed) return conn.reply(m.chat, `Mini app *${input.toLowerCase()}* borrada. Se quitó su HTML y el comando dinámico.`, m)
+      return conn.reply(m.chat, `No encontré una mini app HTML llamada *${input.toLowerCase()}*.`, m)
+    } catch (error) {
+      return conn.reply(m.chat, `No pude borrar la mini app *${input.toLowerCase()}*. ${error.message}`, m)
+    }
   }
 
   if (command === 'emojiencode') {
@@ -124,7 +156,7 @@ const handler = async (m, { command, text, usedPrefix, conn }) => {
   }
 }
 
-handler.help = ['emojiencode <texto>', 'emojidecode <emojis>', 'uintcode <código> (o responde al código)']
+handler.help = ['emojiencode <texto>', 'emojidecode <emojis>', 'uintcode <código> (o responde al código)', 'uintcode <nombre> (owner; borra una mini app HTML y su comando)']
 handler.tags = ['tools']
 handler.command = ['emojiencode', 'emojidecode', 'uintcode']
 

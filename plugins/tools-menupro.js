@@ -2,12 +2,37 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { sendAIRichGame } from '../lib/airich-game.js'
+import mainMenu from './main-menu.js'
 
 const template = readFileSync(fileURLToPath(new URL('../lib/menupro.html', import.meta.url)), 'utf8')
-let cachedMenuItems = null
 
 const escapeForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c')
 const diagnosticHtml = '<meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;min-height:100vh;min-height:100dvh;background:#100b18;color:#fff;font:700 24px system-ui}body{display:grid;place-items:center}.probe{text-align:center;padding:32px}.probe small{display:block;margin-top:12px;color:#f4a8d8;font:12px ui-monospace,monospace}</style><div class="probe">AIRICH OK<small>HTML CARGADO EN LA HOJA</small></div>'
+
+const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
+  const messages = []
+  const captureConn = {
+    user: conn.user,
+    sendMessage: async (_chat, payload) => messages.push(String(payload?.text || '')),
+    reply: async (_chat, value) => messages.push(String(value || '')),
+  }
+  try {
+    await mainMenu({ ...m, mentionedJid: [] }, { conn: captureConn, args: [], usedPrefix })
+  } catch (error) {
+    console.warn('[MENUPRO] No pude leer descripciones del menú:', error?.message || error)
+  }
+  const descriptions = new Map()
+  const lines = messages.join('\n').split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    const commandLine = /\*([^*]+)\*/.exec(lines[index])?.[1] || ''
+    const aliases = commandLine.match(/[%!.#][a-z][a-z0-9_-]*/gi) || []
+    const description = /^\s*>\s*(.+)$/.exec(lines[index + 1] || '')?.[1]?.trim()
+    if (!description) continue
+    for (const alias of aliases) descriptions.set(alias.replace(/^[%!.#]/, '').toLowerCase(), description)
+  }
+  return descriptions
+}
+
 const makeEmbeddedFragment = (documentHtml) => {
   const viewport = /<meta\s+name=["']viewport["'][^>]*>/i.exec(documentHtml)?.[0]
   const colorScheme = /<meta\s+name=["']color-scheme["'][^>]*>/i.exec(documentHtml)?.[0]
@@ -20,6 +45,7 @@ const makeEmbeddedFragment = (documentHtml) => {
 const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
   const itemsByCommand = new Map()
   const categoryAliases = {
+    main: 'tools',
     group: 'groups',
     tool: 'tools',
     utilities: 'tools',
@@ -72,12 +98,17 @@ const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
 
 const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {
   const diagnostic = args.some((arg) => String(arg).toLowerCase() === 'prueba')
-  const descriptions = new Map()
-  if (!diagnostic && !cachedMenuItems) cachedMenuItems = getMenuItems(descriptions, usedPrefix)
+  const descriptions = diagnostic ? new Map() : await readMenuDescriptions({ conn, m, usedPrefix })
+  // Rebuild on each request: global.plugins can still be filling during startup
+  // or change after a plugin reload, and caching an empty menu made it stay blank.
+  const items = diagnostic ? [] : getMenuItems(descriptions, usedPrefix)
+  if (!diagnostic && !items.length) {
+    return conn.reply(m.chat, `No encontré comandos cargados para el menú. Probá ${usedPrefix}menu para ver el listado de texto.`, m)
+  }
   const menu = {
     bot: global.botname || 'JOA-KING',
     prefix: String(usedPrefix || '%'),
-    items: diagnostic ? [] : cachedMenuItems,
+    items,
   }
   const html = diagnostic
     ? diagnosticHtml

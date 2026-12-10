@@ -1,5 +1,14 @@
 const updates = [
   {
+    date: '10/12/2026',
+    text: [
+      '🐾 *Mascotas de Mudae:* ahora podés tener varias. La primera cuesta 1000 monedas y cada mascota adicional suma 500 al precio. %alimentarp <mascota> cuesta 200 y protege solo a esa mascota durante 3 días.',
+      '🎮 *Juegos:* ya está disponible %memoria3, con 12 parejas para encontrar.',
+      '📋 *Menús:* %menu muestra secciones interactivas en Android y %menup abre el catálogo desplegable con la descripción de cada comando.',
+      '🧹 *Mini apps HTML:* %uintcode <nombre> elimina una mini app creada con %intcode, incluido su comando dinámico.',
+    ].join('\n'),
+  },
+  {
     date: '09/12/2026',
     text: [
       '*WhatsApp / dispositivos:* %infouser <numero o LID> consulta el directorio y los dispositivos que USync expone. %checkban muestra esos datos, pero WhatsApp no permite confirmar desde el bot si otra cuenta esta baneada.',
@@ -20,7 +29,7 @@ const updates = [
       '⌨️ *Alias:* %uact abre estas novedades; %bm consulta tu saldo de Mudae. %banm, %bankm y %bancom siguen funcionando.',
       '📣 *Canales:* %upcanal publica texto, audio, imagen, video/GIF, sticker o documento en el canal configurado con %edit canal + NombreCanal; requiere owner y que el bot sea admin.',
       '🐉 *Shenlong y esferas:* con las 7 esferas se puede pedir admirar un personaje (+1767), riqueza o bendición. Las esferas se liberan al día y medio; %ainfo muestra su estado.',
-      '🐾 *Mascotas:* %lastimarp, %sanarp, %mascotap y %alimentarp permiten cuidar y proteger a la mascota; la protección acumulada dura 5 días por alimento.',
+      '🐾 *Mascotas:* %lastimarp, %sanarp, %mascotap y %alimentarp permiten cuidar y proteger mascotas. La duración cambió a 3 días por alimento; consultá la actualización más reciente.',
       '💌 *Sugerencias y reportes:* %suggest / %sugerir y %report / %reportar tienen espera de 5 minutos. El owner puede resolver desde el aviso privado; las sugerencias aceptadas se anuncian en el grupo.',
       '🎁 *Recompensas y economía:* la caja misteriosa, la bendición del desapego, las compras de RW y los espacios de wishlist agregan premios y opciones al kiosko.',
       '🗳️ *Votos y tiradas:* %votarpj habilita una RW y suma valor al personaje; los rankings muestran la actividad, los reclamos y el saldo del grupo.',

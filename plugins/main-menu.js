@@ -216,28 +216,62 @@ let txt = `
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('GAMES')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > ✿ Juegos para jugar directo desde el chat.
- ✿  *%arkanoid • %arkanoid2*
-> Rompé los bloques en Arkanoid o probá su segunda versión.
- ✿  *%flappy • %flappy2*
-> Volá entre obstáculos en Flappy Bird o su segunda versión.
- ✿  *%ajedrez • %bomberman • %tateti • %tatetipro*
-> Elegí entre ajedrez, Bomberman y dos versiones de tatetí.
- ✿  *%astajump • %dinorunner • %mario*
-> Saltá con Asta, corré con Dino Runner o jugá la aventura de Mario.
- ✿  *%colorrush • %neondodge • %kartrush*
-> Poné a prueba tus reflejos, esquivá obstáculos y corré en Kart Rush.
- ✿  *%golfito • %poupenales • %torresalien*
-> Jugá al golf, pateá penales o defendé las torres.
- ✿  *%memoria • %memoria2 • %snake • %viborita*
-> Encontrá las parejas o jugá las dos versiones de la viborita.
+ ✿  *%arkanoid*
+> Rompé bloques y despejá la pantalla.
+ ✿  *%arkanoid2*
+> Jugá la segunda versión de Arkanoid.
+ ✿  *%flappy*
+> Volá entre obstáculos en Flappy Bird.
+ ✿  *%flappy2*
+> Jugá la segunda versión de Flappy Bird.
+ ✿  *%ajedrez*
+> Jugá una partida de ajedrez.
+ ✿  *%bomberman*
+> Poné bombas para abrirte paso y vencer a tus rivales.
+ ✿  *%tateti*
+> Jugá al tatetí clásico.
+ ✿  *%tatetipro*
+> Probá la versión avanzada del tatetí.
+ ✿  *%astajump*
+> Saltá plataformas con Asta y evitá caer.
+ ✿  *%dinorunner*
+> Corré con el dinosaurio y esquivá los obstáculos.
+ ✿  *%mario*
+> Jugá Super Mario Bros con controles en pantalla.
+ ✿  *%colorrush*
+> Reaccioná a tiempo y seguí el desafío de colores.
+ ✿  *%neondodge*
+> Esquivá obstáculos en una carrera de neón.
+ ✿  *%kartrush*
+> Corré en kart y tratá de llegar primero.
+ ✿  *%golfito*
+> Embocá la pelota con la menor cantidad de golpes.
+ ✿  *%poupenales*
+> Pateá penales y buscá convertir más goles.
+ ✿  *%torresalien*
+> Defendé las torres de las oleadas alienígenas.
+ ✿  *%memoria*
+> Encontrá las parejas de cartas iguales.
+ ✿  *%memoria2*
+> Jugá la segunda versión del juego de memoria.
+ ✿  *%snake*
+> Guiá a la serpiente, comé y evitá chocarte.
+ ✿  *%viborita*
+> Jugá la versión alternativa de la viborita.
+ ✿  *%retom <apuesta>*
+> Apostá monedas y competí contra otras personas.
+ ✿  *%casinom <apuesta>*
+> Apostá monedas en el juego de casino.
  ✿  *%topgames [juego]*
 > Consultá quién tiene el récord y las medallas Top 1.
  ✿  *%salvapantallas*
 > Abrí una pausa animada con frases y diseño de JOA-KING.
  ✿  *%akinator*
 > Jugá Akinator en español respondiendo sus preguntas.
- ✿  *%geocapi • %geomundi*
-> Adiviná capitales o países y ganá aura.
+ ✿  *%geocapi*
+> Adiviná la capital que corresponde al país.
+ ✿  *%geomundi*
+> Adiviná países y ganá aura.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('FUN')}✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -753,7 +787,7 @@ ${section}`
  for (const app of customApps) {
    const headingIndex = txt.indexOf(`${toRegionalText(String(app.section || '').toUpperCase())}✰`)
    if (headingIndex < 0) continue
-   const sectionEnd = txt.indexOf('\\n╰', headingIndex)
+   const sectionEnd = txt.indexOf('\n╰', headingIndex)
    if (sectionEnd < 0) continue
    const menuLine = `
  ✿  *${usedPrefix}${app.name}*
@@ -765,26 +799,30 @@ if (!requestedSection && user?.observedDevicePlatform === 'android') {
     {
       title: 'General',
       rows: [
-        { title: 'Descargas', description: 'YouTube, redes y archivos', id: 'joa_menu_section_descargar' },
-        { title: 'Stickers', description: 'Crear y transformar stickers', id: 'joa_menu_section_sticker' },
-        { title: 'Sockets', description: 'Bots y conexiones', id: 'joa_menu_section_sockets' },
-        { title: 'Herramientas', description: 'Utilidades y funciones', id: 'joa_menu_section_tools' },
-        { title: 'Diversion', description: 'Entretenimiento y reacciones', id: 'joa_menu_section_fun' },
-        { title: 'Juegos', description: 'Juegos, retos e impostor', id: 'joa_menu_section_games' },
-        { title: 'Perfiles', description: 'Perfil, niveles y actividad', id: 'joa_menu_section_profiles' },
-        { title: 'Grupos', description: 'Administracion del grupo', id: 'joa_menu_section_groups' },
+        { title: 'Descargas', description: 'YouTube, redes y archivos', rowId: 'joa_menu_section_descargar' },
+        { title: 'Stickers', description: 'Crear y transformar stickers', rowId: 'joa_menu_section_sticker' },
+        { title: 'Sockets', description: 'Bots y conexiones', rowId: 'joa_menu_section_sockets' },
+        { title: 'Herramientas', description: 'Utilidades y funciones', rowId: 'joa_menu_section_tools' },
+        { title: 'Diversion', description: 'Entretenimiento y reacciones', rowId: 'joa_menu_section_fun' },
+        { title: 'Juegos', description: 'Juegos, retos e impostor', rowId: 'joa_menu_section_games' },
+        { title: 'Perfiles', description: 'Perfil, niveles y actividad', rowId: 'joa_menu_section_profiles' },
+        { title: 'Grupos', description: 'Administracion del grupo', rowId: 'joa_menu_section_groups' },
       ],
     },
     {
       title: 'Colecciones',
       rows: [
-        { title: 'Gacha', description: 'Coleccion clasica', id: 'joa_menu_section_gacha' },
-        { title: 'Mudae', description: 'Personajes, albumes y reclamos', id: 'joa_menu_section_mudae' },
+        { title: 'Gacha', description: 'Coleccion clasica', rowId: 'joa_menu_section_gacha' },
+        { title: 'Mudae', description: 'Personajes, albumes y reclamos', rowId: 'joa_menu_section_mudae' },
       ],
     },
   ]
   try {
-    await conn.sendList(m.chat, 'JOA-KING · Menu', 'Elige una seccion para ver sus comandos.', 'Ver secciones', sections, m)
+    await conn.sendMessage(m.chat, {
+      text: 'JOA-KING · Menú\nElegí una sección para ver sus comandos.',
+      buttonText: 'Ver secciones',
+      sections,
+    }, { quoted: m })
     return
   } catch (error) {
     console.warn('[MENU] No se pudo enviar la lista Android:', error?.message || error)

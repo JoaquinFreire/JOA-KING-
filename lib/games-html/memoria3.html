@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Memoria 3 · JOA-KING</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#10101d;color:#fff5dc;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{padding:10px;background:radial-gradient(ellipse at top,#57336b 0,#211631 48%,#10101d 100%)}
+.app{width:min(100%,440px);margin:0 auto;padding:14px;border:1px solid #f6c86a66;border-radius:18px;background:#21182bea;box-shadow:0 16px 48px #0008}
+header{text-align:center;margin:0 0 10px}.eyebrow{margin:0;color:#ffd978;font-size:9px;font-weight:850;letter-spacing:.2em;text-transform:uppercase}
+h1{margin:4px 0;font-size:clamp(27px,8vw,38px);letter-spacing:.05em}.sub{color:#d2bedc;font-size:11px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.stat{padding:6px 3px;text-align:center;border:1px solid #d6a85d55;border-radius:10px;background:#171323}
+.stat small{display:block;color:#d3bcda;font-size:8px;letter-spacing:.1em;text-transform:uppercase}.stat b{display:block;margin-top:2px;font-size:17px;font-variant-numeric:tabular-nums}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;perspective:700px}
+.card{aspect-ratio:1;min-width:0;border:1px solid #dbaf6866;border-radius:11px;background:linear-gradient(145deg,#58376c,#342044);color:transparent;font-size:clamp(18px,6vw,29px);cursor:pointer;box-shadow:0 3px 0 #120c1c;transition:transform .2s,background .2s,border .2s}
+.card:active{transform:scale(.95)}.card.open,.card.done{color:#fff;background:linear-gradient(145deg,#8c5795,#563d79);border-color:#ffe195}
+.card.done{color:#b4ffd8;background:linear-gradient(145deg,#225e59,#173d42);border-color:#89f0bd;cursor:default}
+.message{min-height:34px;margin:10px 0 7px;color:#e5d9ed;text-align:center;font-size:11px}
+.actions{display:flex;justify-content:center;gap:8px}.actions button{border:0;border-radius:10px;padding:9px 15px;color:#28152d;background:linear-gradient(135deg,#ffe08a,#ffad74);font-weight:850;cursor:pointer}
+.hint{margin:9px 0 0;color:#b9a6c4;text-align:center;font-size:9px}
+</style>
+</head>
+<body>
+<main class="app">
+  <header><p class="eyebrow">JOA-KING · Desafío experto</p><h1>Memoria 3</h1><div class="sub">Encontrá las doce parejas con la menor cantidad de movimientos.</div></header>
+  <section class="stats" aria-label="Puntaje">
+    <div class="stat"><small>Puntos</small><b id="score">0</b></div>
+    <div class="stat"><small>Movimientos</small><b id="moves">0</b></div>
+    <div class="stat"><small>Tiempo</small><b id="time">0:00</b></div>
+  </section>
+  <div class="board" id="board" aria-label="Tablero experto de memoria"></div>
+  <div class="message" id="message" aria-live="polite">Tocá dos cartas para encontrar una pareja.</div>
+  <div class="actions"><button id="restart" type="button">Nueva partida</button></div>
+  <p class="hint">24 cartas · 12 parejas · cada movimiento cuenta.</p>
+</main>
+<script>
+(() => {
+  const symbols=['🍒','🍋','🍇','🍉','⭐','🎮','👑','💎','🦊','🐸','🌙','⚡'];
+  const board=document.getElementById('board');
+  const scoreElement=document.getElementById('score');
+  const movesElement=document.getElementById('moves');
+  const timeElement=document.getElementById('time');
+  const message=document.getElementById('message');
+  let cards=[],opened=[],matched=0,moves=0,seconds=0,locked=false,timer=null;
+  const shuffle=items=>{for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]]}return items};
+  const paintTime=()=>{timeElement.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`};
+  const finish=()=>{clearInterval(timer);const score=Math.max(1,3000-moves*35-seconds*5);scoreElement.textContent=String(score);message.textContent=`¡Desafío experto completado! ${moves} movimientos · ${timeElement.textContent}. Puntaje: ${score}.`};
+  const reveal=index=>{
+    if(locked||cards[index].matched||opened.includes(index))return;
+    opened.push(index);cards[index].button.classList.add('open');cards[index].button.textContent=cards[index].symbol;
+    if(opened.length<2)return;
+    moves++;movesElement.textContent=String(moves);
+    const [first,second]=opened;
+    if(cards[first].symbol===cards[second].symbol){cards[first].matched=true;cards[second].matched=true;cards[first].button.classList.replace('open','done');cards[second].button.classList.replace('open','done');matched+=2;opened=[];if(matched===cards.length)finish();return}
+    locked=true;message.textContent='No coinciden. ¡Memorizá su posición!';
+    window.setTimeout(()=>{for(const index of opened){cards[index].button.classList.remove('open');cards[index].button.textContent='?'}opened=[];locked=false},650);
+  };
+  const start=()=>{
+    clearInterval(timer);cards=[];opened=[];matched=0;moves=0;seconds=0;locked=false;
+    scoreElement.textContent='0';movesElement.textContent='0';paintTime();message.textContent='Tocá dos cartas para encontrar una pareja.';board.replaceChildren();
+    shuffle([...symbols,...symbols]).forEach((symbol,index)=>{const button=document.createElement('button');button.type='button';button.className='card';button.textContent='?';button.setAttribute('aria-label',`Carta ${index+1}, oculta`);button.addEventListener('click',()=>reveal(index));board.appendChild(button);cards.push({symbol,button,matched:false})});
+    timer=window.setInterval(()=>{seconds++;paintTime()},1000);
+  };
+  document.getElementById('restart').addEventListener('click',start);
+  start();
+})();
+</script>
+</body>
+</html>

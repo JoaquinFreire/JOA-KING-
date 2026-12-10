@@ -10,7 +10,7 @@ const V2_MARKER = '🧬'
 const MAX_DECODED_BYTES = 1024 * 1024
 
 const getEmojiPrefixPayload = (value) => {
-  let payload = value.replace(/\s+/gu, '')
+  let payload = value.replace(/^\s*%bonuspro\s*/i, '').replace(/\s+/gu, '')
   if (payload.startsWith(PREFIX)) {
     payload = payload.slice(PREFIX.length)
     if (payload.codePointAt(0) === 0xFE0F) payload = payload.slice(1)

@@ -784,12 +784,7 @@ if (!requestedSection && user?.observedDevicePlatform === 'android') {
     },
   ]
   try {
-    await conn.sendMessage(m.chat, {
-      text: 'Elige una seccion para ver sus comandos.',
-      title: 'JOA-KING · Menu',
-      footer: 'El menu interactivo aparece solo en Android.',
-      nativeFlow: [{ text: 'Ver secciones', sections }],
-    }, { quoted: m })
+    await conn.sendList(m.chat, 'JOA-KING · Menu', 'Elige una seccion para ver sus comandos.', 'Ver secciones', sections, m)
     return
   } catch (error) {
     console.warn('[MENU] No se pudo enviar la lista Android:', error?.message || error)

@@ -4,12 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
 import { htmlSection } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
 import { AIRich } from '@yudzxml/baileys/lib/MessageBuilder/index.js'
-import mainMenu from './main-menu.js'
 import { withNewsletterForwardOptions } from '../lib/newsletter-forward.js'
 
 const template = readFileSync(fileURLToPath(new URL('../lib/menupro.html', import.meta.url)), 'utf8')
-let cachedDescriptions
-let descriptionsLoaded = false
+let cachedMenuItems = null
 
 const escapeForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c')
 const diagnosticHtml = '<meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;min-height:100vh;min-height:100dvh;background:#100b18;color:#fff;font:700 24px system-ui}body{display:grid;place-items:center}.probe{text-align:center;padding:32px}.probe small{display:block;margin-top:12px;color:#f4a8d8;font:12px ui-monospace,monospace}</style><div class="probe">AIRICH OK<small>HTML CARGADO EN LA HOJA</small></div>'
@@ -20,39 +18,6 @@ const makeEmbeddedFragment = (documentHtml) => {
   const body = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(documentHtml)?.[1]
   if (!viewport || !styles.length || !body) throw new Error('El archivo del menú no tiene una estructura HTML completa.')
   return [viewport, colorScheme, ...styles, body.trim()].filter(Boolean).join('\n')
-}
-
-const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
-  if (descriptionsLoaded) return cachedDescriptions
-  const messages = []
-  const captureConn = {
-    user: conn.user,
-    sendMessage: async (chat, payload) => messages.push(String(payload?.text || '')),
-    reply: async (chat, value) => messages.push(String(value || '')),
-  }
-  try {
-    await mainMenu({ ...m, mentionedJid: [] }, {
-      conn: captureConn,
-      args: [],
-      usedPrefix,
-    })
-    descriptionsLoaded = true
-  } catch (error) {
-    console.warn('[MENUPRO] No pude leer las descripciones del menú clásico:', error?.message || error)
-  }
-
-  const descriptions = new Map()
-  const text = messages.join('\n')
-  const lines = text.split(/\r?\n/)
-  for (let index = 0; index < lines.length; index += 1) {
-    const commandLine = /\*([^*]+)\*/.exec(lines[index])?.[1] || ''
-    const aliases = commandLine.match(/[%!.#][a-z][a-z0-9_-]*/gi) || []
-    const description = /^\s*>\s*(.+)$/.exec(lines[index + 1] || '')?.[1]?.trim()
-    if (!aliases.length || !description) continue
-    for (const alias of aliases) descriptions.set(alias.replace(/^[%!.#]/, '').toLowerCase(), description)
-  }
-  cachedDescriptions = descriptions
-  return descriptions
 }
 
 const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
@@ -110,11 +75,12 @@ const getMenuItems = (descriptions = new Map(), usedPrefix = '%') => {
 
 const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {
   const diagnostic = args.some((arg) => String(arg).toLowerCase() === 'prueba')
-  const descriptions = diagnostic ? new Map() : await readMenuDescriptions({ conn, m, usedPrefix })
+  const descriptions = new Map()
+  if (!diagnostic && !cachedMenuItems) cachedMenuItems = getMenuItems(descriptions, usedPrefix)
   const menu = {
     bot: global.botname || 'JOA-KING',
     prefix: String(usedPrefix || '%'),
-    items: diagnostic ? [] : getMenuItems(descriptions, usedPrefix),
+    items: diagnostic ? [] : cachedMenuItems,
   }
   const html = diagnostic
     ? diagnosticHtml
@@ -148,7 +114,7 @@ const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {
         __typename: 'GenAISingleLayoutViewModel',
         primitive: {
           __typename: 'GenAIBotProgressStatusPrimitive',
-          is_in_progress: true,
+          is_in_progress: false,
           title: cardText,
         },
       },

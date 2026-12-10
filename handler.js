@@ -194,21 +194,47 @@ let ignoredBannedMessage = false
 try {
 m = smsg(this, m) || m
 if (!m) return
-const nativeFlowReply = m.message?.interactiveResponseMessage?.nativeFlowResponseMessage
-const listReplyId = m.message?.listResponseMessage?.singleSelectReply?.selectedRowId
-  || m.message?.viewOnceMessage?.message?.listResponseMessage?.singleSelectReply?.selectedRowId
-const buttonReplyId = m.message?.buttonsResponseMessage?.selectedButtonId
-if ((nativeFlowReply?.name === 'quick_reply' && typeof nativeFlowReply.paramsJson === 'string') || listReplyId || buttonReplyId) {
+const unwrapInteractiveReply = (message, depth = 0) => {
+if (!message || typeof message !== 'object' || depth > 5) return null
+const selection = message.listResponseMessage?.singleSelectReply?.selectedRowId
+  || message.buttonsResponseMessage?.selectedButtonId
+if (selection) return selection
+const nativeFlow = message.interactiveResponseMessage?.nativeFlowResponseMessage
+if (typeof nativeFlow?.paramsJson === 'string') {
 try {
-const replyId = listReplyId || buttonReplyId || JSON.parse(nativeFlowReply.paramsJson)?.id
+const params = JSON.parse(nativeFlow.paramsJson)
+const selected = params?.id || params?.rowId || params?.row_id || params?.selectedRowId || params?.selected_row_id
+if (selected) return selected
+} catch {}
+}
+for (const key of ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'documentWithCaptionMessage', 'deviceSentMessage']) {
+const nested = message[key]?.message
+const selected = unwrapInteractiveReply(nested, depth + 1)
+if (selected) return selected
+}
+return null
+}
+const replyId = unwrapInteractiveReply(m.message)
+if (replyId) {
+const menuReplyCommands = {
+joa_menu_section_descargar: '%menu descargar',
+joa_menu_section_sticker: '%menu sticker',
+joa_menu_section_sockets: '%menu sockets',
+joa_menu_section_tools: '%menu tools',
+joa_menu_section_fun: '%menu fun',
+joa_menu_section_games: '%menu games',
+joa_menu_section_profiles: '%menu perfiles',
+joa_menu_section_groups: '%menu grupos',
+joa_menu_section_impostor: '%menu impostor',
+joa_menu_section_gacha: '%menu gacha',
+joa_menu_section_mudae: '%menu mudae',
+}
 const replyCommands = {
 joa_misex_hombre: '%misexo hombre',
 joa_misex_mujer: '%misexo mujer'
 }
-const menuSection = /^joa_menu_section_(descargar|sticker|sockets|tools|fun|games|profiles|groups|impostor|gacha|mudae)$/.exec(String(replyId || ''))?.[1]
 if (replyCommands[replyId]) m.text = replyCommands[replyId]
-else if (menuSection) m.text = `%menu ${menuSection}`
-} catch {}
+else if (menuReplyCommands[replyId]) m.text = menuReplyCommands[replyId]
 }
 if (!m.mtype) {
 const serializedKeys = Object.keys(m.message || {})

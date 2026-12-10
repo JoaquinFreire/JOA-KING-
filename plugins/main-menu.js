@@ -760,30 +760,40 @@ ${section}`
 > 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
- await conn.sendMessage(m.chat, withNewsletterForwardContext({
- text: txt.replaceAll('#', usedPrefix),
- contextInfo: { mentionedJid: [userId] },
- }), { quoted: m })
-if (!requestedSection && user?.observedDevicePlatform === 'android') {
-  const buttonPages = [
-    [['Descargas', 'descargar'], ['Stickers', 'sticker'], ['Sockets', 'sockets']],
-    [['Herramientas', 'tools'], ['Diversión', 'fun'], ['Juegos', 'games']],
-    [['Perfiles', 'profiles'], ['Grupos', 'groups'], ['Impostor', 'impostor']],
-    [['Gacha', 'gacha'], ['Mudae', 'mudae']],
+if (!requestedSection && user?.observedDevicePlatform === 'android' && typeof conn.sendList === 'function') {
+  const sections = [
+    {
+      title: 'General',
+      rows: [
+        { title: 'Descargas', description: 'YouTube, redes y archivos', rowId: 'joa_menu_section_descargar' },
+        { title: 'Stickers', description: 'Crear y transformar stickers', rowId: 'joa_menu_section_sticker' },
+        { title: 'Sockets', description: 'Bots y conexiones', rowId: 'joa_menu_section_sockets' },
+        { title: 'Herramientas', description: 'Utilidades y funciones', rowId: 'joa_menu_section_tools' },
+        { title: 'Diversion', description: 'Entretenimiento y reacciones', rowId: 'joa_menu_section_fun' },
+        { title: 'Juegos', description: 'Juegos, retos e impostor', rowId: 'joa_menu_section_games' },
+        { title: 'Perfiles', description: 'Perfil, niveles y actividad', rowId: 'joa_menu_section_profiles' },
+        { title: 'Grupos', description: 'Administracion del grupo', rowId: 'joa_menu_section_groups' },
+      ],
+    },
+    {
+      title: 'Colecciones',
+      rows: [
+        { title: 'Gacha', description: 'Coleccion clasica', rowId: 'joa_menu_section_gacha' },
+        { title: 'Mudae', description: 'Personajes, albumes y reclamos', rowId: 'joa_menu_section_mudae' },
+      ],
+    },
   ]
   try {
-    const { Button } = await import('@japofc/baileys')
-    for (const [index, page] of buttonPages.entries()) {
-      const menuButtons = new Button(conn)
-        .setTitle(`Secciones del menú ${index + 1}/${buttonPages.length}`)
-        .setBody('Toca una opción para abrir esa sección.')
-      for (const [label, section] of page) menuButtons.addReply(label, `joa_menu_section_${section}`)
-      await menuButtons.send(m.chat, { validate: true })
-    }
+    await conn.sendList(m.chat, 'JOA-KING · Menu', 'Elige una seccion para ver sus comandos.', 'Ver secciones', sections, m)
+    return
   } catch (error) {
-    console.warn('[MENU] No se pudieron enviar los botones Android:', error?.message || error)
+    console.warn('[MENU] No se pudo enviar la lista Android:', error?.message || error)
   }
 }
+await conn.sendMessage(m.chat, withNewsletterForwardContext({
+ text: txt.replaceAll('#', usedPrefix),
+ contextInfo: { mentionedJid: [userId] },
+}), { quoted: m })
 }
 
 handler.help = ['menu']

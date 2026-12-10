@@ -3,8 +3,9 @@ const updates = [
     date: '09/12/2026',
     text: [
       '*WhatsApp / dispositivos:* %infouser <numero o LID> consulta el directorio y los dispositivos que USync expone. %checkban muestra esos datos, pero WhatsApp no permite confirmar desde el bot si otra cuenta esta baneada.',
-      '*Mudae:* %ainfo2 <album> agrega al final un carrusel con hasta 10 imagenes de mayor valor del album. %vp2 <personaje> muestra la ficha y agrega el top 10 global por valor.',
-      '*Menu Android:* %menu incluye botones para abrir sus secciones cuando el dispositivo se detecta como Android; en iPhone o si no se conoce el dispositivo se conserva el menu normal.',
+      '*Economia de prueba:* %bonuspro suma 1 moneda y se puede reclamar una vez cada 24 horas; no aparece en el menu.',
+      '*Mudae:* %ainfo2 <album> agrega un carrusel con hasta 10 personajes de mayor valor e indica quien los tiene. %pjs2 [pagina] [@usuario] muestra la coleccion normal y suma un carrusel con sus 10 personajes de mayor valor.',
+      '*Menu Android:* %menu muestra una lista interactiva en un solo mensaje cuando el dispositivo se detecta como Android; en iPhone o si no se conoce se conserva el menu normal.',
       '*IA experimental:* %ia2 responde con AIRich mediante el fork Yudzxml; %ia mantiene su formato habitual.',
       '*Estados de audio:* responde a un audio con %emusica para publicarlo como estado tipo nota de voz, hasta 60 segundos, para los integrantes del grupo. No es una publicacion del catalogo musical de WhatsApp.',
     ].join('\n'),

@@ -195,9 +195,12 @@ try {
 m = smsg(this, m) || m
 if (!m) return
 const nativeFlowReply = m.message?.interactiveResponseMessage?.nativeFlowResponseMessage
-if (nativeFlowReply?.name === 'quick_reply' && typeof nativeFlowReply.paramsJson === 'string') {
+const listReplyId = m.message?.listResponseMessage?.singleSelectReply?.selectedRowId
+  || m.message?.viewOnceMessage?.message?.listResponseMessage?.singleSelectReply?.selectedRowId
+const buttonReplyId = m.message?.buttonsResponseMessage?.selectedButtonId
+if ((nativeFlowReply?.name === 'quick_reply' && typeof nativeFlowReply.paramsJson === 'string') || listReplyId || buttonReplyId) {
 try {
-const replyId = JSON.parse(nativeFlowReply.paramsJson)?.id
+const replyId = listReplyId || buttonReplyId || JSON.parse(nativeFlowReply.paramsJson)?.id
 const replyCommands = {
 joa_misex_hombre: '%misexo hombre',
 joa_misex_mujer: '%misexo mujer'

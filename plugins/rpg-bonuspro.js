@@ -1,8 +1,8 @@
 const BONUS_COOLDOWN_MS = 24 * 60 * 60 * 1000
 
 const handler = async (m, { conn, usedPrefix }) => {
-  const user = global.db.data.users[m.sender]
-  if (!user) return conn.reply(m.chat, 'No encontré tus datos de usuario en la base del bot.', m)
+  const users = global.db.data.users
+  const user = users[m.sender] || (users[m.sender] = { coin: 0 })
 
   const now = Date.now()
   const availableAt = Number(user.lastBonuspro) || 0
@@ -25,6 +25,4 @@ const handler = async (m, { conn, usedPrefix }) => {
 handler.help = ['bonuspro']
 handler.tags = ['economy']
 handler.command = ['bonuspro']
-handler.group = true
-
 export default handler

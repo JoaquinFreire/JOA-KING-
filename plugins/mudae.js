@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'fs'
 import fs from 'fs/promises'
 import os from 'os'
@@ -204,6 +205,10 @@ const catalogFile = process.env.MUDAE_CATALOG_FILE || (
 )
 const migrateLegacyState = !configuredDataDirectory
 const groupLocks = new Map()
+const groupLockOwners = new Map()
+const groupLockContext = new AsyncLocalStorage()
+const MUDAE_GROUP_LOCK_MAX_MS = 60 * 1000
+const MUDAE_GROUP_LOCK_WARN_MS = 10 * 1000
 const addCharacterCooldowns = new Map()
 const imageSearchCooldowns = new Map()
 const pendingSearchedCharacterImports = new Map()
@@ -587,21 +592,64 @@ const syncStateWithCatalog = (state, catalog) => {
 }
 
 const withGroupLock = async (groupId, operation) => {
+  const activeLock = groupLockContext.getStore()
+  if (activeLock?.groupId === groupId) return operation()
+
   const previous = groupLocks.get(groupId) || Promise.resolve()
+  const queuedAt = Date.now()
+  const caller = new Error().stack?.split('\n')[2]?.trim() || 'origen desconocido'
   let release
   const current = new Promise((resolve) => { release = resolve })
   const tail = previous.catch(() => {}).then(() => current)
   groupLocks.set(groupId, tail)
-  await previous.catch(() => {})
-  try {
-    return await operation()
-  } finally {
+
+  let lockReleased = false
+  const releaseLock = () => {
+    if (lockReleased) return
+    lockReleased = true
     release()
     if (groupLocks.get(groupId) === tail) groupLocks.delete(groupId)
+  }
+
+  let queueWarning
+  if (groupLockOwners.has(groupId)) {
+    queueWarning = setTimeout(() => {
+      const owner = groupLockOwners.get(groupId)
+      if (owner) {
+        console.warn(`[MUDAE] El comando ${caller} lleva ${Math.round((Date.now() - queuedAt) / 1000)} s esperando el bloqueo de ${groupId}; lo tiene ${owner.caller}.`)
+      }
+    }, MUDAE_GROUP_LOCK_WARN_MS)
+    queueWarning.unref?.()
+  }
+
+  await previous.catch(() => {})
+  if (queueWarning) clearTimeout(queueWarning)
+
+  const context = { groupId, caller, expired: false }
+  groupLockOwners.set(groupId, context)
+  const watchdog = setTimeout(() => {
+    context.expired = true
+    stateCache.delete(groupId)
+    if (groupLockOwners.get(groupId) === context) groupLockOwners.delete(groupId)
+    console.error(`[MUDAE] El bloqueo de ${groupId} superó ${MUDAE_GROUP_LOCK_MAX_MS / 1000} s (${caller}). Se descartó su estado en memoria y se liberó la cola.`)
+    releaseLock()
+  }, MUDAE_GROUP_LOCK_MAX_MS)
+  watchdog.unref?.()
+
+  try {
+    return await groupLockContext.run(context, operation)
+  } finally {
+    clearTimeout(watchdog)
+    releaseLock()
+    if (groupLockOwners.get(groupId) === context) groupLockOwners.delete(groupId)
   }
 }
 
 const loadState = async (groupId) => {
+  const lockContext = groupLockContext.getStore()
+  if (lockContext?.groupId === groupId && lockContext.expired) {
+    throw new Error('La operacion de Mudae vencio y ya no puede leer ni modificar el estado del grupo.')
+  }
   const cached = stateCache.get(groupId)
   if (cached) {
     const catalog = await loadCatalog()
@@ -810,6 +858,10 @@ export const getMudaeProfileStats = async (groupId, userId) => {
 }
 
 const saveState = async (state) => {
+  const lockContext = groupLockContext.getStore()
+  if (lockContext?.groupId === state.groupId && lockContext.expired) {
+    throw new Error('La operacion de Mudae supero el tiempo limite; se descartaron sus cambios para permitir que el grupo siga funcionando.')
+  }
   await fs.mkdir(dataDirectory, { recursive: true })
   state.updatedAt = Date.now()
   const file = getStateFile(state.groupId)

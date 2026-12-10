@@ -228,7 +228,7 @@ let txt = `
 > Poné a prueba tus reflejos, esquivá obstáculos y corré en Kart Rush.
  ✿  *%golfito • %poupenales • %torresalien*
 > Jugá al golf, pateá penales o defendé las torres.
- ✿  *%memoria • %memorama • %snake • %viborita*
+ ✿  *%memoria • %memoria2 • %snake • %viborita*
 > Encontrá las parejas o jugá las dos versiones de la viborita.
  ✿  *%topgames [juego]*
 > Consultá quién tiene el récord y las medallas Top 1.
@@ -760,31 +760,36 @@ ${section}`
 > 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
-if (!requestedSection && user?.observedDevicePlatform === 'android' && typeof conn.sendList === 'function') {
+if (!requestedSection && user?.observedDevicePlatform === 'android') {
   const sections = [
     {
       title: 'General',
       rows: [
-        { title: 'Descargas', description: 'YouTube, redes y archivos', rowId: 'joa_menu_section_descargar' },
-        { title: 'Stickers', description: 'Crear y transformar stickers', rowId: 'joa_menu_section_sticker' },
-        { title: 'Sockets', description: 'Bots y conexiones', rowId: 'joa_menu_section_sockets' },
-        { title: 'Herramientas', description: 'Utilidades y funciones', rowId: 'joa_menu_section_tools' },
-        { title: 'Diversion', description: 'Entretenimiento y reacciones', rowId: 'joa_menu_section_fun' },
-        { title: 'Juegos', description: 'Juegos, retos e impostor', rowId: 'joa_menu_section_games' },
-        { title: 'Perfiles', description: 'Perfil, niveles y actividad', rowId: 'joa_menu_section_profiles' },
-        { title: 'Grupos', description: 'Administracion del grupo', rowId: 'joa_menu_section_groups' },
+        { title: 'Descargas', description: 'YouTube, redes y archivos', id: 'joa_menu_section_descargar' },
+        { title: 'Stickers', description: 'Crear y transformar stickers', id: 'joa_menu_section_sticker' },
+        { title: 'Sockets', description: 'Bots y conexiones', id: 'joa_menu_section_sockets' },
+        { title: 'Herramientas', description: 'Utilidades y funciones', id: 'joa_menu_section_tools' },
+        { title: 'Diversion', description: 'Entretenimiento y reacciones', id: 'joa_menu_section_fun' },
+        { title: 'Juegos', description: 'Juegos, retos e impostor', id: 'joa_menu_section_games' },
+        { title: 'Perfiles', description: 'Perfil, niveles y actividad', id: 'joa_menu_section_profiles' },
+        { title: 'Grupos', description: 'Administracion del grupo', id: 'joa_menu_section_groups' },
       ],
     },
     {
       title: 'Colecciones',
       rows: [
-        { title: 'Gacha', description: 'Coleccion clasica', rowId: 'joa_menu_section_gacha' },
-        { title: 'Mudae', description: 'Personajes, albumes y reclamos', rowId: 'joa_menu_section_mudae' },
+        { title: 'Gacha', description: 'Coleccion clasica', id: 'joa_menu_section_gacha' },
+        { title: 'Mudae', description: 'Personajes, albumes y reclamos', id: 'joa_menu_section_mudae' },
       ],
     },
   ]
   try {
-    await conn.sendList(m.chat, 'JOA-KING · Menu', 'Elige una seccion para ver sus comandos.', 'Ver secciones', sections, m)
+    await conn.sendMessage(m.chat, {
+      text: 'Elige una seccion para ver sus comandos.',
+      title: 'JOA-KING · Menu',
+      footer: 'El menu interactivo aparece solo en Android.',
+      nativeFlow: [{ text: 'Ver secciones', sections }],
+    }, { quoted: m })
     return
   } catch (error) {
     console.warn('[MENU] No se pudo enviar la lista Android:', error?.message || error)

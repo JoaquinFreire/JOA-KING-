@@ -1,10 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { checkHtmlApp } from '@yudzxml/baileys/lib/Utils/html-app.js'
-import { htmlSection } from '@yudzxml/baileys/lib/MessageBuilder/extras.js'
-import { AIRich } from '@yudzxml/baileys/lib/MessageBuilder/index.js'
-import { withNewsletterForwardOptions } from '../lib/newsletter-forward.js'
+import { sendAIRichGame } from '../lib/airich-game.js'
 
 const template = readFileSync(fileURLToPath(new URL('../lib/menupro.html', import.meta.url)), 'utf8')
 let cachedMenuItems = null
@@ -92,51 +89,10 @@ const handler = async (m, { conn, usedPrefix = '%', args = [] }) => {
   }
 
   try {
-    const responseId = randomUUID()
     const messageName = diagnostic ? `PRUEBA AIRICH · ${menu.bot}` : `✦ ${menu.bot} · Menú`
-    const cardText = diagnostic ? `AIRICH OK · ${menu.bot}` : `✦ ${menu.bot} · MENÚ ✦`
-    // Replica el payload que usan los juegos Go: pantalla embebida sin id ni
-    // metadatos extra, HTML con origen HTTPS y una sección de progreso visible.
-    const screen = {
-      title: messageName,
-      content: [{
-        __typename: 'FOAIDNixelButtonSheets',
-        tabs: [{
-          id: 'tab_0',
-          tab_header: messageName,
-          sections: [htmlSection(html, { trustedSources: ['example.com'], url: 'https://whatsapp.com' })],
-        }],
-      }],
-    }
-    const progress = {
-      __typename: 'GenAIUnifiedResponseSection',
-      view_model: {
-        __typename: 'GenAISingleLayoutViewModel',
-        primitive: {
-          __typename: 'GenAIBotProgressStatusPrimitive',
-          is_in_progress: false,
-          title: cardText,
-        },
-      },
-    }
-    const rich = (typeof conn.createAIRich === 'function'
-      ? conn.createAIRich({ dynamic: false })
-      : new AIRich(conn, { dynamic: false }))
-      .setResponseId(responseId)
-      .setTitle(messageName)
-    const newsletterContext = withNewsletterForwardOptions({}).contextInfo
-    if (newsletterContext) rich.setContextInfo(newsletterContext)
-    rich
-      .addSection(progress, { text: cardText })
-      .addEmbeddedScreen(screen)
-    console.info(`[MENUPRO] Enviando hoja AIRich con formato de los juegos Go modo=${diagnostic ? 'prueba' : 'menu'} id=${responseId}`)
-    // AIRich necesita el segundo protocolMessage edit para que WhatsApp dibuje el unifiedResponse.
-    const sent = await rich.send(m.chat, { bypassDownload: true })
-    const encoded = sent?.message?.botForwardedMessage?.message?.richResponseMessage?.unifiedResponse?.data
-    const serialized = encoded ? JSON.parse(Buffer.from(encoded.toString(), 'base64').toString('utf8')) : null
-    const firstScreen = serialized?.embedded_screens?.[0]
-    const firstSection = firstScreen?.content?.[0]?.tabs?.[0]?.sections?.[0]
-    console.info(`[MENUPRO] Verificación: texto=${serialized?.sections?.length || 0} primitive=${serialized?.sections?.[0]?.view_model?.primitive?.__typename || 'ninguno'} pantalla=${firstScreen?.id ? 'sí' : 'no'} tipo=${firstScreen?.content?.[0]?.__typename || 'ninguno'} html=${firstSection?.view_model?.primitive?.payload ? Buffer.byteLength(firstSection.view_model.primitive.payload) : 0} bytes`)
+    const label = diagnostic ? `AIRICH OK · ${menu.bot}` : '🎮 Toca aquí para abrir el menú'
+    console.info(`[MENUPRO] Enviando con el mismo formato de apertura que los juegos, modo=${diagnostic ? 'prueba' : 'menu'}`)
+    await sendAIRichGame(conn, m.chat, html, { title: messageName, label })
   } catch (error) {
     const detail = [error?.name, error?.code, error?.message || String(error)].filter(Boolean).join(' | ').slice(0, 1000)
     console.error('[MENUPRO] Error al enviar:', error)

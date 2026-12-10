@@ -20,7 +20,8 @@ const getBotHtml = (html) => {
 }
 
 const handler = async (m, { conn, command, usedPrefix }) => {
-  const game = games.find((item) => item.command === String(command || '').toLowerCase())
+  const requestedCommand = String(command || '').toLowerCase()
+  const game = games.find((item) => item.command === requestedCommand || item.aliases?.includes(requestedCommand))
   if (!game) return
 
   const title = `🎮 ${global.botname || 'JOA-KING'} · ${game.title}`
@@ -55,6 +56,6 @@ const handler = async (m, { conn, command, usedPrefix }) => {
 
 handler.help = games.map((game) => game.command)
 handler.tags = ['games']
-handler.command = games.map((game) => game.command)
+handler.command = games.flatMap((game) => [game.command, ...(game.aliases || [])])
 
 export default handler

@@ -37,7 +37,7 @@ const files = [
 ]
 let failed = false
 if (gamesHandler.tags.length !== 1 || gamesHandler.tags[0] !== 'games' ||
-  !['ajedrez', 'arkanoid2', 'flappy2', 'memoria', 'memorama', 'tatetipro', 'salvapantallas'].every((command) => gamesHandler.command.includes(command))) {
+  !['ajedrez', 'arkanoid2', 'flappy2', 'memoria', 'memoria2', 'memorama', 'tatetipro', 'salvapantallas'].every((command) => gamesHandler.command.includes(command))) {
   console.error('Los juegos HTML no están registrados en la categoría Games.')
   failed = true
 }

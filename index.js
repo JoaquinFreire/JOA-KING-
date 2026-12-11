@@ -335,6 +335,19 @@ global.loadDatabase = async function loadDatabase() {
 };
 loadDatabase();
 
+const requestedWhatsAppDevice = String(process.env.WHATSAPP_DEVICE || '').trim().toLowerCase()
+const useAndroidWhatsAppDevice = requestedWhatsAppDevice === 'android'
+const originalWhatsAppSessionPath = global.sessions
+if (useAndroidWhatsAppDevice) {
+	const androidSessionPath = process.env.WHATSAPP_ANDROID_SESSION_PATH?.trim()
+		|| (process.env.WHATSAPP_SESSION_PATH ? `${originalWhatsAppSessionPath}-Android` : 'Sessions/Android')
+	if (path.resolve(androidSessionPath) === path.resolve(originalWhatsAppSessionPath)) {
+		throw new Error('WHATSAPP_ANDROID_SESSION_PATH debe ser distinto de la sesión WhatsApp habitual para conservarla.')
+	}
+	global.sessions = androidSessionPath
+	console.log(`[WhatsApp] Identidad Android experimental; autenticación separada en ${path.resolve(global.sessions)}.`)
+}
+
 if (process.env.RESET_WHATSAPP_SESSION === 'true') {
 	try {
 		rmSync(global.sessions, { recursive: true, force: true })
@@ -353,18 +366,6 @@ const msgRetryCounterCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 const userDevicesCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 let phoneNumber = String(global.botNumber || process.env.BOT_NUMBER || '').trim()
 const MethodMobile = process.argv.includes("mobile")
-const requestedWhatsAppDevice = String(process.env.WHATSAPP_DEVICE || '').trim().toLowerCase()
-const useAndroidWhatsAppDevice = requestedWhatsAppDevice === 'android'
-const originalWhatsAppSessionPath = global.sessions
-if (useAndroidWhatsAppDevice) {
-	const androidSessionPath = process.env.WHATSAPP_ANDROID_SESSION_PATH?.trim()
-		|| (process.env.WHATSAPP_SESSION_PATH ? `${originalWhatsAppSessionPath}-Android` : 'Sessions/Android')
-	if (path.resolve(androidSessionPath) === path.resolve(originalWhatsAppSessionPath)) {
-		throw new Error('WHATSAPP_ANDROID_SESSION_PATH debe ser distinto de la sesión WhatsApp habitual para conservarla.')
-	}
-	global.sessions = androidSessionPath
-	console.log(`[WhatsApp] Identidad Android experimental; autenticación separada en ${path.resolve(global.sessions)}.`)
-}
 const linkedDeviceBrowser = useAndroidWhatsAppDevice ? Browsers.android('13') : ["MacOs", "Safari"]
 const colors = chalk.bold.white
 const qrOption = chalk.blueBright

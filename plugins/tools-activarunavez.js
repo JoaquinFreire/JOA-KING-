@@ -1,4 +1,4 @@
-import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, getViewOnceText, downloadViewOnceMedia, refreshViewOnceMedia } from '../lib/viewonce.js'
+import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, getViewOnceText, getQuotedMediaFromMessage, downloadViewOnceMedia, refreshViewOnceMedia, rememberViewOnceSenderCopy, downloadViewOnceSenderCopy, downloadQuotedMedia, requestViewOnceResend } from '../lib/viewonce.js'
 import { getPrimaryOwnerNumber } from '../lib/owner-management.js'
 
 const ownerLids = new Set(['114864672526580'])
@@ -337,11 +337,15 @@ handler.all = async function (m, context = {}) {
   const conn = context.conn || this
   const chat = context.chat
   if (!conn?.user && !conn?.jid) return
-  if (!m?.key?.id || m.fromMe || m.key.fromMe || !chat?.captureViewOnce) return
+  if (!m?.key?.id || m.fromMe || m.key.fromMe) return
   if (m.key.remoteJid === 'status@broadcast') return
   const media = getViewOnceMediaFromMessage(m) || getViewOnceMediaFromOwnMessage(m)
   const text = getViewOnceText(m)
-  if (!media && !text) return
+  if (!media && !text) {
+    rememberViewOnceSenderCopy(conn, m)
+    return
+  }
+  if (!chat?.captureViewOnce) return
 
   const mediaKey = getViewOnceMediaKey(m)
   if (!mediaKey || handledProtocolMessages.has(mediaKey) || pendingViewOnceMedia.has(mediaKey) || hasAlreadySentViewOnce(conn, mediaKey)) return
@@ -359,15 +363,41 @@ handler.all = async function (m, context = {}) {
     const mentionOptions = mentionJid ? { mentions: [mentionJid] } : {}
 
     if (media) {
-      const refreshed = await refreshViewOnceMedia(conn, m, media)
-      const buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type, conn, m)
-      const caption = [attribution, refreshed.media.caption].filter(Boolean).join('\n\n')
+      let sourceMedia
+      let sourceType
+      let buffer
+      try {
+        const refreshed = await refreshViewOnceMedia(conn, m, media)
+        buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type, conn, m)
+        sourceMedia = refreshed.media
+        sourceType = refreshed.type
+      } catch (directError) {
+        const senderCopy = await downloadViewOnceSenderCopy(conn, m, media).catch(() => null)
+        if (senderCopy) {
+          buffer = senderCopy.buffer
+          sourceMedia = senderCopy.media.media
+          sourceType = senderCopy.media.type
+        } else {
+          const resent = await requestViewOnceResend(conn, m)
+          const resentMedia = resent && (getQuotedMediaFromMessage(resent) || getViewOnceMediaFromMessage(resent))
+          if (resentMedia) {
+            buffer = await downloadQuotedMedia(conn, resent, resentMedia)
+            sourceMedia = resentMedia.media
+            sourceType = resentMedia.type
+          } else {
+            const declaredLength = Number(media.media?.fileLength?.low ?? media.media?.fileLength) || 0
+            console.warn(`[VIEW-ONCE] ${mediaKey}: sin mediaKey/url/directPath ni copia del remitente o reenvio del telefono (fileLength=${declaredLength} B; descarga=${directError?.message || 'fallida'}).`)
+            return
+          }
+        }
+      }
+      const caption = [attribution, sourceMedia.caption].filter(Boolean).join('\n\n')
       let payload
-      if (refreshed.type === 'imageMessage') payload = { image: buffer, caption, ...mentionOptions }
-      else if (refreshed.type === 'videoMessage') payload = { video: buffer, caption, mimetype: refreshed.media.mimetype || 'video/mp4', ...mentionOptions }
-      else if (refreshed.type === 'audioMessage') payload = { audio: buffer, mimetype: refreshed.media.mimetype || 'audio/ogg; codecs=opus', ptt: refreshed.media.ptt || false }
-      else if (refreshed.type === 'stickerMessage') payload = { sticker: buffer }
-      else payload = { document: buffer, fileName: refreshed.media.fileName || 'view-once', mimetype: refreshed.media.mimetype || 'application/octet-stream', caption, ...mentionOptions }
+      if (sourceType === 'imageMessage') payload = { image: buffer, caption, ...mentionOptions }
+      else if (sourceType === 'videoMessage') payload = { video: buffer, caption, mimetype: sourceMedia.mimetype || 'video/mp4', ...mentionOptions }
+      else if (sourceType === 'audioMessage') payload = { audio: buffer, mimetype: sourceMedia.mimetype || 'audio/ogg; codecs=opus', ptt: sourceMedia.ptt || false }
+      else if (sourceType === 'stickerMessage') payload = { sticker: buffer }
+      else payload = { document: buffer, fileName: sourceMedia.fileName || 'view-once', mimetype: sourceMedia.mimetype || 'application/octet-stream', caption, ...mentionOptions }
       await sendToOwner(conn, destination, payload)
     } else {
       await sendToOwner(conn, destination, { text: `${attribution}\n\n${text}`, ...mentionOptions })

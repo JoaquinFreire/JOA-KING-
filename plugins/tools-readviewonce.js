@@ -4,6 +4,8 @@ import {
   getViewOnceText,
   getQuotedTextFromMessage,
   downloadQuotedMedia,
+  downloadViewOnceSenderCopy,
+  requestViewOnceResend,
 } from '../lib/viewonce.js'
 import { beginCommandExecution } from '../lib/command-execution.js'
 
@@ -59,29 +61,47 @@ let handler = async (m, { conn, usedPrefix }) => {
     if (!media) {
       await conn.sendMessage(m.chat, { text: quotedText }, { quoted: m })
     } else {
-      const buffer = await downloadQuotedMedia(conn, sourceMessage, media)
+      let buffer
+      let outputMedia = media.media
+      try {
+        buffer = await downloadQuotedMedia(conn, sourceMessage, media)
+      } catch (directError) {
+        const senderCopy = await downloadViewOnceSenderCopy(conn, sourceMessage, media).catch(() => null)
+        if (senderCopy) {
+          buffer = senderCopy.buffer
+          outputMedia = senderCopy.media.media
+        } else {
+          const resent = await requestViewOnceResend(conn, sourceMessage)
+          const resentMedia = resent && (getQuotedMediaFromMessage(resent) || getViewOnceMediaFromMessage(resent))
+          if (!resentMedia) {
+            throw new Error(`${directError?.message || 'Fallo la descarga directa.'} Baileys tampoco recibio una copia con claves al solicitar el reenvio del mensaje.`)
+          }
+          buffer = await downloadQuotedMedia(conn, resent, resentMedia)
+          outputMedia = resentMedia.media
+        }
+      }
       if (media.type === 'videoMessage') {
         await conn.sendMessage(m.chat, {
           video: buffer,
-          caption: media.media.caption || '',
-          mimetype: media.media.mimetype || 'video/mp4',
+          caption: outputMedia.caption || '',
+          mimetype: outputMedia.mimetype || 'video/mp4',
         }, { quoted: m })
       } else if (media.type === 'imageMessage') {
-        await conn.sendMessage(m.chat, { image: buffer, caption: media.media.caption || '' }, { quoted: m })
+        await conn.sendMessage(m.chat, { image: buffer, caption: outputMedia.caption || '' }, { quoted: m })
       } else if (media.type === 'audioMessage') {
         await conn.sendMessage(m.chat, {
           audio: buffer,
-          mimetype: media.media.mimetype || 'audio/ogg; codecs=opus',
-          ptt: media.media.ptt || false,
+          mimetype: outputMedia.mimetype || 'audio/ogg; codecs=opus',
+          ptt: outputMedia.ptt || false,
         }, { quoted: m })
       } else if (media.type === 'stickerMessage') {
         await conn.sendMessage(m.chat, { sticker: buffer }, { quoted: m })
       } else {
         await conn.sendMessage(m.chat, {
           document: buffer,
-          fileName: media.media.fileName || 'view-once',
-          mimetype: media.media.mimetype || 'application/octet-stream',
-          caption: media.media.caption || '',
+          fileName: outputMedia.fileName || 'view-once',
+          mimetype: outputMedia.mimetype || 'application/octet-stream',
+          caption: outputMedia.caption || '',
         }, { quoted: m })
       }
     }

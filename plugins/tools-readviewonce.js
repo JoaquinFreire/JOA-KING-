@@ -11,7 +11,12 @@ const getSourceMessage = (m, conn) => {
   const quoted = m.quoted
   const context = m.msg?.contextInfo || m.message?.extendedTextMessage?.contextInfo || {}
   const id = context.stanzaId || quoted?.id
+  const persistent = id && (
+    global.__antideleteMessages?.get(`${m.chat}:${id}`) ||
+    global.__antideleteMessages?.get(id)
+  )
   const stored = id && [
+    persistent,
     conn.chats?.[m.chat]?.messages?.[id],
     conn.chats?.[quoted?.sender]?.messages?.[id],
   ].find(message => message?.message && message?.key?.id === id)

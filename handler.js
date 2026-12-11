@@ -6,7 +6,8 @@ import fs, { watchFile } from "fs"
 import chalk from "chalk"
 import fetch from "node-fetch"
 import ws from "ws"
-import { WAMessageStubType } from "@whiskeysockets/baileys"
+import { WAMessageStubType, getInteractiveResponse } from "@whiskeysockets/baileys"
+import { resolveInteractiveListSelection } from './lib/interactive-menus.js'
 import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-management.js"
 import { getAssignedGroupRole, getGroupRoleRank, getMinimumRoleForCommand, getPluginRoleCapability, hasGroupRoleCapability, isRoleCommandExplicitlyOpen, normalizeRoleCommandSelector } from "./lib/group-roles.js"
 import { recordObservedDevicePlatform } from "./lib/group-mentions.js"
@@ -194,47 +195,26 @@ let ignoredBannedMessage = false
 try {
 m = smsg(this, m) || m
 if (!m) return
-const unwrapInteractiveReply = (message, depth = 0) => {
-if (!message || typeof message !== 'object' || depth > 5) return null
-const selection = message.listResponseMessage?.singleSelectReply?.selectedRowId
-  || message.buttonsResponseMessage?.selectedButtonId
-if (selection) return selection
-const nativeFlow = message.interactiveResponseMessage?.nativeFlowResponseMessage
-if (typeof nativeFlow?.paramsJson === 'string') {
-try {
-const params = JSON.parse(nativeFlow.paramsJson)
-const selected = params?.id || params?.rowId || params?.row_id || params?.selectedRowId || params?.selected_row_id
-if (selected) return selected
-} catch {}
+const listSelection = resolveInteractiveListSelection(this, m)
+if (listSelection.status === 'ok') {
+	m.text = listSelection.action
+} else if (listSelection.status === 'expired') {
+	await this.reply(m.chat, 'Esa selección del menú venció o ya se usó. Abre de nuevo el menú con %menu y elegí una opción.', m)
+	return
+} else if (listSelection.status === 'forbidden') {
+	await this.reply(m.chat, 'Ese menú fue abierto por otra persona. Abre %menu para elegir tus propias opciones.', m)
+	return
+} else if (listSelection.status === 'invalid') {
+	await this.reply(m.chat, 'No reconocí esa opción del menú. Abre %menu y vuelve a elegir.', m)
+	return
 }
-for (const key of ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'documentWithCaptionMessage', 'deviceSentMessage']) {
-const nested = message[key]?.message
-const selected = unwrapInteractiveReply(nested, depth + 1)
-if (selected) return selected
-}
-return null
-}
-const replyId = unwrapInteractiveReply(m.message)
-if (replyId) {
-const menuReplyCommands = {
-joa_menu_section_descargar: '%menu descargar',
-joa_menu_section_sticker: '%menu sticker',
-joa_menu_section_sockets: '%menu sockets',
-joa_menu_section_tools: '%menu tools',
-joa_menu_section_fun: '%menu fun',
-joa_menu_section_games: '%menu games',
-joa_menu_section_profiles: '%menu perfiles',
-joa_menu_section_groups: '%menu grupos',
-joa_menu_section_impostor: '%menu impostor',
-joa_menu_section_gacha: '%menu gacha',
-joa_menu_section_mudae: '%menu mudae',
-}
+const interactiveResponse = getInteractiveResponse(m)
 const replyCommands = {
-joa_misex_hombre: '%misexo hombre',
-joa_misex_mujer: '%misexo mujer'
+	joa_misex_hombre: '%misexo hombre',
+	joa_misex_mujer: '%misexo mujer',
 }
-if (replyCommands[replyId]) m.text = replyCommands[replyId]
-else if (menuReplyCommands[replyId]) m.text = menuReplyCommands[replyId]
+if (interactiveResponse?.id && replyCommands[interactiveResponse.id]) {
+	m.text = replyCommands[interactiveResponse.id]
 }
 if (!m.mtype) {
 const serializedKeys = Object.keys(m.message || {})
@@ -328,7 +308,7 @@ if (!("antiStickerMode" in chat)) chat.antiStickerMode = "off"
 if (!("nsfw" in chat)) chat.nsfw = false
 if (!("economy" in chat)) chat.economy = true;
 if (!("gacha" in chat)) chat.gacha = true
-chat.captureViewOnce = false
+if (!("captureViewOnce" in chat)) chat.captureViewOnce = false
 if (!("rolesEnabled" in chat)) chat.rolesEnabled = true
 } else global.db.data.chats[m.chat] = {
 isBanned: false,

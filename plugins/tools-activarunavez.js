@@ -1,4 +1,4 @@
-import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, downloadViewOnceMedia, refreshViewOnceMedia } from '../lib/viewonce.js'
+import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, getViewOnceText, downloadViewOnceMedia, refreshViewOnceMedia } from '../lib/viewonce.js'
 import { getPrimaryOwnerNumber } from '../lib/owner-management.js'
 
 const ownerLids = new Set(['114864672526580'])
@@ -256,7 +256,7 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
       const groupJid = scopedSeparator >= 0 ? storedJid.slice(scopedSeparator + 2) : storedJid
       if (!groupJid.endsWith('@g.us')) continue
       const group = groupNames.get(groupJid) || { enabled: false, state: state || {} }
-      group.enabled = false
+      group.enabled = group.enabled || state?.captureViewOnce === true
       if (!group.state?.subject && (state?.subject || state?.groupName || state?.name)) group.state = state
       groupNames.set(groupJid, group)
     }
@@ -320,18 +320,64 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
   }
 
   const enabled = ['on', 'enable', 'activar'].includes(value)
-  targetChat.captureViewOnce = false
+  targetChat.captureViewOnce = enabled
   await global.db.write()
   return conn.reply(
     m.chat,
     enabled
-      ? 'La captura y el reenvío de mensajes de una sola vez están desactivados; WhatsApp no permite recuperarlos de forma fiable.'
-      : 'La captura y el reenvío de mensajes de una sola vez están desactivados.',
+      ? `Captura de mensajes de una sola vez activada en este chat. Se reenviaran a ${getBotSettings(conn).captureViewOnceTarget || 'el owner'}.`
+      : 'Captura de mensajes de una sola vez desactivada en este chat.',
     m
   )
 }
 
-handler.all = async function () {}
+handler.all = async function (m, { conn, chat } = {}) {
+  if (!m?.key?.id || m.fromMe || m.key.fromMe || !chat?.captureViewOnce) return
+  if (m.key.remoteJid === 'status@broadcast') return
+  const media = getViewOnceMediaFromMessage(m) || getViewOnceMediaFromOwnMessage(m)
+  const text = getViewOnceText(m)
+  if (!media && !text) return
+
+  const mediaKey = getViewOnceMediaKey(m)
+  if (!mediaKey || handledProtocolMessages.has(mediaKey) || pendingViewOnceMedia.has(mediaKey) || hasAlreadySentViewOnce(conn, mediaKey)) return
+  pendingViewOnceMedia.add(mediaKey)
+  try {
+    const configuredTarget = getBotSettings(conn).captureViewOnceTarget
+    const destination = configuredTarget || (await resolveOwnerJids())[0]
+    if (!destination) throw new Error('No pude determinar el destino privado del owner.')
+
+    const groupMetadata = await resolveGroupMetadata(conn, m.chat)
+    const chatName = groupMetadata?.subject || conn.chats?.[m.chat]?.subject || m.chat
+    const senderNumber = await resolvePhoneNumber(conn, m, m.key, groupMetadata)
+    const mentionJid = await resolveMentionJid(conn, m, m.key, groupMetadata, senderNumber)
+    const attribution = formatViewOnceCaption(mentionJid, chatName, m.messageTimestamp)
+    const mentionOptions = mentionJid ? { mentions: [mentionJid] } : {}
+
+    if (media) {
+      const refreshed = await refreshViewOnceMedia(conn, m, media)
+      const buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type)
+      const caption = [attribution, refreshed.media.caption].filter(Boolean).join('\n\n')
+      let payload
+      if (refreshed.type === 'imageMessage') payload = { image: buffer, caption, ...mentionOptions }
+      else if (refreshed.type === 'videoMessage') payload = { video: buffer, caption, mimetype: refreshed.media.mimetype || 'video/mp4', ...mentionOptions }
+      else if (refreshed.type === 'audioMessage') payload = { audio: buffer, mimetype: refreshed.media.mimetype || 'audio/ogg; codecs=opus', ptt: refreshed.media.ptt || false }
+      else if (refreshed.type === 'stickerMessage') payload = { sticker: buffer }
+      else payload = { document: buffer, fileName: refreshed.media.fileName || 'view-once', mimetype: refreshed.media.mimetype || 'application/octet-stream', caption, ...mentionOptions }
+      await sendToOwner(conn, destination, payload)
+    } else {
+      await sendToOwner(conn, destination, { text: `${attribution}\n\n${text}`, ...mentionOptions })
+    }
+
+    handledProtocolMessages.add(mediaKey)
+    if (handledProtocolMessages.size > 1000) handledProtocolMessages.delete(handledProtocolMessages.values().next().value)
+    await rememberSentViewOnce(conn, mediaKey)
+    console.log(`[VIEW-ONCE] Capturado y reenviado ${media ? media.type : 'texto'} chat=${m.chat} destino=${destination}`)
+  } catch (error) {
+    console.error(`[VIEW-ONCE] No se pudo capturar ${mediaKey}:`, error?.stack || error)
+  } finally {
+    pendingViewOnceMedia.delete(mediaKey)
+  }
+}
 
 handler.help = ['on noveruna', 'off noveruna', 'edit noveruna', 'set noveruna', 'info noveruna', 'activarunavez on/off']
 handler.tags = ['owner']

@@ -2,6 +2,7 @@ import fs from 'fs/promises'
 import path from 'path'
 import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
 import { formatMenuCopy } from '../lib/menu-typography.js'
+import { sendInteractiveList } from '../lib/interactive-menus.js'
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -800,32 +801,44 @@ if (!requestedSection && String(user?.observedDevicePlatform || '').trim().toLow
     {
       title: 'General',
       rows: [
-        { title: 'Descargas', description: 'YouTube, redes y archivos', rowId: 'joa_menu_section_descargar' },
-        { title: 'Stickers', description: 'Crear y transformar stickers', rowId: 'joa_menu_section_sticker' },
-        { title: 'Sockets', description: 'Bots y conexiones', rowId: 'joa_menu_section_sockets' },
-        { title: 'Herramientas', description: 'Utilidades y funciones', rowId: 'joa_menu_section_tools' },
-        { title: 'Diversion', description: 'Entretenimiento y reacciones', rowId: 'joa_menu_section_fun' },
-        { title: 'Juegos', description: 'Juegos, retos e impostor', rowId: 'joa_menu_section_games' },
-        { title: 'Perfiles', description: 'Perfil, niveles y actividad', rowId: 'joa_menu_section_profiles' },
-        { title: 'Grupos', description: 'Administracion del grupo', rowId: 'joa_menu_section_groups' },
+        { title: 'Descargas', description: 'YouTube, redes y archivos', id: 'joa_menu_section_descargar' },
+        { title: 'Stickers', description: 'Crear y transformar stickers', id: 'joa_menu_section_sticker' },
+        { title: 'Sockets', description: 'Bots y conexiones', id: 'joa_menu_section_sockets' },
+        { title: 'Herramientas', description: 'Utilidades y funciones', id: 'joa_menu_section_tools' },
+        { title: 'Diversión', description: 'Entretenimiento y reacciones', id: 'joa_menu_section_fun' },
+        { title: 'Juegos', description: 'Juegos, retos e impostor', id: 'joa_menu_section_games' },
+        { title: 'Perfiles', description: 'Perfil, niveles y actividad', id: 'joa_menu_section_profiles' },
+        { title: 'Grupos', description: 'Administración del grupo', id: 'joa_menu_section_groups' },
       ],
     },
     {
       title: 'Colecciones',
       rows: [
-        { title: 'Gacha', description: 'Coleccion clasica', rowId: 'joa_menu_section_gacha' },
-        { title: 'Mudae', description: 'Personajes, albumes y reclamos', rowId: 'joa_menu_section_mudae' },
+        { title: 'Gacha', description: 'Colección clásica', id: 'joa_menu_section_gacha' },
+        { title: 'Mudae', description: 'Personajes, álbumes y reclamos', id: 'joa_menu_section_mudae' },
       ],
     },
   ]
   try {
-    await conn.sendMessage(m.chat, {
+    const actions = Object.fromEntries(sections.flatMap((section) => section.rows.map((row) => [row.id, {
+      joa_menu_section_descargar: `${usedPrefix}menu descargar`,
+      joa_menu_section_sticker: `${usedPrefix}menu sticker`,
+      joa_menu_section_sockets: `${usedPrefix}menu sockets`,
+      joa_menu_section_tools: `${usedPrefix}menu tools`,
+      joa_menu_section_fun: `${usedPrefix}menu fun`,
+      joa_menu_section_games: `${usedPrefix}menu games`,
+      joa_menu_section_profiles: `${usedPrefix}menu perfiles`,
+      joa_menu_section_groups: `${usedPrefix}menu grupos`,
+      joa_menu_section_gacha: `${usedPrefix}menu gacha`,
+      joa_menu_section_mudae: `${usedPrefix}menu mudae`,
+    }[row.id]])))
+    await sendInteractiveList(conn, m.chat, {
       title: 'JOA-KING · Menú de opciones',
-      text: 'Elegí una sección para abrir sus comandos.',
+      body: 'Elegí una sección para abrir sus comandos.',
       footer: 'Tocá el botón y seleccioná una opción',
       buttonText: 'Menú de opciones',
       sections,
-    }, { quoted: m })
+    }, { quoted: m, owner: m.sender, actions })
     return
   } catch (error) {
     console.warn('[MENU] No se pudo enviar la lista Android:', error?.message || error)

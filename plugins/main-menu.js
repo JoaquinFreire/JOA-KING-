@@ -1,6 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
+import { formatMenuCopy } from '../lib/menu-typography.js'
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -794,7 +795,7 @@ ${section}`
 > 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
-if (!requestedSection && user?.observedDevicePlatform === 'android') {
+if (!requestedSection && String(user?.observedDevicePlatform || '').trim().toLowerCase() === 'android') {
   const sections = [
     {
       title: 'General',
@@ -819,8 +820,10 @@ if (!requestedSection && user?.observedDevicePlatform === 'android') {
   ]
   try {
     await conn.sendMessage(m.chat, {
-      text: 'JOA-KING · Menú\nElegí una sección para ver sus comandos.',
-      buttonText: 'Ver secciones',
+      title: 'JOA-KING · Menú de opciones',
+      text: 'Elegí una sección para abrir sus comandos.',
+      footer: 'Tocá el botón y seleccioná una opción',
+      buttonText: 'Menú de opciones',
       sections,
     }, { quoted: m })
     return
@@ -829,7 +832,7 @@ if (!requestedSection && user?.observedDevicePlatform === 'android') {
   }
 }
 await conn.sendMessage(m.chat, withNewsletterForwardContext({
- text: txt.replaceAll('#', usedPrefix),
+ text: formatMenuCopy(txt.replaceAll('#', usedPrefix)),
  contextInfo: { mentionedJid: [userId] },
 }), { quoted: m })
 }

@@ -24,9 +24,10 @@ const readMenuDescriptions = async ({ conn, m, usedPrefix }) => {
   const descriptions = new Map()
   const lines = messages.join('\n').split(/\r?\n/)
   for (let index = 0; index < lines.length; index += 1) {
-    const commandLine = /\*([^*]+)\*/.exec(lines[index])?.[1] || ''
+    const commandMatch = /\*([^*]+)\*|`([^`]+)`/.exec(lines[index])
+    const commandLine = commandMatch?.[1] || commandMatch?.[2] || ''
     const aliases = commandLine.match(/[%!.#][a-z][a-z0-9_-]*/gi) || []
-    const description = /^\s*>\s*(.+)$/.exec(lines[index + 1] || '')?.[1]?.trim()
+    const description = /^\s*>\s*(.+)$/.exec(lines[index + 1] || '')?.[1]?.replace(/`([^`]+)`/g, '$1').trim()
     if (!description) continue
     for (const alias of aliases) descriptions.set(alias.replace(/^[%!.#]/, '').toLowerCase(), description)
   }

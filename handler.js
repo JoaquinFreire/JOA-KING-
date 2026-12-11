@@ -53,10 +53,30 @@ console.error("[ANTIDELETE] No se pudo cargar cache persistente:", error?.messag
 }
 return new Map()
 }
+const toSerializableAntideleteValue = (value) => {
+const seen = new WeakSet()
+const serialized = JSON.stringify(value, (key, item) => {
+if (['conn', 'socket', 'ev', 'logger'].includes(key) || item?.constructor?.name === 'Timeout') return undefined
+if (item && typeof item === 'object') {
+if (seen.has(item)) return undefined
+seen.add(item)
+}
+return item
+})
+return serialized ? JSON.parse(serialized) : null
+}
 const saveAntideleteCache = (map) => {
 clearTimeout(antideleteSaveTimer)
 antideleteSaveTimer = setTimeout(() => {
-	const safeData = Object.fromEntries([...map.entries()].slice(-5000))
+	const safeData = {}
+	for (const [key, value] of [...map.entries()].slice(-5000)) {
+		try {
+			const serialized = toSerializableAntideleteValue(value)
+			if (serialized) safeData[key] = serialized
+		} catch (error) {
+			console.warn(`[ANTIDELETE] Se omitio un mensaje no serializable (${key}):`, error?.message || error)
+		}
+	}
 	antideleteSaveChain = antideleteSaveChain
 		.then(() => fs.promises.mkdir(path.dirname(antideleteCacheFile), { recursive: true }))
 		.then(() => fs.promises.writeFile(antideleteCacheFile, JSON.stringify(safeData), "utf8"))

@@ -430,7 +430,6 @@ const connectionOptions = {
 	fireInitQueries: false,
 	generateHighQualityLinkPreview: true,
 	syncFullHistory: false,
-	shouldSyncHistoryMessage: () => false,
 	getMessage: async (key) => {
 		try {
 			let jid = jidNormalizedUser(key.remoteJid);
@@ -570,6 +569,10 @@ async function connectionUpdate(update) {
 			if (!hasStoredWhatsAppSession()) {
 				console.warn('[WhatsApp] La cuenta aún no terminó de vincularse; conservo las credenciales parciales. Reinicia para pedir un código nuevo.')
 				return
+			}
+			const serverAttrs = lastDisconnect?.error?.data?.attrs || lastDisconnect?.error?.output?.payload?.data || {}
+			if (serverAttrs.reason || serverAttrs.location) {
+				console.error(`[WhatsApp] Detalle del rechazo 401: reason=${serverAttrs.reason || 'n/d'}, location=${serverAttrs.location || 'n/d'}.`)
 			}
 			console.log(chalk.red(`→ (${code || reason}) › La sesión fue cerrada. Vincula el bot nuevamente.`));
 			if (!global.authStateCleared) {

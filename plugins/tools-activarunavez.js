@@ -18,8 +18,10 @@ export const formatViewOnceCaption = (mentionJid, chatName, timestamp) => {
 }
 
 const getBotSettings = (conn) => {
-  const settings = global.db.data.settings || (global.db.data.settings = {})
-  const botJid = conn.user?.jid || conn.user?.id
+  const data = global.db?.data
+  if (!data) return {}
+  const settings = data.settings || (data.settings = {})
+  const botJid = conn?.user?.jid || conn?.user?.id || conn?.jid
   if (!botJid) return {}
   if (!settings[botJid] || typeof settings[botJid] !== 'object') settings[botJid] = {}
   return settings[botJid]
@@ -331,7 +333,10 @@ const handler = async (m, { conn, text, command, isROwner, isOwner, chat }) => {
   )
 }
 
-handler.all = async function (m, { conn, chat } = {}) {
+handler.all = async function (m, context = {}) {
+  const conn = context.conn || this
+  const chat = context.chat
+  if (!conn?.user && !conn?.jid) return
   if (!m?.key?.id || m.fromMe || m.key.fromMe || !chat?.captureViewOnce) return
   if (m.key.remoteJid === 'status@broadcast') return
   const media = getViewOnceMediaFromMessage(m) || getViewOnceMediaFromOwnMessage(m)
@@ -355,7 +360,7 @@ handler.all = async function (m, { conn, chat } = {}) {
 
     if (media) {
       const refreshed = await refreshViewOnceMedia(conn, m, media)
-      const buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type)
+      const buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type, conn, m)
       const caption = [attribution, refreshed.media.caption].filter(Boolean).join('\n\n')
       let payload
       if (refreshed.type === 'imageMessage') payload = { image: buffer, caption, ...mentionOptions }

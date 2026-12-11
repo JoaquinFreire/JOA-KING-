@@ -10,7 +10,7 @@ import { createRequire } from 'module'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { platform } from 'process'
 import * as ws from 'ws'
-import fs, { readdirSync, statSync, unlinkSync, existsSync, mkdirSync, readFileSync, rmSync, watch } from 'fs'
+import fs, { readdirSync, statSync, unlinkSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch } from 'fs'
 import yargs from 'yargs';
 import { spawn, execSync } from 'child_process'
 import lodash from 'lodash'
@@ -546,6 +546,21 @@ async function connectionUpdate(update) {
 	}
 	let reason = new Boom(lastDisconnect?.error)?.output?.statusCode
 	if (connection === "close") {
+		if (reason === 516 || code === 516) {
+			console.error('[WhatsApp] El servidor rechazó esta vinculación (516). Detengo los reintentos y archivo la sesión para conservarla; no vuelvas a escanear hasta revisar la cuenta.')
+			if (!global.authStateCleared) {
+				global.authStateCleared = true
+				try {
+					const archivedSessionPath = `${path.resolve(global.sessions)}.invalid-${Date.now()}`
+					if (existsSync(global.sessions)) renameSync(global.sessions, archivedSessionPath)
+					mkdirSync(global.sessions, { recursive: true })
+					console.log(chalk.yellow(`→ Sesión inválida archivada en ${archivedSessionPath}; no se borraron sus archivos.`))
+				} catch (error) {
+					console.error('No se pudo archivar la sesión rechazada:', error)
+				}
+			}
+			return
+		}
 		if (reason === 440) {
 			console.log(chalk.red("→ (440) › WhatsApp reemplazó esta sesión. Detén cualquier otra instancia del bot y reinicia una sola vez."));
 			return
@@ -559,11 +574,12 @@ async function connectionUpdate(update) {
 			if (!global.authStateCleared) {
 				global.authStateCleared = true
 				try {
-					rmSync(global.sessions, { recursive: true, force: true })
+					const archivedSessionPath = `${path.resolve(global.sessions)}.invalid-${Date.now()}`
+					if (existsSync(global.sessions)) renameSync(global.sessions, archivedSessionPath)
 					mkdirSync(global.sessions, { recursive: true })
-					console.log(chalk.yellow(`→ Sesión eliminada automáticamente de ${path.resolve(global.sessions)}.`))
+					console.log(chalk.yellow(`→ Sesión inválida archivada en ${archivedSessionPath}; no se borraron sus archivos.`))
 				} catch (error) {
-					console.error('No se pudo limpiar la sesión cerrada:', error)
+					console.error('No se pudo archivar la sesión cerrada:', error)
 				}
 			}
 			return

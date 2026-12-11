@@ -10,28 +10,28 @@ let connectionSource = fs.readFileSync(connectionPath, 'utf8')
 let changed = false
 let androidIdentityChanged = false
 
-// Match Baileys PR #2201: Android must be the login UserAgent as well as the
-// DeviceProps platform. Advertising MACOS/WEB here pairs as a web companion,
-// which receives the unavailable View Once placeholder without media keys.
-const androidPlatformFix = `platform: config.browser[1].toLocaleLowerCase().includes('android')
+// WhatsApp's web protocol needs a web-compatible UserAgent during pairing.
+// Keep the linked-device type Android in DeviceProps, but identify the socket
+// as macOS and include webInfo, matching the tested Android companion flow.
+const androidPlatformBug = `platform: config.browser[1].toLocaleLowerCase().includes('android')
             ? proto.ClientPayload.UserAgent.Platform.ANDROID
             : proto.ClientPayload.UserAgent.Platform.WEB,`
-const androidPlatformWebCompat = `platform: config.browser[1].toLocaleLowerCase().includes('android')
+const androidPlatformFix = `platform: config.browser[1].toLocaleLowerCase().includes('android')
             ? proto.ClientPayload.UserAgent.Platform.MACOS
             : proto.ClientPayload.UserAgent.Platform.WEB,`
-if (connectionSource.includes(androidPlatformWebCompat)) {
-  connectionSource = connectionSource.replace(androidPlatformWebCompat, androidPlatformFix)
+if (connectionSource.includes(androidPlatformBug)) {
+  connectionSource = connectionSource.replace(androidPlatformBug, androidPlatformFix)
   androidIdentityChanged = true
 } else if (!connectionSource.includes(androidPlatformFix)) {
   throw new Error(`[BAILEYS-ANDROID] No reconozco getUserAgent() en ${connectionPath}; no se aplicó el ajuste.`)
 }
 
-const androidWebInfoFix = `if (!config.browser[1].toLocaleLowerCase().includes('android')) {
+const androidWebInfoBug = `if (!config.browser[1].toLocaleLowerCase().includes('android')) {
         payload.webInfo = getWebInfo(config);
     }`
-const androidWebInfoWebCompat = `payload.webInfo = getWebInfo(config);`
-if (connectionSource.includes(androidWebInfoWebCompat)) {
-  connectionSource = connectionSource.replace(androidWebInfoWebCompat, androidWebInfoFix)
+const androidWebInfoFix = `payload.webInfo = getWebInfo(config);`
+if (connectionSource.includes(androidWebInfoBug)) {
+  connectionSource = connectionSource.replace(androidWebInfoBug, androidWebInfoFix)
   androidIdentityChanged = true
 } else if (!connectionSource.includes(androidWebInfoFix)) {
   throw new Error(`[BAILEYS-ANDROID] No reconozco getClientPayload() en ${connectionPath}; no se aplicó el ajuste.`)
@@ -62,4 +62,4 @@ if (source.includes(nodesAnchor) && !source.includes("attrs: { view_once: 'true'
 if (changed) fs.writeFileSync(baileysPath, source)
 if (androidIdentityChanged) fs.writeFileSync(connectionPath, connectionSource)
 console.log(`[BAILEYS-VIEWONCE] ${changed ? 'Parche aplicado' : 'Parche ya estaba aplicado'} en ${baileysPath}`)
-console.log(`[BAILEYS-ANDROID] ${androidIdentityChanged ? 'UserAgent Android + registro Android aplicados' : 'Identidad Android ya ajustada'} en ${connectionPath}`)
+console.log(`[BAILEYS-ANDROID] ${androidIdentityChanged ? 'Identidad web compatible + dispositivo Android aplicados' : 'Identidad Android ya ajustada'} en ${connectionPath}`)

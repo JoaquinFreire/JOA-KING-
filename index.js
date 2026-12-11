@@ -30,7 +30,7 @@ import * as baileys from '@whiskeysockets/baileys'
 import pkg from 'google-libphonenumber'
 const { PhoneNumberUtil } = pkg
 const phoneUtil = PhoneNumberUtil.getInstance()
-const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, makeCacheableSignalKeyStore, jidNormalizedUser } = baileys
+const { proto, DisconnectReason, useMultiFileAuthState, MessageRetryMap, makeCacheableSignalKeyStore, jidNormalizedUser, Browsers } = baileys
 import { format } from 'util'
 import { createServer } from 'http'
 import { youtubeRequest } from './youtube-scraper.mjs'
@@ -353,6 +353,19 @@ const msgRetryCounterCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 const userDevicesCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
 let phoneNumber = String(global.botNumber || process.env.BOT_NUMBER || '').trim()
 const MethodMobile = process.argv.includes("mobile")
+const requestedWhatsAppDevice = String(process.env.WHATSAPP_DEVICE || '').trim().toLowerCase()
+const useAndroidWhatsAppDevice = requestedWhatsAppDevice === 'android'
+const originalWhatsAppSessionPath = global.sessions
+if (useAndroidWhatsAppDevice) {
+	const androidSessionPath = process.env.WHATSAPP_ANDROID_SESSION_PATH?.trim()
+		|| (process.env.WHATSAPP_SESSION_PATH ? `${originalWhatsAppSessionPath}-Android` : 'Sessions/Android')
+	if (path.resolve(androidSessionPath) === path.resolve(originalWhatsAppSessionPath)) {
+		throw new Error('WHATSAPP_ANDROID_SESSION_PATH debe ser distinto de la sesión WhatsApp habitual para conservarla.')
+	}
+	global.sessions = androidSessionPath
+	console.log(`[WhatsApp] Identidad Android experimental; autenticación separada en ${path.resolve(global.sessions)}.`)
+}
+const linkedDeviceBrowser = useAndroidWhatsAppDevice ? Browsers.android('13') : ["MacOs", "Safari"]
 const colors = chalk.bold.white
 const qrOption = chalk.blueBright
 const textOption = chalk.cyan
@@ -407,7 +420,7 @@ console.info = () => { }
 const connectionOptions = {
 	logger: pino({ level: 'silent' }),
 	mobile: MethodMobile,
-	browser: ["MacOs", "Safari"],
+	browser: linkedDeviceBrowser,
 	auth: {
 		creds: state.creds,
 		keys: makeCacheableSignalKeyStore(state.keys, Pino({ level: "fatal" }).child({ level: "fatal" })),

@@ -65,6 +65,8 @@ export const MUDAE_CONFIG = Object.freeze({
   LUCKY_BOX_COOLDOWN: 4 * 60 * 60 * 1000,
   LUCKY_BOX_REWARD_DURATION: 10 * 60 * 1000,
   LUCKY_BOX_RW_BONUS_DURATION: 30 * 60 * 1000,
+  CONTRIBUTION_IMAGE_RW_THRESHOLD: 3,
+  CONTRIBUTION_RW_CREDIT_CAP: 10,
   LUCKY_BOX_RW_PENALTY: 15 * 60 * 1000,
   LUCKY_BOX_CLAIM_PENALTY: 10 * 60 * 1000,
   WISHLIST_LIMIT: 3,
@@ -100,6 +102,7 @@ const SPELL_CARDS = [
   { id: 'spell-embrujar', name: '🌑 Embrujo de RW', album: 'Hechizos', value: 1000, effect: 'Impide que una persona tire RW durante 1 h; un uso en 1 día.', usage: 'Usalo con %embrujar @persona.', spell: 'embrujar', image: 'images/spells/embrujar.svg' },
   { id: 'spell-lastimarp', name: '🩸 Lastimar personaje', album: 'Hechizos', value: 1000, effect: 'Quita 450 de valor a un personaje; no baja de 0.', usage: 'Usalo con %lastimarp <personaje>.', spell: 'lastimarp', image: 'images/spells/lastimarp.svg' },
   { id: 'spell-sanar', name: '💚 Sanar personaje', album: 'Hechizos', value: 1000, effect: 'Suma 300 de valor a un personaje.', usage: 'Usalo con %sanarp <personaje>.', spell: 'sanar', image: 'images/spells/sanar.svg' },
+  { id: 'spell-exclusion-album', name: '🚫 Exclusión de álbumes', album: 'Hechizos', value: 1000, effect: 'Elegí hasta 5 álbumes: sus personajes no aparecerán en tus RW durante 1 día. Configuralo dentro de los 30 minutos de reclamar la carta.', usage: 'Usalo con %excluiralb <álbum> + <álbum> (hasta 5).', spell: 'exclusion-album', image: 'images/spells/exclusion-album.svg' },
 ]
 SPELL_CARDS.push({ id: 'spell-liberacion-generosa', name: '🌿 Bendición del desapego', album: 'Hechizos', value: 1000, effect: 'Recibís 15 monedas extra por cada personaje que liberes durante 12 h (65 en total por liberación).', usage: 'Se activa al reclamarla; no requiere comando.', spell: 'liberacion-generosa', image: 'images/spells/liberacion-generosa.svg' })
 Object.freeze(SPELL_CARDS)
@@ -293,6 +296,9 @@ const defaultState = (groupId) => ({
   claimPurchaseCooldowns: {},
   bonusRollCredits: {},
   bonusRollExpirations: {},
+  contributionRollCredits: {},
+  contributionImageProgress: {},
+  excludedAlbumsByUser: {},
   extraRollCapacity: {},
   spellHolders: {},
   spellRollWeights: {},
@@ -740,6 +746,9 @@ const loadState = async (groupId) => {
       'claimPurchaseCooldowns',
       'bonusRollCredits',
       'bonusRollExpirations',
+      'contributionRollCredits',
+      'contributionImageProgress',
+      'excludedAlbumsByUser',
       'luckyBoxCooldowns',
       'extraRollCapacity',
       'spellHolders',
@@ -2625,55 +2634,43 @@ const ensureEnabled = async (m, conn) => {
 
 const recordAcceptedCharacterContribution = (state, contributor) => {
   const jid = normalizeJid(contributor)
-  if (!jid) return { progress: 0, creditsAdded: 0, bonusCredits: 0 }
-
-  state.acceptedCharacterAdds = state.acceptedCharacterAdds || {}
-  state.bonusClaimCredits = state.bonusClaimCredits || {}
-  const total = (Number(state.acceptedCharacterAdds[jid]) || 0) + 1
-  const threshold = MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD
-  const creditsEarned = Math.floor(total / threshold)
-  const progress = total % threshold
-  state.acceptedCharacterAdds[jid] = progress
-  const currentCredits = Math.max(0, Number(state.bonusClaimCredits[jid]) || 0)
-  const creditsAdded = Math.min(creditsEarned, Math.max(0, MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP - currentCredits))
-  if (creditsAdded) state.bonusClaimCredits[jid] = currentCredits + creditsAdded
-  return {
-    progress,
-    creditsAdded,
-    bonusCredits: Number(state.bonusClaimCredits[jid]) || 0,
-  }
+  if (!jid) return { creditsAdded: 0, bonusCredits: 0 }
+  state.contributionRollCredits ||= {}
+  const currentCredits = Math.max(0, Number(state.contributionRollCredits[jid]) || 0)
+  const creditsAdded = currentCredits < MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP ? 1 : 0
+  if (creditsAdded) state.contributionRollCredits[jid] = currentCredits + creditsAdded
+  return { creditsAdded, bonusCredits: Number(state.contributionRollCredits[jid]) || 0 }
 }
 
 const recordAcceptedImageContribution = (state, contributor) => {
   const jid = normalizeJid(contributor)
   if (!jid) return { progress: 0, creditsAdded: 0, bonusCredits: 0 }
-  state.acceptedImageAdds = state.acceptedImageAdds || {}
-  state.bonusClaimCredits = state.bonusClaimCredits || {}
-  const threshold = MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD
-  const total = (Number(state.acceptedImageAdds[jid]) || 0) + 1
-  const creditsEarned = Math.floor(total / threshold)
-  const progress = total % threshold
-  state.acceptedImageAdds[jid] = progress
-  const currentCredits = Math.max(0, Number(state.bonusClaimCredits[jid]) || 0)
-  const creditsAdded = Math.min(creditsEarned, Math.max(0, MUDAE_CONFIG.EXTRA_CLAIM_CREDIT_CAP - currentCredits))
-  if (creditsAdded) state.bonusClaimCredits[jid] = currentCredits + creditsAdded
-  return { progress, creditsAdded, bonusCredits: Number(state.bonusClaimCredits[jid]) || 0 }
+  state.contributionImageProgress ||= {}
+  state.contributionRollCredits ||= {}
+  const total = Math.max(0, Number(state.contributionImageProgress[jid]) || 0) + 1
+  const progress = total % MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD
+  const creditsEarned = Math.floor(total / MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD)
+  state.contributionImageProgress[jid] = progress
+  const currentCredits = Math.max(0, Number(state.contributionRollCredits[jid]) || 0)
+  const creditsAdded = Math.min(creditsEarned, Math.max(0, MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP - currentCredits))
+  if (creditsAdded) state.contributionRollCredits[jid] = currentCredits + creditsAdded
+  return { progress, creditsAdded, bonusCredits: Number(state.contributionRollCredits[jid]) || 0 }
 }
 
 const formatContributionReward = (contribution, contributor) => {
   const tag = contributor ? `@${contributor.split('@')[0]}` : 'Tu aporte'
-  const remaining = MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD - contribution.progress
   return contribution.creditsAdded
-    ? `\n🎉 ¡${tag} sumó ${contribution.creditsAdded} reclamo${contribution.creditsAdded === 1 ? '' : 's'} extra${contribution.creditsAdded === 1 ? '' : 's'}! Tiene ${contribution.bonusCredits} disponible${contribution.bonusCredits === 1 ? '' : 's'} y necesita ${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} personajes aceptados para el próximo.`
-    : `\n🎴 Aporte aceptado de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} para su próximo reclamo extra; faltan ${remaining}.`
+    ? `\n🎉 ${tag} recibió *${contribution.creditsAdded} RW extra*. Tiene *${contribution.bonusCredits}/${MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP}* RW de aportes guardados; se gastan primero.`
+    : `\n🎴 Aporte aceptado de ${tag}; ya alcanzó el máximo de ${MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP} RW de aportes guardados.`
 }
 
 const formatImageContributionReward = (contribution, contributor) => {
   const tag = contributor ? `@${contributor.split('@')[0]}` : 'Tu aporte'
-  const remaining = MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD - contribution.progress
   return contribution.creditsAdded
-    ? `\n🎉 ¡${tag} sumó un reclamo extra por sus imágenes! Tiene ${contribution.bonusCredits} disponible y necesita ${MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD} imágenes agregadas para el próximo.`
-    : `\n🖼️ Aporte de imágenes de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.EXTRA_CLAIM_IMAGE_THRESHOLD}; faltan ${remaining} para su reclamo extra.`
+    ? `\n🎉 ${tag} recibió *${contribution.creditsAdded} RW extra* por sus imágenes. Tiene *${contribution.bonusCredits}/${MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP}* RW de aportes guardados; se gastan primero.${contribution.progress ? ` Van ${contribution.progress}/${MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD} imágenes para el próximo RW.` : ''}`
+    : contribution.bonusCredits >= MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP
+      ? `\n🖼️ Aporte de imágenes de ${tag}; ya alcanzó el máximo de ${MUDAE_CONFIG.CONTRIBUTION_RW_CREDIT_CAP} RW de aportes guardados.`
+      : `\n🖼️ Aporte de imágenes de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD}; faltan ${MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD - contribution.progress} para sumar 1 RW.`
 }
 
 const getImageCooldownRemaining = (jid, now = Date.now()) => {
@@ -2854,6 +2851,7 @@ const activateSpellCard = (state, spell, jid, now) => {
   const duration = spell.spell === 'recompensa-claim' ? 12 * 60 * 60 * 1000
     : spell.spell === 'liberacion-generosa' ? 12 * 60 * 60 * 1000
       : spell.spell === 'anticlaim' ? 3 * 60 * 60 * 1000
+        : spell.spell === 'exclusion-album' ? 30 * 60 * 1000
       : SPELL_DURATION_DAY
   const holder = { spellId: spell.spell, jid, claimedAt: now, expiresAt: now + duration }
   state.spellHolders[spell.id] = holder
@@ -3881,6 +3879,41 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
     return conn.sendMessage(m.chat, { text: `✨ *HECHIZOS DEL MUDAE*\n\n${rows.join('\n\n')}`, mentions: [...new Set(Object.values(current.spellHolders || {}).filter((holder) => Number(holder.expiresAt) > now).map((holder) => holder.jid))] }, { quoted: m })
   }
 
+  if (action === 'excluiralb') {
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      const now = Date.now()
+      const spellId = 'spell-exclusion-album'
+      const holder = getActiveSpellHolder(current, spellId, now)
+      if (!holder || normalizeJid(holder.jid) !== actor) {
+        return conn.reply(m.chat, `Necesitás tener activo ${SPELL_BY_ID.get(spellId).name} para usar %excluiralb. El hechizo debe configurarse dentro de los 30 minutos de reclamarlo.`, m)
+      }
+      const requestedAlbums = String(text || '').split('+').map((album) => album.trim()).filter(Boolean)
+      if (!requestedAlbums.length || requestedAlbums.length > 5) {
+        return conn.reply(m.chat, `Uso: ${usedPrefix}excluiralb <álbum> + <álbum> (de 1 a 5 álbumes). Tenés ${formatSpellWait(holder.expiresAt - now)} para configurarlo.`, m)
+      }
+      const normalizedRequests = requestedAlbums.map(normalizeMudaeIdentity)
+      if (new Set(normalizedRequests).size !== normalizedRequests.length) {
+        return conn.reply(m.chat, 'No repitas el mismo álbum en la lista.', m)
+      }
+      const matchedAlbums = normalizedRequests.map((request) => current.albums.find((album) => normalizeMudaeIdentity(album) === request))
+      const missingAlbums = requestedAlbums.filter((_, index) => !matchedAlbums[index])
+      if (missingAlbums.length) {
+        return conn.reply(m.chat, `No encontré estos álbumes: ${missingAlbums.join(', ')}. Revisá %albumesp y configura el hechizo antes de que venza.`, m)
+      }
+      current.excludedAlbumsByUser ||= {}
+      const expiresAt = now + SPELL_DURATION_DAY
+      current.excludedAlbumsByUser[actor] = {
+        albums: [...new Set(matchedAlbums)],
+        configuredAt: now,
+        expiresAt,
+      }
+      delete current.spellHolders[spellId]
+      await saveState(current)
+      return conn.reply(m.chat, `🚫 *EXCLUSIÓN CONFIGURADA*\nNo te saldrán personajes de ${matchedAlbums.map((album) => `*${album}*`).join(', ')} en tus RW hasta ${new Date(expiresAt).toLocaleString('es-AR')}. El hechizo se consumió.`, m)
+    })
+  }
+
   if (['lastimarpj', 'sanarpj'].includes(action)) {
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
@@ -4273,11 +4306,11 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const adminSection = `\n\n*APUESTAS*\n- %bm consulta tu saldo; apostalo con %retom o %casinom. (%banm, %bankm y %bancom siguen como alias.)\n• %casinom <cantidad> · apostá hasta 500 ${current.currency.emoji} ${current.currency.name}.\n• %retom <cantidad> · apuesta de moneda entre participantes.\n• %apostarp <tu pj> + @persona: <pj1>, <pj2> · cada invitado puede apostar varios personajes y aceptar todos a la vez.\n• %apostarp aceptar · acepta los personajes apostados a tu nombre.\n• %apostarp iniciar · inicia cuando todos aceptaron; después del turno de números, el creador sortea.\n• %apostarp numero <n> · elige un número distinto; rango 1-10 o hasta 1-20.` + (isAdmin || isOwner || isROwner
       ? `\n\n*ADMIN*\n• %mudae jugadores [página] · lista jugadores.\n• %edit mudae reinicio + <texto> · cambia el aviso de reinicio.\n• %edit mudae moneda <nombre> + <emoji> · configura la moneda.\n• %edit mudae inactividad + HH:MM · define cuándo empieza la liberación automática (por ejemplo, 01:30 o 00:15); después sigue cada 12 h.`
       : '') + dragonBallSection
-    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addp <album> + <nombre> · propone un personaje con imagen; cada 12 aceptados da un reclamo extra, hasta 2 acumulados.\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgp [nombre] o %imgp · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 25 imágenes da un reclamo extra, hasta 2 acumulados.`
+    const imageSection = `\n\n*SUGERENCIAS*\n• %addalbum <nombre> · propone un album.\n• %addpj <album> + <nombre> · propone un personaje con imagen; si se acepta, suma 1 RW de aporte (hasta 10 guardados).\n\n*IMÁGENES*\n• %pjsimg [página] · lista los personajes sin imagen; %pjsimg + <álbum> filtra por álbum.\n    • %imgpj [nombre] o %imgp · busca una imagen al azar o para ese personaje sin foto; espera 1,5 minutos después de agregar una imagen para volver a usarlo.\n• Reacciona 😂 para ver otra y ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.\n• %buscarpjs <serie> · busca hasta 100 personajes; si aparecen varias series, elige con %buscarpjs <serie> + <número>.\n• %ingresarpjs <álbum> + <cantidad> · responde a la lista para ingresar de 1 a 100 personajes (owner); si el álbum no existe, reacciona ❤️ para crearlo y agregarlos.\n• %nuevoalbum [nombre] · responde al resultado de %buscarpjs para crear un álbum nuevo con esos personajes sin imagen (owner).\n• %addimg <nombre> · responde a una imagen para agregarla; cada 3 imagenes agregadas suma 1 RW de aporte (hasta 10 guardados).`
     const ownerSection = await hasOwnerAccess()
       ? `\n\n*OWNER*\n• %onmudae / %offmudae · activa o pausa el juego.\n• %sugp · revisa propuestas de personajes.\n• %aprobarp / %denegarp · aprueba o rechaza personajes; %aceptarp sigue disponible como alias.\n• %sugalb · revisa sugerencias de álbumes.\n• %aprobaralb / %denegaralb · aprueba o rechaza sugerencias de álbumes.\n• %editp / %editimgp · edita datos e imagen.\n• %delp / %delalbum · elimina personajes o álbumes.\n• %overp <personaje> · ve personajes especiales antes de que se reclamen.\n• %borrarjugador · quita los reclamos de una persona.`
       : ''
-    const menuText = `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs / %inv [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp / %toppj · ranking por valor total; agrega + <álbum> para ver quién tiene más valor y personajes de ese álbum y cuántos siguen libres.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• %cambiarp <cantidad> + <pj ajeno> · ofrece moneda por un personaje.\n• %cambiarp <tu pj> + <cantidad> + @usuario · ofrece tu personaje por moneda.\n• %aceptarcambio · acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %mascotap <personaje> + <emoji> · permite varias mascotas; empieza en 1000 monedas y cada una suma 500.\n• %alimentarp <mascota> · cuesta 200 y protege esa mascota por 3 días.\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n- %lastimarp <personaje>: quita hasta 450 de valor.\n- %sanarp <personaje>: suma 300 de valor.\n\n${imageSection}${adminSection}${ownerSection}`; return conn.reply(m.chat, formatMudaeMenu(menuText), m, withNewsletterForwardOptions())
+    const menuText = `🎴 *MUDAE*\n\n*JUGAR*\n• %rw · tira un personaje y reclama con ❤️ .\n• %votarp <nombre> · vota, suma valor.\n• %cajam · abre la caja si tenés al menos 50 ${current.currency.name}; una vez cada 4 h.\n• %cd · consulta tiradas y reclamos.\n• %adivinarp · adivina el personaje en 4 min +1 voto; espera 2 min al terminar.\n• %muterw / %unmuterw · oculta o reactiva menciones de rw.\n\n*PERSONAJES*\n• %pjs / %inv [página] · mira tu colección o la de otra persona.\n• %pjs <persona> + <álbum> · filtra la colección por álbum.\n• %verlibres [página] · explora pjs disponibles.\n• %albumesp [página] · mira los álbumes y sus cantidades.\n• %ainfo <álbum> [página] · consulta personajes de un álbum.\n• %vp / %infop <nombre> · consulta imagen y datos.\n• %liberarp <nombre> · libera uno propio y recibí 50 ${current.currency.name}.\n• %regalarp <nombre> @usuario · transfiere un personaje.\n• %suertep <nombre> · cambia uno propio por uno libre al azar de valor igual o menor (cada 12 h; no salen GIFs).\n • %topp / %toppj · ranking por valor total; agrega + <álbum> para ver quién tiene más valor y personajes de ese álbum y cuántos siguen libres.\n• %gpjs · top 50 pjs por valor.\n• %topk · ranking por saldo de ${current.currency.name}.\n• %infomudae · estadísticas generales del grupo.\n\n*INTERCAMBIOS Y VENTAS*\n• %cambiarp / %tradepj <tu pj> + <pj ajeno> · intercambia personajes.\n• %cambiarp <cantidad> + <pj ajeno> · ofrece moneda por un personaje.\n• %cambiarp <tu pj> + <cantidad> + @usuario · ofrece tu personaje por moneda.\n• %acambio acepta la propuesta.\n• %venderp <personaje> + <precio> · publica uno.\n• %comprarp <personaje> · compra uno publicado.\n• %rventap <personaje> · retira tu publicación.\n\n*WISHLIST Y KIOSKO*\n• %mascotap <personaje> + <emoji> · permite varias mascotas; empieza en 1000 monedas y cada una suma 500.\n• %alimentarp <mascota> · cuesta 200 y protege esa mascota por 3 días.\n• %wish <nombre> · guarda un deseado.\n• Si lo reclamás cuando aparece, recibís 50 ${current.currency.name} +25 por cada otra persona que lo deseaba.\n• %wishr <nombre> · quita un deseado.\n• %wishl · muestra tu wishlist.\n• %kiosko · muestra saldo, batería por color, precios y personajes en venta.\n• %comprarrw · compra +1 RW permanente por ${rollPackPrice}.\n• %comprarclaim · compra 1 reclamo por ${claimPrice} (uno por día).\n• %comprarwish suma hasta 2 lugares; empieza en ${firstWishlistPrice} y el precio sube con cada compra (máximo 16).\n\n*HECHIZOS TEMPORALES*\n- %list mudae hechizos: efectos y dueños de cartas.\n- Reclama una carta al salir en RW; sus efectos y vencimientos aparecen en la lista.\n- %robarclaim @persona: roba un reclamo disponible.\n- %robarvalor <origen> + <personaje tuyo>: transfiere 167 de valor.\n- %imanalb <album>: elige el album para el iman.\n- %robarmoneda @persona: roba 45 monedas.\n- %embrujar @persona: bloquea sus RW por 1 h, sin impedir reclamar.\n- %lastimarp <personaje>: quita hasta 450 de valor.\n- %sanarp <personaje>: suma 300 de valor.\n- %excluiralb <album> + <album>: excluye hasta 5 albumes de tus RW por 1 dia; configuralo dentro de los 30 min de reclamar el hechizo.\n\n${imageSection}${adminSection}${ownerSection}`; return conn.reply(m.chat, formatMudaeMenu(menuText), m, withNewsletterForwardOptions())
   }
 
   if (action === 'verlibres') {
@@ -4348,7 +4381,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const rollLimit = getRollLimitFor(current, actor, now)
     const remainingRolls = Math.max(0, rollLimit - rollCount)
     const waits = [
-      `🎲 Tiradas RW: ${remainingRolls}/${rollLimit}${!hasAvailableCharacter ? ' · no hay personajes para tirar' : !hasActiveVote ? ' · necesitás votar' : rollCooldown > 0 ? ` · disponibles en ${formatWait(rollCooldown)}` : ''}`,
+      `🎲 Tiradas RW: ${remainingRolls}/${rollLimit}${Number(current.contributionRollCredits?.[actor] || 0) ? ` +${Number(current.contributionRollCredits[actor])} de aportes (se gastan primero)` : ''}${!hasAvailableCharacter ? ' · no hay personajes para tirar' : !hasActiveVote ? ' · necesitás votar' : rollCooldown > 0 ? ` · disponibles en ${formatWait(rollCooldown)}` : ''}`,
       `❤️ Reclamos: ${Math.max(0, MUDAE_CONFIG.CLAIM_LIMIT - claimCount)}/${MUDAE_CONFIG.CLAIM_LIMIT}${bonusClaimCredits ? ` +${bonusClaimCredits} extra · se gastan primero` : ''}${claimCooldown > 0 ? ` · ${bonusClaimCredits ? 'los normales vuelven' : 'disponibles'} en ${formatWait(claimCooldown)}` : ''}`,
       `🗳️ Voto: ${voteCooldown > 0 ? `disponible en ${voteWait}` : 'disponible'}`,
     ]
@@ -4449,6 +4482,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         'rollCounts', 'rollCooldowns', 'claimCounts', 'claimCooldowns', 'tradeCooldowns',
         'voteCooldowns', 'pendingVotes', 'guessVoteCredits', 'acceptedCharacterAdds', 'acceptedImageAdds', 'bonusClaimCredits',
         'luckyBoxCooldowns', 'claimPenalties', 'bonusRollCredits', 'bonusRollExpirations',
+        'contributionRollCredits', 'contributionImageProgress', 'excludedAlbumsByUser',
       ]) {
         for (const identity of Object.keys(current[key] || {})) {
           if (aliases.has(normalizeJid(identity))) delete current[key][identity]
@@ -4993,7 +5027,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
             suggestedAt: Date.now(),
           })
           await saveState(current)
-          return conn.reply(m.chat, `SUGERENCIA ENVIADA\n\n*${character.name}*\nAlbum: ${album}\nEl owner la revisará; podes verla con *${usedPrefix}verpj ${character.name}*.\n🎴 Cada ${MUDAE_CONFIG.EXTRA_CLAIM_CHARACTER_THRESHOLD} personajes aceptados que aportes te da un reclamo extra; esta sugerencia contará solo si se acepta.`, m)
+          return conn.reply(m.chat, `SUGERENCIA ENVIADA\n\n*${character.name}*\nAlbum: ${album}\nEl owner la revisará; podes verla con *${usedPrefix}verpj ${character.name}*.\n🎴 Si el owner acepta este personaje, recibis 1 RW de aporte (se acumulan hasta 10 y se gastan primero). esta sugerencia contará solo si se acepta.`, m)
         }
         try {
           await withCatalogLock(async () => {
@@ -5674,7 +5708,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           ? `pagar ${amount} ${current.currency.name} por *${requested.name}*`
           : `cambiar *${offered.name}* por ${amount} ${current.currency.name}`
       return conn.sendMessage(m.chat, {
-        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone ${proposal}.\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}aceptarcambio* dentro de 1 minuto para aceptar.`,
+        text: `🔄 *PROPUESTA DE INTERCAMBIO*\n👤 @${actor.split('@')[0]} te propone ${proposal}.\n\n@${recipient.split('@')[0]}, respondé *${usedPrefix}acambio* dentro de 1 minuto para aceptar.`,
         mentions: [actor, recipient],
       }, { quoted: m })
     }).catch((error) => {
@@ -5683,7 +5717,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     })
   }
 
-  if (action === 'aceptarcambio') {
+  if (action === 'aceptarcambio' || action === 'acambio') {
     return withGroupLock(m.chat, async () => {
       const current = await loadState(m.chat)
       const pending = current.pendingTrade
@@ -6132,7 +6166,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       if (now < Number(current.lastRollAt || 0) + MUDAE_CONFIG.ROLL_COOLDOWN) return
       const rollLimit = getRollLimitFor(current, actor, now)
       const availableAt = Number(current.rollCooldowns[actor] || 0)
-      let usingBonusRoll = Number(current.bonusRollCredits[actor] || 0) > 0
+      const usingContributionRoll = Number(current.contributionRollCredits?.[actor] || 0) > 0
+      let usingBonusRoll = usingContributionRoll || Number(current.bonusRollCredits[actor] || 0) > 0
       if (availableAt > now && Number(current.rollCounts[actor] || 0) >= rollLimit && !usingBonusRoll) {
         const seconds = Math.ceil((availableAt - now) / 1000)
         const minutes = Math.floor(seconds / 60)
@@ -6165,8 +6200,15 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const availableSpells = SPELL_CARDS.filter((spell) =>
         !activeCharacterIds.has(spell.id) && !getActiveSpellHolder(current, spell.id, now)
       )
+      const exclusion = current.excludedAlbumsByUser?.[actor]
+      if (exclusion && Number(exclusion.expiresAt) <= now) delete current.excludedAlbumsByUser[actor]
+      const excludedAlbums = new Set(
+        exclusion && Number(exclusion.expiresAt) > now
+          ? (Array.isArray(exclusion.albums) ? exclusion.albums : []).map(normalizeMudaeIdentity)
+          : []
+      )
       const availableCharacters = [...current.characters.filter(isMudaeRollableCharacter), ...availableSpells]
-        .filter((character) => !activeCharacterIds.has(character.id))
+        .filter((character) => !activeCharacterIds.has(character.id) && !excludedAlbums.has(normalizeMudaeIdentity(character.album)))
       if (!availableCharacters.length) {
         await saveState(current)
         return conn.reply(m.chat, '🎴 *NO HAY PERSONAJES PARA TIRAR*\nProbá de nuevo cuando termine otro roll.', m)
@@ -6340,7 +6382,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         }
         if (!sent?.key?.id) throw new Error('WhatsApp no devolvió el ID del mensaje del roll.')
         current.activeRolls.push({ messageId: sent.key.id, characterId: character.id, expiresAt, wishers: [...wishers], ...(diamondDrop ? { diamondDrop } : {}) })
-        if (usingBonusRoll) {
+        if (usingContributionRoll) {
+          current.contributionRollCredits[actor] = Math.max(0, Number(current.contributionRollCredits[actor] || 0) - 1)
+          if (!current.contributionRollCredits[actor]) delete current.contributionRollCredits[actor]
+        } else if (usingBonusRoll) {
           current.bonusRollCredits[actor] = Math.max(0, Number(current.bonusRollCredits[actor] || 0) - 1)
           if (!current.bonusRollCredits[actor]) delete current.bonusRollCredits[actor]
           const expirations = current.bonusRollExpirations?.[actor]
@@ -6849,19 +6894,19 @@ handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
   'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'edit mudae reinicio + <texto> (admin)', 'edit mudae inactividad + HH:MM (admin)', 'borrarjugador @usuario|número|ID (owner)',
-  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario; 1 reclamo cada 12 altas, hasta 2)', 'buscarpjs <serie> (hasta 100 personajes; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs; confirma álbum nuevo con ❤️)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite; 1,5 min tras agregar imagen)', 'addimg <nombre> (responde a una imagen; 1,5 min entre altas)',
+  'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario; si se acepta, suma 1 RW de aporte hasta un maximo de 10 guardados)', 'buscarpjs <serie> (hasta 100 personajes; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs; confirma álbum nuevo con ❤️)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite; 1,5 min tras agregar imagen)', 'addimg <nombre> (cada 3 imagenes agregadas suma 1 RW de aporte hasta un maximo de 10)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',
   'editpj <álbum actual> + <nombre actual> + <álbum nuevo> + <nombre nuevo>',
   'editimgpj <álbum> + <nombre> (alias: editimpj; responde a una imagen nueva; owner)',
   'delpj <álbum> + <nombre>', 'delalbum <nombre>',
   'rw', 'cajam (requiere 50 monedas; una vez cada 4 h)', 'muterw / unmuterw (oculta/reactiva menciones de tus reclamos)', 'cd', 'liberarpj <nombre> (alias: quitarpj)', 'regalarpj <nombre> @usuario (no acepta esferas del dragón)',
-  'cambiarpj / cambiarp <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario (las esferas solo por moneda, mínimo 676)', 'aceptarcambio', 'suertepj <nombre>',
+  'cambiarpj / cambiarp <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario (las esferas solo por moneda, mínimo 676)', 'acambio', 'excluiralb', 'suertepj <nombre>',
   'apostarpj <tu pj> + @persona: <pj1>, <pj2> / aceptar / iniciar / numero <n> / cancelar',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
   'shenlong libertad <personaje> / admirar <nombre exacto> / riqueza [@usuarios] / bendicion [@usuario] (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs / inv [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'ainfo2 <álbum> [página] (agrega carrusel con hasta 10 imágenes de mayor valor del álbum y muestra su dueño)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'topp / toppj [+ <álbum>]', 'gpjs', 'verpj <personaje>', 'pjs2 [página] [@usuario|número|ID] (agrega carrusel con los 10 de mayor valor de la colección)', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
-  'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'mascotap <personaje> + <emoji> (1000 la primera; cada mascota adicional suma 500)', 'alimentarp <mascota> (200 monedas; protege solo esa mascota por 3 días)', 'bm (alias: banm / bankm / bancom; saldo y apuestas)', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
+  'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'excluiralb <album> + <album> (hechizo; hasta 5 albumes por 1 dia)', 'mascotap <personaje> + <emoji> (1000 la primera; cada mascota adicional suma 500)', 'alimentarp <mascota> (200 monedas; protege solo esa mascota por 3 días)', 'bm (alias: banm / bankm / bancom; saldo y apuestas)', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
   'wish <personaje> (no se pueden agregar esferas del dragón)', 'wishr <personaje> (alias: wishremove)', 'wishl (alias: wishlist)', 'wishremove <personaje>', 'wishlist', 'kiosko', 'bm', 'banm', 'bankm', 'bancom', 'alimentarp', 'comprarrw [simple|permanente]', 'comprarrwsimple', 'comprarclaim', 'comprarwish',
   'venderpj / venderp <personaje> + <precio> (esferas: mínimo 676 monedas)', 'comprarpj <personaje>', 'rventapj <personaje>', 'omoverpj <álbum> + <personaje> [@persona] (owner principal)',
 ]
@@ -6869,7 +6914,7 @@ handler.tags = ['mudae']
 handler.command = [
   'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'ingresarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
-  'apostarpj', 'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'suertepj',
+  'apostarpj', 'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'acambio', 'excluiralb', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'inv', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'bm', 'banm', 'bankm', 'bancom', 'alimentarp', 'comprarrw', 'comprarrwsimple', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',

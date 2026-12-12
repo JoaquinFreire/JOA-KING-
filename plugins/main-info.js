@@ -67,14 +67,18 @@ await global.db.write()
 const contributionType = ref.type === 'suggest'
 ? { noun: 'sugerencia', approved: 'aprobada', denied: 'denegada' }
 : { noun: 'reporte', approved: 'aprobado', denied: 'denegado' }
+const decisionNote = String(text || '').trim().slice(0, 600)
 const announcement = approved
 ? `🎉 @${ref.userJid.split('@')[0]}, tu ${contributionType.noun} fue ${contributionType.approved}. En este grupo recibiste *+${amount} ${wallet.currency.name}* por tu aporte. ¡Gracias!`
 : `📩 @${ref.userJid.split('@')[0]}, tu ${contributionType.noun} fue ${contributionType.denied}.${amount ? ` Se descontaron *${amount} ${wallet.currency.name}* de tu saldo en este grupo.` : ' Tu saldo era 0, así que no se descontó moneda.'}`
-const groupAnnouncement = approved && ref.type === 'suggest' && ref.suggestionText
-? `${announcement}\n\n*Sugerencia aceptada:* ${ref.suggestionText}`
-: announcement
+const noteLabel = approved ? 'Mensaje del owner' : 'Motivo'
+const groupAnnouncement = [
+announcement,
+decisionNote ? `*${noteLabel}:* ${decisionNote}` : '',
+approved && ref.type === 'suggest' && ref.suggestionText ? `*Sugerencia aceptada:* ${ref.suggestionText}` : '',
+].filter(Boolean).join('\n\n')
 await conn.sendMessage(ref.groupId, { text: groupAnnouncement, mentions: [ref.userJid] })
-return conn.reply(m.chat, approved ? `Aporte aprobado; se entregaron ${amount} ${wallet.currency.name}.` : `Aporte denegado; se descontaron ${amount} ${wallet.currency.name}.`, m)
+return conn.reply(m.chat, `${approved ? 'Aporte aprobado' : 'Aporte denegado'}${decisionNote ? ` · ${noteLabel.toLowerCase()} registrado` : ''}; ${approved ? `se entregaron ${amount}` : `se descontaron ${amount}`} ${wallet.currency.name}.`, m)
 } finally {
 processedContributionRefs.delete(`pending:${ref.id}`)
 }
@@ -90,7 +94,7 @@ if (!text) return conn.reply(m.chat, '❀ Escribe la sugerencia que quieres envi
 if (text.length < 10) return conn.reply(m.chat, 'ꕥ La sugerencia debe tener más de 10 caracteres.', m)
 await m.react('🕒')
 const sug = `❀ 𝗦𝗨𝗚𝗘𝗥𝗘𝗡𝗖𝗜𝗔 𝗥𝗘𝗖𝗜𝗕𝗜𝗗𝗔\n\nꕥ *Usuario* » ${nombre}\n✩ *Tag* » ${tag}\n✿ *Sugerencia* » ${text}\n✦ *Chat* » ${chatLabel}\n✰ *Fecha* » ${horario}\n♤ *InfoBot* » ${botname} / ${vs}`
-const sugWithRef = `${sug}\n✦ *ID del grupo* » ${m.isGroup ? m.chat : 'No aplica'}\n\nResponde a este aviso con *%sugok* o *%sugno* para aprobarlo o denegarlo.`
+const sugWithRef = `${sug}\n✦ *ID del grupo* » ${m.isGroup ? m.chat : 'No aplica'}\n\nResponde con *%sugok [mensaje opcional]* o *%sugno [motivo opcional]* para aprobar o denegar.`
 const contributionRef = makeContributionRef('suggest', m, conn, text)
 const sentContribution = await conn.sendMessage(`${suittag}@s.whatsapp.net`, { text: sugWithRef, mentions: [m.sender, ...usertag] }, { quoted: m })
 if (!sentContribution?.key?.id) throw new Error('No pude guardar la referencia de la sugerencia enviada al owner.')
@@ -107,7 +111,7 @@ if (!text) return conn.reply(m.chat, '❀ Por favor, ingresa el error que deseas
 if (text.length < 10) return conn.reply(m.chat, 'ꕥ Especifique mejor el error, mínimo 10 caracteres.', m)
 await m.react('🕒')
 const rep = `❀ 𝗥𝗘𝗣𝗢𝗥𝗧𝗘 𝗥𝗘𝗖𝗜𝗕𝗜𝗗𝗢\n\nꕥ *Usuario* » ${nombre}\n✩ *Tag* » ${tag}\n✿ *Reporte* » ${text}\n✦ *Chat* » ${chatLabel}\n✰ *Fecha* » ${horario}\n♤ *InfoBot* » ${botname} / ${vs}`
-const reportWithRef = `${rep}\n✦ *ID del grupo* » ${m.isGroup ? m.chat : 'No aplica'}\n\nResponde a este aviso con *%reportok* o *%reportno* para aprobarlo o denegarlo.`
+const reportWithRef = `${rep}\n✦ *ID del grupo* » ${m.isGroup ? m.chat : 'No aplica'}\n\nResponde con *%reportok [mensaje opcional]* o *%reportno [motivo opcional]* para aprobar o denegar.`
 const contributionRef = makeContributionRef('report', m, conn)
 const sentContribution = await conn.sendMessage(`${suittag}@s.whatsapp.net`, { text: reportWithRef, mentions: [m.sender, ...usertag] }, { quoted: m })
 if (!sentContribution?.key?.id) throw new Error('No pude guardar la referencia del reporte enviado al owner.')

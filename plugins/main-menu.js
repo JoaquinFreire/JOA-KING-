@@ -2,7 +2,6 @@ import fs from 'fs/promises'
 import path from 'path'
 import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
 import { formatMenuCopy } from '../lib/menu-typography.js'
-import { sendInteractiveList } from '../lib/interactive-menus.js'
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -138,8 +137,8 @@ let txt = `
 > 𓃦 Probar el texto citado y la respuesta visible del bot.
  ✿  *%fakemsg2* [texto] {respondiendo a un mensaje}
 > 𓃦 Editar un mensaje citado (admins del grupo o owner).
- ✿  *%rev @persona|número* {o respondiendo a un mensaje suyo}
-> 𓃦 Recuperar el último mensaje borrado de esa persona en este chat; admite texto, imágenes y videos.
+ ✿  *%rev @persona|número [n]* {o respondiendo a un mensaje suyo}
+> 𓃦 Recuperar mensajes borrados: 1 es el último y 2 el anteúltimo; admite texto, imágenes y videos.
  ✿  *%owner*
 > 𓃦 Recibir el contacto del owner con su Instagram.
  ✿  *%owners*
@@ -519,7 +518,7 @@ let txt = `
 > 𓃦 Consultar o ajustar la probabilidad de gifts y esferas (owner).
  ✿  *%adivinarp*
 > 𓃦 Adiviná el personaje en 4 minutos; al terminar, esperá 2 minutos para iniciar otra ronda.
- ✿  *%cambiarp • %tradepj • %aceptarcambio*
+ ✿  *%cambiarp • %tradepj • %acambio*
 > 𓃦 Intercambiá personajes; la otra persona tiene 1 minuto para aceptar.
  ✿  *%cambiarp <cantidad> + <pj ajeno> • %cambiarp <tu pj> + <cantidad> + @usuario*
 > 𓃦 Ofrecé moneda por un personaje o tu personaje por moneda.
@@ -535,14 +534,14 @@ let txt = `
 > 𓃦 Buscar una serie en Mudae.net y mostrar hasta 100 nombres de personajes.
  ✿  *%nuevoalbum [nombre]*
 > 𓃦 Owner: responde al resultado de %buscarpjs para crear un álbum con esos personajes sin imagen.
- ✿  *%addalbum <nombre> • %addp <álbum> + <nombre>*
-> 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada 8 aceptados suma progreso para un reclamo extra.
+ ✿  *%addalbum <nombre> • %addpj <álbum> + <nombre>*
+> 𓃦 Cualquier integrante puede sugerir un álbum o personaje; admins y owners pueden agregar personajes directamente. Cada personaje aceptado suma 1 RW extra, hasta 10 guardados.
  ✿  *%pjsimg [página] • %pjsimg + <álbum>*
 > 𓃦 Listar personajes pendientes de imagen, en general o por álbum.
- ✿  *%imgp [nombre] • %imgp [nombre]*
+ ✿  *%imgpj [nombre] • %imgp [nombre]*
 > 𓃦 Buscar una imagen aleatoria o para ese personaje; reaccioná ❤️ para guardar cualquiera de las imágenes mostradas o 😂 para ver otra durante 1 minuto.
  ✿  *%addimg <nombre>*
-> 𓃦 Responde a una imagen para completar personajes pendientes; cada 15 imágenes aceptadas suma progreso para un reclamo extra.
+> 𓃦 Responde a una imagen para completar personajes pendientes; cada 3 imágenes agregadas suma 1 RW extra, hasta 10 guardados.
  ✿  *%albumesp*
 > 𓃦 Ver todos los álbumes y cuántos personajes tiene cada uno.
  ✿  *%wish • %wishremove • %wishlist*
@@ -556,6 +555,8 @@ let txt = `
 > 𓃦 Administrar personajes y álbumes (owner); agregar gifts con GIF/video es exclusivo del owner principal +5493513117202.
  ✿  *%penelizar @usuario + razón • %delpena @usuario*
 > 𓃦 Owner: bloquear a una persona de %rw durante 50 minutos o quitar la penalización.
+ ✿  *%excluiralb <album> + <album>*
+> 𓃦 Excluye hasta 5 álbumes de tus RW por 1 día tras reclamar el hechizo.
  ✿  *%onmudae • %offmudae*
 > 𓃦 Activar o desactivar Mudae en este grupo (owner).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -796,54 +797,6 @@ ${section}`
 > 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
-if (!requestedSection && String(user?.observedDevicePlatform || '').trim().toLowerCase() === 'android') {
-  const sections = [
-    {
-      title: 'General',
-      rows: [
-        { title: 'Descargas', description: 'YouTube, redes y archivos', id: 'joa_menu_section_descargar' },
-        { title: 'Stickers', description: 'Crear y transformar stickers', id: 'joa_menu_section_sticker' },
-        { title: 'Sockets', description: 'Bots y conexiones', id: 'joa_menu_section_sockets' },
-        { title: 'Herramientas', description: 'Utilidades y funciones', id: 'joa_menu_section_tools' },
-        { title: 'Diversión', description: 'Entretenimiento y reacciones', id: 'joa_menu_section_fun' },
-        { title: 'Juegos', description: 'Juegos, retos e impostor', id: 'joa_menu_section_games' },
-        { title: 'Perfiles', description: 'Perfil, niveles y actividad', id: 'joa_menu_section_profiles' },
-        { title: 'Grupos', description: 'Administración del grupo', id: 'joa_menu_section_groups' },
-      ],
-    },
-    {
-      title: 'Colecciones',
-      rows: [
-        { title: 'Gacha', description: 'Colección clásica', id: 'joa_menu_section_gacha' },
-        { title: 'Mudae', description: 'Personajes, álbumes y reclamos', id: 'joa_menu_section_mudae' },
-      ],
-    },
-  ]
-  try {
-    const actions = Object.fromEntries(sections.flatMap((section) => section.rows.map((row) => [row.id, {
-      joa_menu_section_descargar: `${usedPrefix}menu descargar`,
-      joa_menu_section_sticker: `${usedPrefix}menu sticker`,
-      joa_menu_section_sockets: `${usedPrefix}menu sockets`,
-      joa_menu_section_tools: `${usedPrefix}menu tools`,
-      joa_menu_section_fun: `${usedPrefix}menu fun`,
-      joa_menu_section_games: `${usedPrefix}menu games`,
-      joa_menu_section_profiles: `${usedPrefix}menu perfiles`,
-      joa_menu_section_groups: `${usedPrefix}menu grupos`,
-      joa_menu_section_gacha: `${usedPrefix}menu gacha`,
-      joa_menu_section_mudae: `${usedPrefix}menu mudae`,
-    }[row.id]])))
-    await sendInteractiveList(conn, m.chat, {
-      title: 'JOA-KING · Menú de opciones',
-      body: 'Elegí una sección para abrir sus comandos.',
-      footer: 'Tocá el botón y seleccioná una opción',
-      buttonText: 'Menú de opciones',
-      sections,
-    }, { quoted: m, owner: m.sender, actions })
-    return
-  } catch (error) {
-    console.warn('[MENU] No se pudo enviar la lista Android:', error?.message || error)
-  }
-}
 await conn.sendMessage(m.chat, withNewsletterForwardContext({
  text: formatMenuCopy(txt.replaceAll('#', usedPrefix)),
  contextInfo: { mentionedJid: [userId] },

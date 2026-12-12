@@ -36,8 +36,16 @@ const getAuthor = (cached) => normalizeJid(cached?.sender || cached?.key?.partic
   (!String(cached?.key?.remoteJid || '').endsWith('@g.us') ? cached?.key?.remoteJid : ''))
 
 const handler = async (m, { conn, text, groupMetadata }) => {
+  const mentioned = await m.mentionedJid
+  const quotedSender = await m.quoted?.sender
   const target = await getTarget(m, text)
   if (!target) return conn.reply(m.chat, 'Responde a un mensaje de la persona o usa %rev @persona / %rev número.', m)
+
+  const textWithoutMentions = String(text || '').replace(/@\d+/g, ' ').trim()
+  const lastToken = textWithoutMentions.split(/\s+/).at(-1) || ''
+  const index = (mentioned?.[0] || quotedSender) && /^[1-9]\d*$/.test(lastToken)
+    ? Math.min(100, Number(lastToken))
+    : 1
 
   const aliases = getTargetAliases(target, groupMetadata)
   const history = global.__antideleteMessages
@@ -53,9 +61,10 @@ const handler = async (m, { conn, text, groupMetadata }) => {
       deletedMessages.push(cached)
     }
   }
-  const previousMessage = deletedMessages.sort((a, b) => Number(b.deletedAt) - Number(a.deletedAt))[0]
+  const previousMessage = deletedMessages
+    .sort((a, b) => Number(b.deletedAt) - Number(a.deletedAt))[index - 1]
   if (!previousMessage?.message) {
-    return conn.reply(m.chat, 'No encontré mensajes borrados recientes de esa persona en este chat.', m)
+    return conn.reply(m.chat, `No encontré el mensaje borrado número ${index} de esa persona en este chat.`, m)
   }
   const content = normalizeMessageContent(previousMessage.message)
   const image = content?.imageMessage
@@ -76,7 +85,7 @@ const handler = async (m, { conn, text, groupMetadata }) => {
   return conn.copyNForward(m.chat, previousMessage, true)
 }
 
-handler.help = ['rev @persona|número (recupera su último mensaje borrado)']
+handler.help = ['rev @persona [n] (1 = último mensaje borrado; 2 = anteúltimo; también responde a un mensaje y agrega n)']
 handler.tags = ['tools']
 handler.command = ['rev']
 handler.group = true

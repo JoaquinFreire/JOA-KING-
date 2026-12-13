@@ -1,11 +1,6 @@
 const http = require('http')
 const { execFileSync } = require('child_process')
 require('dotenv').config({ quiet: true })
-try {
-  require('./scripts/patch-baileys-viewonce.cjs')
-} catch (error) {
-  console.error('[BAILEYS-VIEWONCE] No se pudo aplicar el parche:', error?.message || error)
-}
 if (process.argv.includes('reset')) process.env.RESET_WHATSAPP_SESSION = 'true'
 const port = process.env.PORT || process.env.SERVER_PORT || 3000
 let buildRevision = process.env.SOURCE_VERSION || process.env.GIT_COMMIT || ''

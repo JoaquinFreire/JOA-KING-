@@ -11,6 +11,7 @@ import { resolveInteractiveListSelection } from './lib/interactive-menus.js'
 import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-management.js"
 import { getAssignedGroupRole, getGroupRoleRank, getMinimumRoleForCommand, getPluginRoleCapability, hasGroupRoleCapability, isRoleCommandExplicitlyOpen, normalizeRoleCommandSelector } from "./lib/group-roles.js"
 import { recordObservedDevicePlatform } from "./lib/group-mentions.js"
+import { androidMenuActions } from './lib/android-menu.js'
 
 const { proto } = (await import("@whiskeysockets/baileys")).default
 const isNumber = x => typeof x === "number" && !isNaN(x)
@@ -175,6 +176,11 @@ const unparsedGroupStubs = messages.filter(message =>
 if (unparsedGroupStubs.length && typeof this.pushMessage === 'function') {
 this.pushMessage(unparsedGroupStubs).catch(error => console.error("Error procesando avisos de miembros:", error))
 }
+const emptyViewOnceNotices = messages.filter(message => !message?.message && Boolean(message?.key?.isViewOnce))
+if (emptyViewOnceNotices.length && !this.__viewOnceEmptyNoticeLogged) {
+this.__viewOnceEmptyNoticeLogged = true
+console.warn('[VIEW-ONCE] WhatsApp entregó un aviso view-once sin contenido multimedia. El lector y noveruna solo pueden procesar el medio cuando WhatsApp lo incluye en el mensaje; comprueba que esta sesión esté vinculada con WHATSAPP_DEVICE=android y una carpeta de sesión nueva.')
+}
 const validMessages = messages.filter(message => message?.message && !message.message.messageHistoryNotice)
 if (!validMessages.length) return
 const antideleteMap = global.__antideleteMessages || (global.__antideleteMessages = loadAntideleteCache())
@@ -232,6 +238,7 @@ const interactiveResponse = getInteractiveResponse(m)
 const replyCommands = {
 	joa_misex_hombre: '%misexo hombre',
 	joa_misex_mujer: '%misexo mujer',
+	...androidMenuActions,
 }
 if (interactiveResponse?.id && replyCommands[interactiveResponse.id]) {
 	m.text = replyCommands[interactiveResponse.id]

@@ -2,6 +2,8 @@ import fs from 'fs/promises'
 import path from 'path'
 import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
 import { formatMenuCopy } from '../lib/menu-typography.js'
+import { getDevice } from '@whiskeysockets/baileys'
+import { sendAndroidMenu } from '../lib/android-menu.js'
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -14,6 +16,13 @@ return /^[A-Z]$/.test(normalized)
 .join('   ')
 
 let handler = async (m, { conn, args, usedPrefix, chat, user }) => {
+const requestedSection = Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
+if (['vercatagorias', 'vercategorias', 'categorias', 'categorías'].includes(requestedSection)) {
+  return sendAndroidMenu(conn, m)
+}
+if (!requestedSection && (getDevice(m.key?.id || '') === 'android' || user?.observedDevicePlatform === 'android')) {
+  return sendAndroidMenu(conn, m)
+}
 let mentionedJid = await m.mentionedJid
 let userId = mentionedJid && mentionedJid[0] ? mentionedJid[0] : m.sender
 const settings = global.db.data.settings?.[conn.user.jid]
@@ -725,7 +734,6 @@ if (chat?.nsfw === true) {
   const gachaStart = gachaHeading >= 0 ? txt.lastIndexOf('\n', gachaHeading) : -1
   if (gachaStart >= 0) txt = `${txt.slice(0, gachaStart)}\n\n${nsfwSection}${txt.slice(gachaStart)}`
 }
-const requestedSection = Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
 if (requestedSection) {
 const sectionAliases = {
 descargar: 'DESCARGAS',
@@ -805,6 +813,6 @@ await conn.sendMessage(m.chat, withNewsletterForwardContext({
 
 handler.help = ['menu']
 handler.tags = ['main']
-handler.command = ['menu', 'menú', 'help']
+handler.command = ['menu', 'menú', 'help', 'vercatagorias', 'vercategorias']
 
 export default handler

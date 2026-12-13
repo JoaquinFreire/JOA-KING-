@@ -12,6 +12,7 @@ import { getAllOwnerNumbers, getPrimaryOwnerNumber } from "./lib/owner-managemen
 import { getAssignedGroupRole, getGroupRoleRank, getMinimumRoleForCommand, getPluginRoleCapability, hasGroupRoleCapability, isRoleCommandExplicitlyOpen, normalizeRoleCommandSelector } from "./lib/group-roles.js"
 import { recordObservedDevicePlatform } from "./lib/group-mentions.js"
 import { androidMenuActions } from './lib/android-menu.js'
+import { prepareViewOnceMessage } from './lib/viewonce-cache.js'
 
 const { proto } = (await import("@whiskeysockets/baileys")).default
 const isNumber = x => typeof x === "number" && !isNaN(x)
@@ -183,6 +184,7 @@ console.warn('[VIEW-ONCE] WhatsApp entregó un aviso view-once sin contenido mul
 }
 const validMessages = messages.filter(message => message?.message && !message.message.messageHistoryNotice)
 if (!validMessages.length) return
+for (const message of validMessages) await prepareViewOnceMessage(this, message)
 const antideleteMap = global.__antideleteMessages || (global.__antideleteMessages = loadAntideleteCache())
 for (const message of validMessages) {
 const deletedKey = message?.message?.protocolMessage?.key

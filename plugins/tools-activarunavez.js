@@ -1,5 +1,6 @@
 import { getViewOnceMediaFromMessage, getViewOnceMediaFromOwnMessage, getViewOnceText, getQuotedMediaFromMessage, downloadViewOnceMedia, refreshViewOnceMedia, rememberViewOnceSenderCopy, downloadViewOnceSenderCopy, downloadQuotedMedia, requestViewOnceResend } from '../lib/viewonce.js'
 import { getPrimaryOwnerNumber } from '../lib/owner-management.js'
+import { getCachedViewOnceBuffer } from '../lib/viewonce-cache.js'
 
 const ownerLids = new Set(['114864672526580'])
 const botLids = new Set(['29107664511194'])
@@ -367,10 +368,16 @@ handler.all = async function (m, context = {}) {
       let sourceType
       let buffer
       try {
-        const refreshed = await refreshViewOnceMedia(conn, m, media)
-        buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type, conn, m)
-        sourceMedia = refreshed.media
-        sourceType = refreshed.type
+        buffer = await getCachedViewOnceBuffer(m.chat, m.key.id)
+        if (buffer) {
+          sourceMedia = media.media
+          sourceType = media.type
+        } else {
+          const refreshed = await refreshViewOnceMedia(conn, m, media)
+          buffer = await downloadViewOnceMedia(refreshed.media, refreshed.type, conn, m)
+          sourceMedia = refreshed.media
+          sourceType = refreshed.type
+        }
       } catch (directError) {
         const senderCopy = await downloadViewOnceSenderCopy(conn, m, media).catch(() => null)
         if (senderCopy) {

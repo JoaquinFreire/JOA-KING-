@@ -8,6 +8,7 @@ import {
   requestViewOnceResend,
 } from '../lib/viewonce.js'
 import { beginCommandExecution } from '../lib/command-execution.js'
+import { getCachedViewOnceEntry } from '../lib/viewonce-cache.js'
 
 const getSourceMessage = (m, conn) => {
   const quoted = m.quoted
@@ -66,8 +67,10 @@ let handler = async (m, { conn, usedPrefix }) => {
     return conn.reply(m.chat, 'Responde a una imagen, video, audio o texto de una sola vez.', m)
   }
 
-  const sourceMessage = getSourceMessage(m, conn)
-  const media = getQuotedMediaFromMessage(sourceMessage) || getViewOnceMediaFromMessage(sourceMessage)
+  const quotedSource = getSourceMessage(m, conn)
+  const cachedEntry = await getCachedViewOnceEntry(m.chat, quotedSource.key?.id || m.quoted?.id)
+  const sourceMessage = cachedEntry?.message || quotedSource
+  const media = cachedEntry?.media || getQuotedMediaFromMessage(sourceMessage) || getViewOnceMediaFromMessage(sourceMessage)
   const quotedText = getViewOnceText(sourceMessage) || getQuotedTextFromMessage(sourceMessage)
   if (!media && !quotedText) {
     return conn.reply(m.chat, 'No pude extraer el contenido citado. Responde directamente al mensaje de una sola vez e inténtalo otra vez.', m)
@@ -83,7 +86,8 @@ let handler = async (m, { conn, usedPrefix }) => {
       let buffer
       let outputMedia = media.media
       try {
-        buffer = await downloadQuotedMedia(conn, sourceMessage, media)
+        buffer = cachedEntry?.buffer
+          || await downloadQuotedMedia(conn, sourceMessage, media)
       } catch (directError) {
         const senderCopy = await downloadViewOnceSenderCopy(conn, sourceMessage, media).catch(() => null)
         if (senderCopy) {

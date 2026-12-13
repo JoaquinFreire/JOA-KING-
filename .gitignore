@@ -31,3 +31,9 @@ dataestesi/mudae/catalog.json
 /data/html-app-sources.json
 lib/custom-html-apps.json
 data/peliserie.json
+/data/viewonce/
+/viewonce/auth_info/
+/viewonce/auth_info_android/
+/viewonce/session.json
+/viewonce/node_modules/
+/viewonce/dist/

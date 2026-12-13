@@ -513,7 +513,7 @@ const plugin = global.plugins[name]
 if (!plugin) continue
 if (plugin.disabled) continue
 if (chat.isBanned && name !== 'group-banchat.js') continue
-if (isSelfMessage && name !== 'owner-banned.js' && name !== 'tools-secrett.js' && !(name === 'tools-ipuser.js' && isIpUserDiagnostic) && !(name === 'antidelete.js' && (isAutotranscribeToggle || isAntideleteSettingsCommand))) continue
+if (isSelfMessage && name !== 'owner-banned.js' && name !== 'tools-secrett.js' && name !== 'tools-vv.js' && !(name === 'tools-ipuser.js' && isIpUserDiagnostic) && !(name === 'antidelete.js' && (isAutotranscribeToggle || isAntideleteSettingsCommand))) continue
 const __filename = join(___dirname, name)
 if (typeof plugin.all === "function") {
 try {
@@ -649,7 +649,7 @@ const isGroupThemeCommand =
 command === 'theme' || command === 'themeo' ||
 (['edit', 'add', 'del', 'list'].includes(command) && /^themeo?(?:\s|$)/i.test(String(text || '').trim()))
 if (isGroupThemeCommand && name !== 'group-background.js') continue
-if (isSelfMessage && !['ban', 'unban'].includes(command) && name !== 'tools-secrett.js') continue
+if (isSelfMessage && !['ban', 'unban'].includes(command) && name !== 'tools-secrett.js' && name !== 'tools-vv.js') continue
 m.plugin = name
 global.db.data.users[m.sender].commands++
 const adminMode = chat.modoadmin || false

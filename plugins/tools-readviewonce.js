@@ -13,16 +13,35 @@ const getSourceMessage = (m, conn) => {
   const quoted = m.quoted
   const context = m.msg?.contextInfo || m.message?.extendedTextMessage?.contextInfo || {}
   const id = context.stanzaId || quoted?.id
+  // Match GhostSaver's manual .vv path: download the quotedMessage carried by
+  // this exact reply before consulting reconstructed/cached messages.
+  const directQuote = context.quotedMessage && id ? {
+    key: {
+      remoteJid: m.chat,
+      id,
+      fromMe: false,
+      ...(String(m.chat).endsWith('@g.us') && context.participant ? { participant: context.participant } : {}),
+    },
+    message: context.quotedMessage,
+  } : null
   const persistent = id && (
     global.__antideleteMessages?.get(`${m.chat}:${id}`) ||
     global.__antideleteMessages?.get(id)
   )
-  const stored = id && [
+  const candidates = [
+    directQuote,
+    quoted?.vM,
     persistent,
     conn.chats?.[m.chat]?.messages?.[id],
     conn.chats?.[quoted?.sender]?.messages?.[id],
-  ].find(message => message?.message && message?.key?.id === id)
-  if (stored) return stored
+  ].filter(message => message?.message && (!id || message?.key?.id === id))
+  const credentialScore = (message) => {
+    const media = getQuotedMediaFromMessage(message) || getViewOnceMediaFromMessage(message)
+    return Number(Boolean(media?.media?.url)) + Number(Boolean(media?.media?.directPath)) +
+      Number(Boolean(media?.media?.mediaKey && (media.media.mediaKey.byteLength ?? media.media.mediaKey.length ?? 1) > 0))
+  }
+  candidates.sort((first, second) => credentialScore(second) - credentialScore(first))
+  if (candidates.length) return candidates[0]
 
   const base = quoted?.vM || {
     key: {},
@@ -74,7 +93,16 @@ let handler = async (m, { conn, usedPrefix }) => {
           const resent = await requestViewOnceResend(conn, sourceMessage)
           const resentMedia = resent && (getQuotedMediaFromMessage(resent) || getViewOnceMediaFromMessage(resent))
           if (!resentMedia) {
-            throw new Error(`${directError?.message || 'Fallo la descarga directa.'} Baileys tampoco recibio una copia con claves al solicitar el reenvio del mensaje.`)
+            const mediaKey = media.media?.mediaKey
+            const hasMediaKey = typeof mediaKey === 'string'
+              ? mediaKey.trim().length > 0
+              : Boolean(mediaKey && (mediaKey.byteLength ?? mediaKey.length ?? 1) > 0)
+            const canRequestResend = typeof conn.requestPlaceholderResend === 'function'
+            throw new Error(!hasMediaKey
+              ? 'La cita cruda tampoco trae mediaKey, URL ni directPath. No esperé el reenvío porque WhatsApp/Baileys no admite pedirlo para un aviso view-once vacío.'
+              : canRequestResend
+                ? `${directError?.message || 'Falló la descarga directa.'} El teléfono no devolvió una copia con claves al pedir el reenvío.`
+                : 'La cita tiene mediaKey, pero esta sesión de Baileys no expone requestPlaceholderResend.')
           }
           buffer = await downloadQuotedMedia(conn, resent, resentMedia)
           outputMedia = resentMedia.media

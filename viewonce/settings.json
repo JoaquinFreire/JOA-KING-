@@ -1,0 +1,12 @@
+{
+  "saveMode": "forward",
+  "antiDelete": true,
+  "downloadDir": "",
+  "vvAliases": [
+    "viewonce",
+    "vo",
+    "ver",
+    "test"
+  ],
+  "prefixEnabled": false
+}

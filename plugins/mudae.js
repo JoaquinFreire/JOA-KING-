@@ -965,6 +965,9 @@ const getDragonBallVoteTally = (votes) => Object.values(votes).reduce((tally, vo
   return tally
 }, {})
 
+const getDragonBallVoteThreshold = (spheres, targetJid) =>
+  Math.max(1, 6 - spheres.filter((sphere) => normalizeJid(sphere?.owner) === normalizeJid(targetJid)).length)
+
 const getMascotProtectionExpiry = (state, character) => Number(state?.protectedMascots?.[character?.id] || 0)
 const isMascotProtected = (state, character, now = Date.now()) => getMascotProtectionExpiry(state, character) > now
 const getUserMascots = (state, jid) => {
@@ -3268,17 +3271,12 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       let sphereToVote = ownedSpheres.find((sphere) => !votes[sphere.id])
       let changingVote = false
       if (!sphereToVote && Object.keys(votes).length === dragonBallCharacters.length) {
-        const tally = getDragonBallVoteTally(votes)
-        const highest = Math.max(...Object.values(tally))
-        const leaders = Object.keys(tally).filter((jid) => tally[jid] === highest)
-        if (leaders.length > 1) {
-          const latestOwnVote = Object.entries(votes)
-            .filter(([, vote]) => normalizeJid(vote.voter) === actor)
-            .sort((a, b) => Number(b[1].votedAt || 0) - Number(a[1].votedAt || 0))[0]
-          if (latestOwnVote) {
-            sphereToVote = ownedSpheres.find((sphere) => sphere.id === latestOwnVote[0])
-            changingVote = Boolean(sphereToVote)
-          }
+        const oldestOwnVote = Object.entries(votes)
+          .filter(([, vote]) => normalizeJid(vote.voter) === actor)
+          .sort((a, b) => Number(a[1].votedAt || 0) - Number(b[1].votedAt || 0))[0]
+        if (oldestOwnVote) {
+          sphereToVote = ownedSpheres.find((sphere) => sphere.id === oldestOwnVote[0])
+          changingVote = Boolean(sphereToVote)
         }
       }
       if (!sphereToVote) {
@@ -3289,11 +3287,19 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       votes[sphereToVote.id] = { voter: actor, target: targetJid, votedAt: Date.now() }
       const tally = getDragonBallVoteTally(votes)
       const voteCount = Object.keys(votes).length
-      const highest = Math.max(...Object.values(tally))
-      const leaders = Object.keys(tally).filter((jid) => tally[jid] === highest)
+      const eligible = Object.entries(tally)
+        .map(([jid, count]) => ({
+          jid,
+          count,
+          sphereCount: spheres.filter((sphere) => normalizeJid(sphere?.owner) === normalizeJid(jid)).length,
+          threshold: getDragonBallVoteThreshold(spheres, jid),
+        }))
+        .filter(({ count, threshold }) => count >= threshold)
+      const highestEligibleVotes = Math.max(0, ...eligible.map(({ count }) => count))
+      const winners = eligible.filter(({ count }) => count === highestEligibleVotes)
 
-      if (voteCount >= 6 && leaders.length === 1) {
-        const winner = leaders[0]
+      if (winners.length === 1) {
+        const winner = winners[0].jid
         for (const sphere of spheres) {
           sphere.owner = winner
           sphere.claimedAt = Date.now()
@@ -3303,7 +3309,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         await saveState(current)
         await refreshDragonBallSetExpiry(conn, m.chat, current)
         return conn.sendMessage(m.chat, {
-          text: `🐉 ¡Acuerdo listo! @${winner.split('@')[0]} obtuvo las 7 esferas con ${highest} voto(s).`,
+          text: `🐉 ¡Acuerdo listo! @${winner.split('@')[0]} obtuvo las 7 esferas con ${winners[0].count} voto(s); ya tenía ${winners[0].sphereCount}.`,
           mentions: [winner],
         }, { quoted: m })
       }
@@ -3311,11 +3317,11 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       await saveState(current)
       const tallyText = Object.entries(tally)
         .sort((a, b) => b[1] - a[1])
-        .map(([jid, count]) => `@${jid.split('@')[0]}: ${count}`)
+        .map(([jid, count]) => `@${jid.split('@')[0]}: ${count}/${getDragonBallVoteThreshold(spheres, jid)}`)
         .join(' · ')
-      const note = voteCount >= 6
-        ? 'Hay empate; el último voto puede decidirlo. Si ya votaste con todas tus esferas, puedes volver a usar el comando para cambiar tu voto.'
-        : `Faltan ${6 - voteCount} voto(s); al llegar a 6, quien tenga más votos recibe las 7 esferas.`
+      const note = voteCount === dragonBallCharacters.length
+        ? 'No se alcanzó el umbral. Puedes repetir el comando para cambiar uno de tus votos.'
+        : 'Cada esfera que ya tiene el destinatario baja su umbral: al alcanzarlo, recibe las 7 sin esperar más votos.'
       return conn.sendMessage(m.chat, {
         text: `Voto registrado con *${sphereToVote.name}*${changingVote ? ' (actualizado)' : ''}. Esferas votadas: *${voteCount}/7*.\n${tallyText}\n\n${note}`,
         mentions: Object.keys(tally),
@@ -7015,7 +7021,7 @@ handler.help = [
   'cambiarpj / cambiarp <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario (las esferas solo por moneda, mínimo 676)', 'acambio', 'excluiralb', 'suertepj <nombre>',
   'apostarpj <tu pj> + @persona: <pj1>, <pj2> / aceptar / iniciar / numero <n> / cancelar',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
-  'juntaresf @persona (vota con una esfera; con 6 votos, quien tenga más recibe las 7)',
+  'juntaresf @persona (vota con una esfera; el umbral baja según las que ya tiene)',
   'shenlong libertad <personaje> / admirar <nombre exacto> / riqueza [@usuarios] / bendicion [@usuario] (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs / inv [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'ainfo2 <álbum> [página] (agrega carrusel con hasta 10 imágenes de mayor valor del álbum y muestra su dueño)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'topp / toppj [+ <álbum>]', 'gpjs', 'verpj <personaje>', 'pjs2 [página] [@usuario|número|ID] (agrega carrusel con los 10 de mayor valor de la colección)', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'excluiralb <album> + <album> (hechizo; hasta 5 albumes por 1 dia)', 'mascotap <personaje> + <emoji> (1000 la primera; cada mascota adicional suma 500)', 'alimentarp <mascota> (200 monedas; protege solo esa mascota por 3 días)', 'bm (alias: banm / bankm / bancom; saldo y apuestas)', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',

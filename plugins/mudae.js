@@ -316,6 +316,7 @@ const defaultState = (groupId) => ({
   lastRollAt: 0,
   activeRolls: [],
   dragonBallSet: null,
+  dragonBallVotes: {},
   dragonBallExpiryNotice: null,
   playerInactivityDelayMs: PLAYER_INACTIVITY_FIRST_RELEASE,
   playerActivityAt: {},
@@ -706,6 +707,10 @@ const loadState = async (groupId) => {
       throw new Error('El archivo de Mudae tiene un grupo inválido o está dañado.')
     }
     state = { ...defaultState(groupId), ...state }
+    if (!state.dragonBallVotes || typeof state.dragonBallVotes !== 'object' || Array.isArray(state.dragonBallVotes)) {
+      state.dragonBallVotes = {}
+      migrated = true
+    }
     if (!Array.isArray(state.pendingCharacterSuggestions)) {
       state.pendingCharacterSuggestions = []
       migrated = true
@@ -942,6 +947,24 @@ const getDragonBallSetStatus = (state) => {
   return { spheres, claimed, missing: spheres.length - claimed, complete: spheres.length > 0 && claimed === spheres.length }
 }
 
+const pruneDragonBallVotes = (state, spheres) => {
+  state.dragonBallVotes ||= {}
+  const owners = new Set(spheres.map((sphere) => normalizeJid(sphere?.owner)).filter(Boolean))
+  for (const [sphereId, vote] of Object.entries(state.dragonBallVotes)) {
+    const sphere = spheres.find((item) => item?.id === sphereId)
+    if (!sphere || !vote || normalizeJid(sphere.owner) !== normalizeJid(vote.voter) || !owners.has(normalizeJid(vote.target))) {
+      delete state.dragonBallVotes[sphereId]
+    }
+  }
+  return state.dragonBallVotes
+}
+
+const getDragonBallVoteTally = (votes) => Object.values(votes).reduce((tally, vote) => {
+  const target = normalizeJid(vote?.target)
+  if (target) tally[target] = (tally[target] || 0) + 1
+  return tally
+}, {})
+
 const getMascotProtectionExpiry = (state, character) => Number(state?.protectedMascots?.[character?.id] || 0)
 const isMascotProtected = (state, character, now = Date.now()) => getMascotProtectionExpiry(state, character) > now
 const getUserMascots = (state, jid) => {
@@ -1025,6 +1048,7 @@ const expireDragonBallSet = async (conn, groupId) => {
     const { spheres, complete } = getDragonBallSetStatus(state)
     if (!complete) {
       state.dragonBallSet = null
+      state.dragonBallVotes = {}
       await saveState(state)
       return
     }
@@ -1042,6 +1066,7 @@ const expireDragonBallSet = async (conn, groupId) => {
     }
     state.activeRolls = state.activeRolls.filter((roll) => !dragonBallIdSet.has(roll.characterId))
     state.dragonBallSet = null
+    state.dragonBallVotes = {}
     state.dragonBallExpiryNotice = { expiredAt: Date.now(), owners, protectedNames }
     await saveState(state)
     shouldNotify = true
@@ -1069,6 +1094,10 @@ const refreshDragonBallSetExpiry = async (conn, groupId, state = null) => {
   }
   const { complete } = getDragonBallSetStatus(current)
   if (!complete) {
+    if (Object.keys(current.dragonBallVotes || {}).length) {
+      current.dragonBallVotes = {}
+      await saveState(current)
+    }
     if (current.dragonBallSet) {
       current.dragonBallSet = null
       await saveState(current)
@@ -3071,7 +3100,10 @@ const processReaction = async (conn, update) => {
 
     character.owner = userJid
     character.claimedAt = now
-    if (dragonBallIdSet.has(character.id)) character.dragonBallClaimedBy = userJid
+    if (dragonBallIdSet.has(character.id)) {
+      character.dragonBallClaimedBy = userJid
+      state.dragonBallVotes = {}
+    }
     state.claimantAliases = state.claimantAliases || {}
     const knownAliases = new Set([userJid, ...(state.claimantAliases[userJid] || [])])
     let participants = conn.chats?.[groupId]?.metadata?.participants || []
@@ -3212,6 +3244,83 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
       if (!ownerAccess) ownerAccess = await isRegisteredMudaeOwner(conn, m.chat, actor)
     }
     return ownerAccess
+  }
+
+  if (action === 'juntaresf') {
+    const targets = await getMentionedJids(m, conn, text)
+    if (targets.length !== 1) return conn.reply(m.chat, `Uso: *${usedPrefix}juntaresf @persona*. La persona elegida ya debe tener al menos una esfera.`, m)
+    const targetJid = normalizeJid(targets[0])
+
+    return withGroupLock(m.chat, async () => {
+      const current = await loadState(m.chat)
+      if (!current.enabled) return conn.reply(m.chat, 'Mudae esta desactivado en este grupo.', m)
+      const { spheres, claimed, complete } = getDragonBallSetStatus(current)
+      if (!complete) return conn.reply(m.chat, `Para votar tienen que estar reclamadas las 7 esferas. Ahora hay ${claimed}/7.`, m)
+
+      if (!spheres.some((sphere) => normalizeJid(sphere.owner) === targetJid)) {
+        return conn.reply(m.chat, 'Solo puedes elegir a alguien que ya tenga al menos una esfera del dragon.', m)
+      }
+
+      const votes = pruneDragonBallVotes(current, spheres)
+      const ownedSpheres = spheres.filter((sphere) => normalizeJid(sphere.owner) === actor)
+      if (!ownedSpheres.length) return conn.reply(m.chat, 'Necesitas tener una esfera para votar.', m)
+
+      let sphereToVote = ownedSpheres.find((sphere) => !votes[sphere.id])
+      let changingVote = false
+      if (!sphereToVote && Object.keys(votes).length === dragonBallCharacters.length) {
+        const tally = getDragonBallVoteTally(votes)
+        const highest = Math.max(...Object.values(tally))
+        const leaders = Object.keys(tally).filter((jid) => tally[jid] === highest)
+        if (leaders.length > 1) {
+          const latestOwnVote = Object.entries(votes)
+            .filter(([, vote]) => normalizeJid(vote.voter) === actor)
+            .sort((a, b) => Number(b[1].votedAt || 0) - Number(a[1].votedAt || 0))[0]
+          if (latestOwnVote) {
+            sphereToVote = ownedSpheres.find((sphere) => sphere.id === latestOwnVote[0])
+            changingVote = Boolean(sphereToVote)
+          }
+        }
+      }
+      if (!sphereToVote) {
+        const ownVotes = ownedSpheres.filter((sphere) => votes[sphere.id]).length
+        return conn.reply(m.chat, `Ya usaste tus ${ownVotes} voto(s), uno por cada esfera que tienes.`, m)
+      }
+
+      votes[sphereToVote.id] = { voter: actor, target: targetJid, votedAt: Date.now() }
+      const tally = getDragonBallVoteTally(votes)
+      const voteCount = Object.keys(votes).length
+      const highest = Math.max(...Object.values(tally))
+      const leaders = Object.keys(tally).filter((jid) => tally[jid] === highest)
+
+      if (voteCount >= 6 && leaders.length === 1) {
+        const winner = leaders[0]
+        for (const sphere of spheres) {
+          sphere.owner = winner
+          sphere.claimedAt = Date.now()
+          delete current.marketplace[sphere.id]
+        }
+        current.dragonBallVotes = {}
+        await saveState(current)
+        await refreshDragonBallSetExpiry(conn, m.chat, current)
+        return conn.sendMessage(m.chat, {
+          text: `🐉 ¡Acuerdo listo! @${winner.split('@')[0]} obtuvo las 7 esferas con ${highest} voto(s).`,
+          mentions: [winner],
+        }, { quoted: m })
+      }
+
+      await saveState(current)
+      const tallyText = Object.entries(tally)
+        .sort((a, b) => b[1] - a[1])
+        .map(([jid, count]) => `@${jid.split('@')[0]}: ${count}`)
+        .join(' · ')
+      const note = voteCount >= 6
+        ? 'Hay empate; el último voto puede decidirlo. Si ya votaste con todas tus esferas, puedes volver a usar el comando para cambiar tu voto.'
+        : `Faltan ${6 - voteCount} voto(s); al llegar a 6, quien tenga más votos recibe las 7 esferas.`
+      return conn.sendMessage(m.chat, {
+        text: `Voto registrado con *${sphereToVote.name}*${changingVote ? ' (actualizado)' : ''}. Esferas votadas: *${voteCount}/7*.\n${tallyText}\n\n${note}`,
+        mentions: Object.keys(tally),
+      }, { quoted: m })
+    })
   }
 
   if (action === 'omoverpj') {
@@ -3403,6 +3512,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
           delete current.marketplace[sphere.id]
         }
         current.dragonBallSet = null
+        current.dragonBallVotes = {}
         current.dragonBallExpiryNotice = null
         scheduleDragonBallSetExpiry(conn, m.chat, 0)
         current.activeRolls = current.activeRolls.filter((roll) => !dragonBallIdSet.has(roll.characterId))
@@ -3472,6 +3582,7 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
         delete current.marketplace[sphere.id]
       }
       current.dragonBallSet = null
+      current.dragonBallVotes = {}
       current.dragonBallExpiryNotice = null
       scheduleDragonBallSetExpiry(conn, m.chat, 0)
       current.activeRolls = current.activeRolls.filter((roll) =>
@@ -6904,6 +7015,7 @@ handler.help = [
   'cambiarpj / cambiarp <tu pj> + <pj ajeno> / <cantidad> + <pj ajeno> / <tu pj> + <cantidad> + @usuario (las esferas solo por moneda, mínimo 676)', 'acambio', 'excluiralb', 'suertepj <nombre>',
   'apostarpj <tu pj> + @persona: <pj1>, <pj2> / aceptar / iniciar / numero <n> / cancelar',
   'info mudae', 'infomudae', 'infopj <personaje>', 'topk', 'probabilidad hechizo [nombre] + subir|bajar / gift [nombre] + subir|bajar / esfera + subir|bajar (owner)', 'penelizar @usuario + razón / delpena @usuario (owner)',
+  'juntaresf @persona (vota con una esfera; con 6 votos, quien tenga más recibe las 7)',
   'shenlong libertad <personaje> / admirar <nombre exacto> / riqueza [@usuarios] / bendicion [@usuario] (usa las 7 esferas de Mudae)', 'addimgdragon <1-7> (owner; responde a una imagen)', 'addimgshen (owner; responde a una imagen)',
   'personajes [página] [@usuario|número|ID]', 'pjs / inv [página] [@usuario|número|ID]', 'verlibres [página]', 'albumespj [página]', 'ainfo <álbum> [página]', 'ainfo2 <álbum> [página] (agrega carrusel con hasta 10 imágenes de mayor valor del álbum y muestra su dueño)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite)', 'addimg <nombre> (responde a una imagen)', 'topp / toppj [+ <álbum>]', 'gpjs', 'verpj <personaje>', 'pjs2 [página] [@usuario|número|ID] (agrega carrusel con los 10 de mayor valor de la colección)', 'verhechizo <hechizo>', 'overpj <personaje>', 'votarpj <personaje>',
   'list mudae hechizos', 'lastimarp <personaje>', 'sanarp <personaje>', 'excluiralb <album> + <album> (hechizo; hasta 5 albumes por 1 dia)', 'mascotap <personaje> + <emoji> (1000 la primera; cada mascota adicional suma 500)', 'alimentarp <mascota> (200 monedas; protege solo esa mascota por 3 días)', 'bm (alias: banm / bankm / bancom; saldo y apuestas)', 'robarclaim @persona', 'robarvalor <origen> + <personaje tuyo>', 'imanalb <album>', 'robarmoneda @persona', 'embrujar @persona',
@@ -6914,7 +7026,7 @@ handler.tags = ['mudae']
 handler.command = [
   'onmudae', 'offmudae', 'menumudae', 'mudae', 'edit', 'borrarjugador', 'adivinarpj', 'addalbum', 'addpj', 'buscarpjs', 'ingresarpjs', 'nuevoalbum', 'sugpj', 'aprobarpj', 'aceptarpj', 'denegarpj', 'sugalb', 'aprobaralb', 'denegaralb', 'denegarb', 'editpj', 'editimgpj', 'editimpj', 'delpj',
   'addchar', 'editchar', 'delchar', 'delalbum',
-  'apostarpj', 'rw', 'shenlong', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'acambio', 'excluiralb', 'suertepj',
+  'apostarpj', 'rw', 'shenlong', 'juntaresf', 'addimgdragon', 'addimgshen', 'cajam', 'muterw', 'unmuterw', 'cd', 'quitarpj', 'liberarpj', 'regalarpj', 'cambiarpj', 'aceptarcambio', 'acambio', 'excluiralb', 'suertepj',
   'info', 'infomudae', 'infopj',
   'personajes', 'pjs', 'inv', 'verlibres', 'albumespj', 'ainfo', 'pjsimg', 'imgpj', 'imgp', 'addimg', 'toppj', 'topk', 'gpjs', 'verpj', 'verhechizo', 'overpj', 'votarpj',
   'wish', 'wishr', 'wishremove', 'wishl', 'wishlist', 'kiosko', 'bm', 'banm', 'bankm', 'bancom', 'alimentarp', 'comprarrw', 'comprarrwsimple', 'comprarclaim', 'comprarwish', 'venderpj', 'comprarpj', 'rventapj',

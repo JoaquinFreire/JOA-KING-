@@ -100,25 +100,30 @@ let txt = `
 > 𓃦 Cambiar los enlaces de la bienvenida (owner o socket).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
-╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('STICKER')}✰*.:｡✧*.｡:｡*.｡✱ ───
-> Comandos para crear, editar y compartir stickers.
- ✿  *#editmeta* + [autor] | [pack] • *#delmeta*
+╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('STICKER STUDIO')}✰*.:｡✧*.｡:｡*.｡✱ ───
+> Sticker Studio: crea, edita y comparte stickers.
+  %ttp, %sneon, %sglitch, %scomic, %ssello, %smatrix, %snoticia, %soro, %scorazon, %sfuego, %sbubble + texto: stickers estaticos.
+  %attp, %sshake, %spulse, %stype, %sspin, %swave, %sglitchv, %sbounce, %skaraoke + texto: stickers WebP animados.
+  Fotos: %scumple/%icumple, %sbuscado/%ibuscado, %spayaso/%ipayaso, %srey/%irey, %sempleado/%iempleado, %sfifa/%ififa, %spareja/%ipareja, %srevista/%irevista, %scarcel/%icarcel, %slicencia/%ilicencia, %sdiploma/%idiploma, %sangel/%iangel, %sdiablo/%idiablo, %ssanto/%isanto, %spresidente/%ipresidente, %spremio/%ipremio, %sgigachad/%igigachad, %savatar/%iavatar, %spolaroid/%ipolaroid, %sfuneral/%ifuneral.
+  Usa una foto adjunta o citada, o menciona usuarios. Los comandos S crean stickers y los I envian PNG; puedes agregar texto.
+  Agrega --vozarg, --loquendo o --loquendo2 al texto para usar el envio con audio del bot.
+ -  *#editmeta* + [autor] | [pack] | *#delmeta*
 > Cambiar o restablecer el pack y autor por defecto.
- ✿  *#sticker • #s • #wm* + {citar imagen/video}
+ -  *#sticker | #s | #wm* + {citar imagen/video}
 > Convertir una imagen o video a sticker.
- ✿  *%s2 • %sa2 • %sticker2* + {responder a video/GIF}
+ -  *%s2 | %sa2 | %sticker2* + {responder a video/GIF}
 > Crear un sticker animado de hasta 10 segundos.
- ✿  *%audiosticker* + {responder a un audio/video}
+ -  *%audiosticker* + {responder a un audio/video}
 > Marcar una pista por 5 minutos; se usa una vez.
- ✿  *%sa audio • %sa3 audio • %sa2 audio* + {video, imagen o sticker citado}
+ -  *%sa audio | %sa3 audio | %sa2 audio* + {video, imagen o sticker citado}
 > Crear stickers sonoros; SA2 es premium y SA3 no.
- ✿  *+ cuadro [+ arriba|centro|abajo]* al final de un comando compatible
-> Recortar el medio a un sticker cuadrado; si omitís la posición, usa el centro.
- ✿  *%stickerreact • %rst • %add reaccion • %edit reaccion • %del reaccion • %list reaccion*
-> Guardar stickers como reacciones automáticas o nativas.
- ✿  *%repoststicker • %copiarsticker • #toimg • #img • #take • #wm*
+ -  *+ cuadro [+ arriba|centro|abajo]* al final de un comando compatible
+> Recortar el medio a un sticker cuadrado; si omitis la posicion, usa el centro.
+ -  *%stickerreact | %rst | %add reaccion | %edit reaccion | %del reaccion | %list reaccion*
+> Guardar stickers como reacciones automaticas o nativas.
+ -  *%repoststicker | %copiarsticker | #toimg | #img | #take | #wm*
 > Reenviar, convertir o cambiar el pack de un sticker.
- ✿  *#brat • #bratv • #abrat • #abratv • #lbrat • #lbratv • #l2brat • #l2bratv • #qc • #emojimix • .fms*
+ -  *#brat | #bratv | #abrat | #abratv | #lbrat | #lbratv | #l2brat | #l2bratv | #qc | #emojimix | .fms*
 > Crear stickers con texto y audio en voces argentinas, Loquendo o Loquendo2.
 ╰×…───────────────────────────────
 
@@ -564,8 +569,8 @@ let txt = `
 > 𓃦 Administrar personajes y álbumes (owner); agregar gifts con GIF/video es exclusivo del owner principal +5493513117202.
  ✿  *%penelizar @usuario + razón • %delpena @usuario*
 > 𓃦 Owner: bloquear a una persona de %rw durante 50 minutos o quitar la penalización.
- ✿  *%excluiralb <album> + <album>*
-> 𓃦 Excluye hasta 5 álbumes de tus RW por 1 día tras reclamar el hechizo.
+ \u273F  *%excluiralb <album>*
+> \u{1F422} Excluye el album por 1 dia: cuesta 76 monedas, permite hasta 3 y repetirlo acumula tiempo.
  ✿  *%onmudae • %offmudae*
 > 𓃦 Activar o desactivar Mudae en este grupo (owner).
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -737,8 +742,10 @@ if (chat?.nsfw === true) {
 if (requestedSection) {
 const sectionAliases = {
 descargar: 'DESCARGAS',
-sticker: 'STICKER',
-stickers: 'STICKER',
+sticker: 'STICKER STUDIO',
+stickers: 'STICKER STUDIO',
+'sticker studio': 'STICKER STUDIO',
+stickerstudio: 'STICKER STUDIO',
 descargas: 'DESCARGAS',
 download: 'DESCARGAS',
 downloads: 'DESCARGAS',

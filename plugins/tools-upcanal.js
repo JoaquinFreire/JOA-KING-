@@ -20,18 +20,21 @@ const getConfiguredCandidates = (conn) => {
 }
 
 const getKnownChannels = async (conn) => {
-  if (typeof conn.newsletterMetadata !== 'function') {
-    throw new Error('Esta conexión de Baileys no ofrece newsletterMetadata.')
+  const channels = new Map()
+  const add = (jid, name) => {
+    if (typeof jid !== 'string' || !jid.endsWith('@newsletter')) return
+    channels.set(jid, { jid, name: String(name || jid).trim() || jid })
   }
-  const channels = await Promise.all(getConfiguredCandidates(conn).map(async (jid) => {
-    try {
-      const info = await conn.newsletterMetadata('jid', jid)
-      return info ? { jid, name: info.name || jid } : null
-    } catch {
-      return null
-    }
-  }))
-  return channels.filter(Boolean)
+  const chats = conn?.chats
+  if (chats instanceof Map) {
+    for (const [jid, chat] of chats) add(jid, chat?.name || chat?.subject)
+  } else if (chats && typeof chats === 'object') {
+    for (const [jid, chat] of Object.entries(chats)) add(jid, chat?.name || chat?.subject)
+  }
+  for (const [jid, name] of Object.entries(global.db?.data?.settings?.newsletterChannelNames || {})) add(jid, name)
+  for (const chat of Object.values(global.db?.data?.chats || {})) add(chat?.upcanalJid, chat?.upcanalName)
+  for (const jid of getConfiguredCandidates(conn)) add(jid, global.db?.data?.settings?.newsletterChannelNames?.[jid])
+  return [...channels.values()]
 }
 
 const getSource = (m) => m.quoted || m
@@ -169,6 +172,23 @@ const handler = async (m, { conn, command, text, isOwner, isROwner, usedPrefix =
     if (!m.chat?.endsWith('@g.us')) return conn.reply(m.chat, 'Este comando se usa desde un grupo.', m)
     const match = /^canal\s*\+\s*(.+)$/i.exec(input)
     if (!match) return
+    const inviteAndName = /^(https?:\/\/\S+|(?:www\.)?whatsapp\.com\/channel\/\S+?)\s*\+\s*(.+)$/i.exec(match[1])
+    if (inviteAndName) {
+      const inviteCode = parseChannelInvite(inviteAndName[1])
+      const name = inviteAndName[2].trim()
+      if (!inviteCode || !name) return conn.reply(m.chat, `Uso: ${usedPrefix}edit canal + <link del canal> + <nombre>.`, m)
+      try {
+        const info = await conn.newsletterMetadata('invite', inviteCode)
+        if (!info?.id?.endsWith('@newsletter')) throw new Error('WhatsApp no devolvio un canal valido para ese enlace.')
+        const chat = global.db.data.chats[m.chat] ||= {}
+        chat.upcanalJid = info.id
+        chat.upcanalName = name
+        await global.db.write?.()
+        return conn.reply(m.chat, `Canal de publicaciones configurado: *${name}*.`, m)
+      } catch (error) {
+        return conn.reply(m.chat, `No pude validar el enlace del canal: ${error?.message || error}`, m)
+      }
+    }
     const requestedName = normalizeName(match[1])
     const channels = await getKnownChannels(conn)
     const matches = channels.filter((channel) => normalizeName(channel.name).includes(requestedName))
@@ -190,10 +210,9 @@ const handler = async (m, { conn, command, text, isOwner, isROwner, usedPrefix =
     const jid = global.db?.data?.chats?.[m.chat]?.upcanalJid
     if (!jid) return conn.reply(m.chat, 'Primero configura el canal con %edit canal + NombreCanal.', m)
     try {
-      const info = await conn.newsletterMetadata('jid', jid)
       const source = getSource(m)
       await sendSourceToChannel(conn, jid, source, text, source === m)
-      return conn.reply(m.chat, `Publicado en *${info.name || global.db.data.chats[m.chat].upcanalName || 'el canal'}*.`, m)
+      return conn.reply(m.chat, `Publicado en *${global.db.data.chats[m.chat].upcanalName || 'el canal'}*.`, m)
     } catch (error) {
       console.error('[UPCANAL] No se pudo publicar:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo publicar en el canal: ${error.message}`, m)
@@ -202,7 +221,8 @@ const handler = async (m, { conn, command, text, isOwner, isROwner, usedPrefix =
 }
 
 handler.help = [
-  'edit canal + NombreCanal (owner)',
+  'edit canal + NombreCanal (owner; canal conocido)',
+  'edit canal + <link del canal> + <nombre> (owner)',
   'edit canalmsg <link> + <nombre> (owner)',
   'edit canalmsg quitar (owner)',
   'upcanal (owner; responde a un mensaje o envía texto/medio)',

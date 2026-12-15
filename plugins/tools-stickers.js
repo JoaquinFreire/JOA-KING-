@@ -1,14 +1,9 @@
 import { getStickerMetadata, parseStickerFraming, sticker, addExif } from '../lib/sticker.js'
 import { clearMarkedSoundStickerAudio, extractSoundStickerAudio, getMarkedSoundStickerAudio, getSoundStickerMediaDuration, isAnimatedStickerWebP, markSoundStickerAudio, normalizeSoundStickerAudio, sendSoundSticker, DEFAULT_SOUND_STICKER_DURATION_SECONDS, MAX_SOUND_STICKER_DURATION_SECONDS } from '../lib/sound-sticker.js'
-import { synthesizeEdgeSpeech } from '../lib/voice-services.js'
-import { synthesizeLoquendoStickerAudio } from '../lib/loquendo-tts.js'
-import { generateArgentinianVoice } from '../lib/argentinian-tts.js'
 import { fileTypeFromBuffer } from 'file-type'
+import { sendStickerWithAudio } from '../lib/sticker-audio.js'
 import axios from 'axios'
 import fetch from 'node-fetch'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 const soundStickerCooldowns = new Map()
@@ -57,35 +52,10 @@ if (bratAudioCooldowns.get(key) === nextExpiresAt) bratAudioCooldowns.delete(key
 timer.unref?.()
 return { allowed: true, remainingMs: 0 }
 }
-const sendBratWithAudio = async (conn, m, text, stickerBuffer, isAnimated, voice) => {
-const directory = await mkdtemp(path.join(os.tmpdir(), 'joaking-brat-audio-'))
-try {
-let audioSource
-let extension
-if (voice === 'loquendo') {
-const loquendoAudio = await synthesizeLoquendoStickerAudio(text)
-audioSource = loquendoAudio.audioBuffer
-extension = loquendoAudio.ext
-} else {
-const audioPath = path.join(directory, 'voice.mp3')
-if (voice === 'vozarg') await generateArgentinianVoice(text, audioPath)
-else await synthesizeEdgeSpeech(text, audioPath, {
-voice: 'es-MX-JorgeNeural', lang: 'es-MX', pitch: '-10%', rate: '-5%', timeout: 30000,
+const sendBratWithAudio = (conn, m, text, stickerBuffer, isAnimated, voice) => sendStickerWithAudio(conn, m, text, stickerBuffer, {
+voice, isAnimated, durationSeconds: BRAT_AUDIO_DURATION_SECONDS, premium: false, legacyField26: true,
 })
-audioSource = await readFile(audioPath)
-extension = 'mp3'
-}
-const audioBuffer = await normalizeSoundStickerAudio(audioSource, {
-ext: extension,
-durationSeconds: BRAT_AUDIO_DURATION_SECONDS,
-})
-await sendSoundSticker(conn, m.chat, stickerBuffer, audioBuffer, {
-quoted: m, isAnimated, premium: false, legacyField26: true,
-})
-} finally {
-await rm(directory, { recursive: true, force: true }).catch(() => {})
-}
-}
+
 const handler = async (m, { conn, text, args, command, usedPrefix, isOwner = false, isROwner = false }) => {
 try {
 const { packname: texto1, author: texto2 } = await getStickerMetadata(m, conn)

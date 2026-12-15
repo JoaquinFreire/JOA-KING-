@@ -59,7 +59,8 @@ const getRole = (userId, participants, chat) => {
 const getCivilStatus = (user, users, gender) => {
   if (user.marry) {
     const spouse = users[user.marry]
-    return `Casado/a con ${spouse?.name?.trim() || user.marry.split('@')[0]}`
+    const status = gender === 'hombre' ? 'Casado' : gender === 'mujer' ? 'Casada' : 'Casado/a'
+    return `${status} con ${spouse?.name?.trim() || user.marry.split('@')[0]}`
   }
   if (gender === 'hombre') return 'Soltero, buscando alguna hembra'
   if (gender === 'mujer') return 'Soltera, esperando que la conquiste algún macho'

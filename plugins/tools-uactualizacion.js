@@ -1,5 +1,18 @@
 const updates = [
   {
+    date: '15/12/2026',
+    text: [
+      '🎨 *Sticker Studio:* nuevos stickers de texto estáticos y animados, además de 20 diseños con fotos disponibles como sticker WebP o imagen PNG. Usa una foto adjunta o citada, menciona usuarios o agrega texto. También se pueden crear stickers de texto con audio usando --vozarg, --loquendo o --loquendo2. Mira los comandos en %menu sticker.',
+      '🎵 *Spotify:* %splay acepta canciones y enlaces de Spotify; con álbumes y playlists descarga hasta 5 canciones. Resuelve la música con las herramientas de descarga del bot.',
+      '👤 *Perfil:* el estado civil ahora concuerda con el género configurado: "Casado" para hombre y "Casada" para mujer.',
+      '📣 *Canales:* corregidos %upcanal y %edit canal para configurar el canal del grupo y publicar allí.',
+      '📱 *Estado de grupo:* %emusica publica el audio citado como estado de audio del grupo, hasta 60 segundos.',
+      '🎲 *RW de Mudae:* gastar una RW adicional ya no activa el reinicio de 30 minutos de las tiradas normales.',
+      '🚫 *Excluir álbum:* %excluiralb <album> cuesta 76 monedas y excluye ese álbum por 24 horas. Permite hasta 3 álbumes activos; repetir el comando para uno activo acumula otras 24 horas.',
+      '⏳ *Esperas de Mudae:* %cd también muestra cuánto falta para %cajam y %suertep.',
+    ].join('\n'),
+  },
+  {
     date: '10/12/2026',
     text: [
       '🐾 *Mascotas de Mudae:* ahora podés tener varias. La primera cuesta 1000 monedas y cada mascota adicional suma 500 al precio. %alimentarp <mascota> cuesta 200 y protege solo a esa mascota durante 3 días.',

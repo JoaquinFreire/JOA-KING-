@@ -1,48 +1,75 @@
-import axios from "axios"
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import spotifyUrlInfo from 'spotify-url-info'
+import { searchSong } from '../lib/youtubeDownloader.js'
+import { downloadFromRemoteProviders } from '../lib/youtubeRemoteProviders.js'
+
+const { getPreview, getTracks } = spotifyUrlInfo(globalThis.fetch)
+const SPOTIFY_URL = /^https?:\/\/(?:open\.)?spotify\.com\/(?:intl-[a-z]{2}\/)?(track|album|playlist)\/([a-zA-Z0-9]+)/i
+const MAX_TRACKS = 5
+
+const safeFilename = (value) => String(value || 'spotify-audio')
+  .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+  .trim()
+  .slice(0, 100) || 'spotify-audio'
 
 const handler = async (m, { conn, text, usedPrefix }) => {
-if (!text) return m.reply("❀ Por favor, proporciona el nombre de una canción o artista.")
-try {
-await m.react('🕒')
-const isUrl = /https?:\/\/(open\.)?spotify\.com\/track\/[a-zA-Z0-9]+/.test(text)
-let trackUrl = text
-let info = null
-let data = null
-if (!isUrl) {
-const search = await axios.get(`${global.APIs.delirius.url}/search/spotify?q=${encodeURIComponent(text)}&limit=1`)
-const result = Array.isArray(search.data?.data) ? search.data.data[0] : null
-if (!result || !result.url) throw new Error("ꕥ No se encontraron resultados.")
-trackUrl = result.url
-info = { title: result.title || "Desconocido", artist: result.artist || "Desconocido", album: result.album || null, duration: result.duration || null, popularity: result.popularity || null, release: result.publish || null, image: result.image || null, url: result.url }}
-const res = await axios.get(`${global.APIs.delirius.url}/download/spotifydl?url=${encodeURIComponent(trackUrl)}`)
-const d = res.data?.data
-if (!res.data?.status || !d?.url) throw new Error("ꕥ No se pudo obtener el audio.")
-data = { title: d.title || info?.title || "Desconocido", artist: d.author || info?.artist || "Desconocido", album: info?.album || "Desconocido", duration: info?.duration || `${Math.floor(d.duration / 60000)}:${String(Math.floor((d.duration % 60000) / 1000)).padStart(2, '0')}`, popularity: info?.popularity || "Desconocido", release: info?.release || "Desconocido", type: d.type, source: d.source, image: d.image || info?.image, download: d.url, url: info?.url || trackUrl }
-const caption = `「✦」Descargando *<${data.title}>*\n\n> ꕥ Autor » *${data.artist}*\n${data.album && data.album !== "Desconocido" ? `> ❑ Álbum » *${data.album}*\n` : ''}${data.duration ? `> ⴵ Duración » *${data.duration}*\n` : ''}${data.popularity && data.popularity !== "Desconocido" ? `> ✰ Popularidad » *${data.popularity}*\n` : ''}${data.release && data.release !== "Desconocido" ? `> ☁︎ Publicado » *${data.release}*\n` : ''}${data.url ? `> 🜸 Enlace » ${data.url}` : ''}`
-await conn.sendMessage(m.chat, {
-text: caption,
-contextInfo: {
-externalAdReply: {
-showAdAttribution: true,
-containsAutoReply: true,
-renderLargerThumbnail: true,
-title: '✧ s⍴᥆𝗍і𝖿ᥡ • mᥙsіᥴ ✧',
-body: dev,
-mediaType: 1,
-thumbnailUrl: data.image,
-mediaUrl: data.url,
-sourceUrl: data.url,
-}}}, { quoted: m })
-await conn.sendMessage(m.chat, { audio: { url: data.download }, fileName: `${data.title}.mp3`, mimetype: 'audio/mpeg' }, { quoted: m })
-await m.react('✔️')
-} catch (err) {
-await m.react('✖️')
-m.reply(`⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${err.message}`)
-}}
+  const query = String(text || '').trim()
+  if (!query) return conn.reply(m.chat, `❀ Indica una canción o enlace de Spotify.\nEjemplo: *${usedPrefix}splay Soda Stereo De música ligera*`, m)
 
-handler.help = ["spotify"]
-handler.tags = ["download"]
-handler.command = ["spotify", "splay"]
+  let tracks = []
+  try {
+    await m.react('⏳')
+    const match = query.match(SPOTIFY_URL)
+    let spotifyLink
+    if (match) {
+      spotifyLink = `https://open.spotify.com/${match[1].toLowerCase()}/${match[2]}`
+      if (match[1].toLowerCase() === 'track') {
+        const preview = await getPreview(spotifyLink)
+        tracks = [{ title: preview.track || preview.title, artist: preview.artist, image: preview.image, url: preview.link || spotifyLink }]
+      } else {
+        tracks = (await getTracks(spotifyLink)).slice(0, MAX_TRACKS)
+        tracks = tracks.map((track) => ({ title: track.name, artist: track.artist, url: spotifyLink }))
+      }
+    } else {
+      const found = await searchSong(query)
+      tracks = [{ title: found.title, artist: found.channel, url: found.url }]
+    }
+    if (!tracks.length) throw new Error('Spotify no devolvió canciones para ese enlace.')
+
+    for (const track of tracks) {
+      const queryText = [track.title, track.artist].filter(Boolean).join(' ')
+      const found = await searchSong(queryText)
+      const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'joa-splay-'))
+      try {
+        const audio = await downloadFromRemoteProviders(found, 'audio', folder)
+        await conn.sendMessage(m.chat, {
+          audio: { url: audio.filePath },
+          fileName: `${safeFilename(track.title || audio.title)}.${audio.extension}`,
+          mimetype: audio.mimetype || 'audio/mpeg',
+          ptt: false,
+        }, { quoted: m })
+        await conn.reply(m.chat, `🎵 *${track.title || audio.title}*${track.artist ? ` — ${track.artist}` : ''}${track.url ? `\n${track.url}` : ''}`, m)
+      } finally {
+        await fs.rm(folder, { recursive: true, force: true })
+      }
+    }
+    if (match && ['album', 'playlist'].includes(match[1].toLowerCase())) {
+      const total = (await getTracks(spotifyLink)).length
+      if (total > MAX_TRACKS) await conn.reply(m.chat, `Descargué las primeras ${MAX_TRACKS} canciones de ${total}.`, m)
+    }
+    await m.react('✅')
+  } catch (error) {
+    console.error('[SPLAY ERROR]', error?.stack || error)
+    await m.react('❌').catch(() => {})
+    return conn.reply(m.chat, `No pude obtener o descargar la música. ${String(error?.message || error).slice(0, 500)}`, m)
+  }
+}
+
+handler.help = ['splay <canción o enlace de Spotify>']
+handler.tags = ['download']
+handler.command = ['spotify', 'splay']
 handler.group = true
 
 export default handler

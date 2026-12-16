@@ -739,7 +739,7 @@ if (chat?.nsfw === true) {
   const gachaStart = gachaHeading >= 0 ? txt.lastIndexOf('\n', gachaHeading) : -1
   if (gachaStart >= 0) txt = `${txt.slice(0, gachaStart)}\n\n${nsfwSection}${txt.slice(gachaStart)}`
 }
-if (requestedSection) {
+if (requestedSection && !['all', 'todo', 'completo'].includes(requestedSection)) {
 const sectionAliases = {
 descargar: 'DESCARGAS',
 sticker: 'STICKER STUDIO',

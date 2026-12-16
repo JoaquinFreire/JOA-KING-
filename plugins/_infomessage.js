@@ -49,16 +49,17 @@ const processParticipantUpdate = async (conn, update) => {
 
   const actor = getActor(conn, update)
   const action = String(update.action || '').toLowerCase()
-  const actorText = actor ? mention(actor) : 'Un administrador'
   const lines = affected.map((jid) => {
-    if (action === 'add') return `👋 ${mention(jid)} fue añadido/a al grupo por ${actorText}.`
+    if (action === 'add') return actor
+      ? `👋 ${mention(jid)} fue añadido/a al grupo por ${mention(actor)}.`
+      : `🔗 ${mention(jid)} se unió al grupo mediante un enlace de invitación.`
     if (action === 'remove') {
-      const selfLeft = actor && actor === jid
-      return selfLeft ? `👋 ${mention(jid)} salió del grupo.` : `👋 ${mention(jid)} fue quitado/a del grupo por ${actorText}.`
+      const selfLeft = !actor || String(actor).replace(/:\d+(?=@)/, '').toLowerCase() === String(jid).replace(/:\d+(?=@)/, '').toLowerCase()
+      return selfLeft ? `👋 ${mention(jid)} salió del grupo.` : `👋 ${mention(jid)} fue expulsado/a por ${mention(actor)}.`
     }
-    if (action === 'promote') return `🎉 ${actorText} ascendió a ${mention(jid)} a administrador.`
-    if (action === 'demote') return `⬇️ ${actorText} quitó el rol de administrador a ${mention(jid)}.`
-    if (action === 'modify') return `ℹ️ ${actorText} actualizó el número de ${mention(jid)}.`
+    if (action === 'promote') return `🎉 ${actor ? mention(actor) : 'Un administrador'} ascendió a ${mention(jid)} a administrador.`
+    if (action === 'demote') return `⬇️ ${actor ? mention(actor) : 'Un administrador'} quitó el rol de administrador a ${mention(jid)}.`
+    if (action === 'modify') return `ℹ️ ${actor ? mention(actor) : 'Un administrador'} actualizó el número de ${mention(jid)}.`
     return ''
   }).filter(Boolean)
   if (!lines.length) return

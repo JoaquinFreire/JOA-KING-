@@ -140,7 +140,7 @@ export async function handler(chatUpdate) {
 this.msgqueque = this.msgqueque || []
 this.uptime = this.uptime || Date.now()
 if (!chatUpdate) return
-if (chatUpdate.type !== 'notify') return
+if (!['notify', 'append'].includes(chatUpdate.type)) return
 let messages = Array.isArray(chatUpdate.messages) ? chatUpdate.messages : []
 const ignoreMessagesBefore = Number(this.ignoreMessagesBefore)
 if (Number.isFinite(ignoreMessagesBefore)) {

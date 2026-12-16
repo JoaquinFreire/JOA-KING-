@@ -1238,16 +1238,19 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 \u2570\u2500\u2500\u2500\u2500\u2500\u2500`.trim()
 const nsfwSection = `\u256d--- ${toRegionalText('NSFW')}\u2730---
 > Contenido para adultos; aparece al activar *${usedPrefix}on nsfw*.
-▸ *%r34 · %rule34 · %rule + [etiqueta]*
-> Busca imagenes o videos por etiqueta en Rule34 y sitios compatibles.
-▸ *%danbooru · %dbooru + [etiqueta]*
-> Buscar contenido por etiqueta en Danbooru.
-▸ *%gelbooru · %gbooru + [etiqueta]*
-> Buscar contenido por etiqueta en Gelbooru.
-▸ *%xvideos · %xvsearch · %xvid + [busqueda o enlace]*
-> Busca videos o descarga uno a partir de su enlace.
-▸ *%xnxx · %xnxxsearch · %xnxxdl + [busqueda o enlace]*
-> Busca videos o descarga uno a partir de su enlace.
+▸ *%xvideos <búsqueda>* — Xvideos Search (EvoGB).
+▸ *%danbooru <keyword>* — Danbooru (EvoGB).
+▸ *%gelbooru <keyword> [json]* — Gelbooru (EvoGB).
+▸ *%safebooru <keyword>* — Safebooru (EvoGB).
+▸ *%femboy* — Femboy Anime aleatorio (EvoGB).
+▸ *%furro [type]* — Furro aleatorio (EvoGB).
+▸ *%hentai [type]* — Hentai aleatorio (EvoGB).
+▸ *%yuri [type]* — Yuri aleatorio (EvoGB).
+▸ *%yuri2 [type]* — Yuri V2 aleatorio (EvoGB).
+▸ *%nsfwinteraction <type>* — Interacción NSFW (EvoGB).
+▸ *%porngay [type]* — Imagen Porn Gay (EvoGB).
+▸ *%pornvideo* — Video Porn Gay aleatorio (EvoGB).
+▸ *%detectnsfw [url_imagen]* — Detector NSFW Lite (EvoGB).
 \u2570\u2500\u2500\u2500\u2500\u2500`.trim()
 
 if (chat?.nsfw === true) {

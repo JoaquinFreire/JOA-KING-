@@ -1,4 +1,6 @@
-const handler = async (m, { conn }) => conn.reply(m.chat, `╭━━━〔 🎭 *EL IMPOSTOR* 〕━━━╮
+import { sendMenuMessage } from '../lib/menu-image.js'
+
+const handler = async (m, { conn }) => sendMenuMessage(conn, m.chat, `╭━━━〔 🎭 *EL IMPOSTOR* 〕━━━╮
 
 *🕯️ ARMAR LA SALA*
 ✦ *%impostor crear [categoría|random]* — crea una sala en este grupo. Sin argumento, el bot elige y anuncia una categoría; con *random*, el impostor recibe tres opciones. El creador también juega.
@@ -31,7 +33,7 @@ const handler = async (m, { conn }) => conn.reply(m.chat, `╭━━━〔 🎭 
 ✦ *%del impostor <palabra o frase>* — borrar esa entrada del catálogo.
 ✦ Hay categorías de animales, objetos, profesiones, comidas, vehículos, lugares, situaciones, personajes, personas conocidas, naturaleza, cosas graciosas y más.
 
-╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`, m)
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯`, { quoted: m })
 
 handler.help = ['menuimpostor']
 handler.tags = ['impostor']

@@ -12,6 +12,26 @@ const getStickerPayload = (quoted) => {
   return sticker ? { sticker, audio: sticker.audioMessage || null } : null
 }
 
+const getQuotedVideo = (quoted) => {
+  const source = quoted?.vM?.message || quoted?.message || {}
+  const normalized = normalizeMessageContent(source) || source
+  return normalized.videoMessage || quoted?.videoMessage ||
+    (quoted?.mtype === 'videoMessage' ? quoted : null)
+}
+
+const getVideoExtension = (video) => {
+  const mime = String(video?.mimetype || '').toLowerCase().split(';')[0]
+  const extensions = {
+    'video/quicktime': 'mov',
+    'video/mp4': 'mp4',
+    'video/3gpp': '3gp',
+    'video/webm': 'webm',
+    'video/x-matroska': 'mkv',
+    'video/x-msvideo': 'avi',
+  }
+  return extensions[mime] || 'mp4'
+}
+
 const collectStream = async (media, type) => {
   const stream = await downloadContentFromMessage(media, type)
   const chunks = []
@@ -19,9 +39,45 @@ const collectStream = async (media, type) => {
   return Buffer.concat(chunks)
 }
 
+const convertStickerToVideo = async (buffer) => {
+  // FFmpeg builds vary in their animated WebP demuxer support. Sharp decodes
+  // the sticker animation reliably, so pass it to FFmpeg as an animated GIF.
+  const gifBuffer = await sharp(buffer, { animated: true }).gif({ loop: 0 }).toBuffer()
+  return toVideo(gifBuffer, 'gif')
+}
+
 const handler = async (m, { conn, usedPrefix, command }) => {
+  const quotedVideo = getQuotedVideo(m.quoted)
   const payload = getStickerPayload(m.quoted)
-  if (!payload) return conn.reply(m.chat, `Respondé a un sticker y usa *${usedPrefix}${command}*.`, m)
+  if (command === 'tovideo' && quotedVideo) {
+    await m.react('⏳')
+    let converted
+    try {
+      let sourceBuffer
+      if (typeof m.quoted.download === 'function') {
+        try { sourceBuffer = await m.quoted.download() } catch {}
+      }
+      if (!Buffer.isBuffer(sourceBuffer) || !sourceBuffer.length) {
+        sourceBuffer = await collectStream(quotedVideo, 'video')
+      }
+      if (!Buffer.isBuffer(sourceBuffer) || !sourceBuffer.length) throw new Error('No pude descargar el video citado.')
+      converted = await toVideo(sourceBuffer, getVideoExtension(quotedVideo))
+      await conn.sendMessage(m.chat, {
+        video: converted.data,
+        mimetype: 'video/mp4',
+        caption: '🎞️ Video convertido a MP4; se conservó el audio si el archivo lo tenía.',
+      }, { quoted: m })
+      await m.react('✔️')
+    } catch (error) {
+      await m.react('✖️').catch(() => {})
+      return conn.reply(m.chat, `No pude convertir ese video.\n> ${error?.message || error}`, m)
+    } finally {
+      await converted?.delete?.().catch(() => {})
+    }
+    return
+  }
+
+  if (!payload) return conn.reply(m.chat, `Respondé a un sticker${command === 'tovideo' ? ' animado o a un video' : ''} y usa *${usedPrefix}${command}*.`, m)
 
   await m.react('⏳')
   let audioBuffer
@@ -44,7 +100,7 @@ const handler = async (m, { conn, usedPrefix, command }) => {
 
     if (command === 'tovideo') {
       if (!animated) throw new Error('Ese sticker no tiene movimiento. Usa toimg para convertirlo en imagen.')
-      const converted = await toVideo(stickerBuffer, 'webp')
+      const converted = await convertStickerToVideo(stickerBuffer)
       try {
         await conn.sendMessage(m.chat, { video: converted.data, mimetype: 'video/mp4', caption: '🎞️ Sticker convertido a video.' }, { quoted: m })
       } finally {

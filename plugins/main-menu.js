@@ -4,6 +4,7 @@ import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
 import { formatMenuCopy } from '../lib/menu-typography.js'
 import { getDevice } from '@whiskeysockets/baileys'
 import { sendAndroidMenu } from '../lib/android-menu.js'
+import { sendMenuMessage } from '../lib/menu-image.js'
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -16,7 +17,10 @@ return /^[A-Z]$/.test(normalized)
 .join('   ')
 
 let handler = async (m, { conn, args, usedPrefix, chat, user }) => {
-const requestedSection = Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
+const invokedCommand = String(m.text || '').trim().replace(/^[%#@&!.]+/, '').split(/\s+/, 1)[0].toLowerCase()
+const requestedSection = invokedCommand === 'allmenu'
+  ? 'all'
+  : Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
 if (['vercatagorias', 'vercategorias', 'categorias', 'categorías'].includes(requestedSection)) {
   return sendAndroidMenu(conn, m)
 }
@@ -111,6 +115,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Cambiar el enlace del canal del menú (owner o socket).
 ▸ *#edit menugrupo + [enlace]*
 > Cambiar el enlace del grupo de bienvenida (owner o socket).
+▸ *#edit mimg* + {imagen adjunta o citada}
+> Usar una imagen en los menús de texto de este socket; *#edit mimg off* la quita.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('STICKER STUDIO')}✰*.:｡✧*.｡:｡*.｡✱ ───
@@ -266,6 +272,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Reenviar o copiar un sticker.
 ▸ *#toimg · #img*
 > Convertir un sticker en imagen.
+▸ *#tovideo*
+> Convertir un sticker animado o un video citado, incluido MOV, a MP4.
 ▸ *#take · #wm*
 > Cambiar el pack y autor de un sticker.
 
@@ -454,6 +462,24 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 ▸ *#google*
 > Realizar búsquedas por Google.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
+
+╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('EVOGB')}✰*.:｡✧*.｡:｡*.｡✱ ───
+> Comandos gratuitos de https://api.evogb.org (plan Free).
+▸ *%deezer <enlace|búsqueda>* — Descarga o busca tracks de Deezer.
+▸ *%bingimg <búsqueda>* — Imágenes de Bing.
+▸ *%clima <ciudad>* — Clima actual.
+▸ *%acortar <url> [alias]* — Acortador de enlaces.
+▸ *%roblox <usuario>* — Perfil público de Roblox.
+▸ *%convertimg <formato> [ancho] [alto]* — Convierte imagen adjunta/citada.
+▸ *%filtroimg <filtro> [nivel]* — Filtros de imagen (blur, pixelate, wave, glitch, etc.).
+▸ *%rank <usuario> [avatar] [currxp] [needxp] [level]* — Tarjeta de rango.
+▸ *%iafree <pregunta>* — IA gratuita de EvoGB.
+▸ *%copilot <pregunta>* — Copilot de EvoGB.
+▸ *%ocr [url_imagen]* — OCR normal sobre imagen.
+▸ *%wainfo <enlace o ID>* — Inspección de WhatsApp (canal/grupo/comunidad).
+▸ *%pais <país>* — Información de país (modo resumen).
+▸ *%checkban <número>* — Verifica si un número de WhatsApp está baneado.
+╰×…───────────────────────────────
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('GAMES')}✰*.:｡✧*.｡:｡*.｡✱ ───
 > Juegos para jugar directo desde el chat.
@@ -983,8 +1009,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Consultar ficha y número de quien agregó el personaje.
 ▸ *%ainfo <álbum> [página]*
 > Consultar personajes de un álbum.
-▸ *%albumesp*
-> Consultar álbumes y cantidades de personajes.
+▸ *%albumesp [página] · %albumesp asc · %albumesp desc*
+> Consultar álbumes ordenados por cantidad; asc incluye primero los que tienen 0 personajes.
 
 ◈ *CONTRIBUCIONES AL CATÁLOGO*
 ▸ *%buscarpjs <serie>*
@@ -1033,6 +1059,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Editar un personaje (owner).
 ▸ *%delp*
 > Eliminar un personaje (owner).
+▸ *%editalbum nombre actual + nombre nuevo*
+> Renombrar un álbum y actualizar sus personajes (admin).
 ▸ *%delalbum*
 > Eliminar un álbum (owner).
 > Agregar gifts con GIF/video es exclusivo del owner principal +5493513117202.
@@ -1227,7 +1255,7 @@ if (chat?.nsfw === true) {
   const gachaStart = gachaHeading >= 0 ? txt.lastIndexOf('\n', gachaHeading) : -1
   if (gachaStart >= 0) txt = `${txt.slice(0, gachaStart)}\n\n${nsfwSection}${txt.slice(gachaStart)}`
 }
-if (requestedSection && !['all', 'todo', 'completo'].includes(requestedSection)) {
+if (requestedSection && !['all', 'allmenu', 'todo', 'completo'].includes(requestedSection)) {
 const sectionAliases = {
 descargar: 'DESCARGAS',
 sticker: 'STICKER STUDIO',
@@ -1300,14 +1328,22 @@ ${section}`
 > 𓃦 ${app.description || 'Abrir mini app interactiva.'}`
    txt = `${txt.slice(0, sectionEnd)}${menuLine}${txt.slice(sectionEnd)}`
  }
-await conn.sendMessage(m.chat, withNewsletterForwardContext({
+const menuPayload = withNewsletterForwardContext({
  text: formatMenuCopy(txt.replaceAll('#', usedPrefix)),
  contextInfo: { mentionedJid: [userId] },
-}), { quoted: m })
+})
+if (['menu', 'menú', 'help', 'vercatagorias', 'vercategorias', 'allmenu'].includes(invokedCommand)) {
+  return sendMenuMessage(conn, m.chat, menuPayload.text, {
+    quoted: m,
+    mentions: [userId],
+    contextInfo: menuPayload.contextInfo,
+  })
+}
+await conn.sendMessage(m.chat, menuPayload, { quoted: m })
 }
 
-handler.help = ['menu']
+handler.help = ['menu [sección]', 'menu all', 'allmenu']
 handler.tags = ['main']
-handler.command = ['menu', 'menú', 'help', 'vercatagorias', 'vercategorias']
+handler.command = ['menu', 'menú', 'help', 'vercatagorias', 'vercategorias', 'allmenu']
 
 export default handler

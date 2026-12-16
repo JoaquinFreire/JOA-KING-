@@ -1,4 +1,5 @@
 import Jimp from 'jimp'
+import { clearMenuImage, saveMenuImage } from '../lib/menu-image.js'
 
 const menuLinks = {
   menucanal: { label: 'Canal', host: 'whatsapp.com', path: /^\/channel\/[\w-]+\/?$/i, example: 'https://whatsapp.com/channel/...' },
@@ -26,6 +27,34 @@ if (Object.hasOwn(menuLinks, menuKey)) {
   socketSettings[menuKey] = link.href
   await global.db.write()
   return conn.reply(m.chat, `✦ *${label}* actualizado en el menú.\n${link.href}`, m)
+}
+if (menuKey === 'mimg') {
+  const sender = String(m.sender || '').replace(/:\d+(?=@)/, '')
+  const socketIds = [conn.user?.jid, conn.user?.id].filter(Boolean).map((jid) => String(jid).replace(/:\d+(?=@)/, ''))
+  const ownerIds = (global.owner || []).map((owner) => String(owner).replace(/\D/g, '')).filter(Boolean)
+  const senderNumber = sender.split('@')[0].replace(/\D/g, '')
+  if (!isOwner && !isROwner && !socketIds.includes(sender) && !ownerIds.includes(senderNumber)) {
+    return conn.reply(m.chat, 'Solo el owner o este socket pueden cambiar la imagen del menú.', m)
+  }
+
+  const setting = linkParts.join(' ').trim().toLowerCase()
+  if (['off', 'no', 'borrar', 'eliminar', 'delete'].includes(setting)) {
+    await clearMenuImage(conn)
+    return conn.reply(m.chat, 'Se quitó la imagen de los menús de este socket.', m)
+  }
+
+  const media = m.quoted || m
+  const mime = String(media.mimetype || media.msg?.mimetype || media.message?.imageMessage?.mimetype || '')
+  if (!mime.startsWith('image/')) {
+    return conn.reply(m.chat, `Uso: responde a una imagen con *${usedPrefix}edit mimg* o envía una imagen con ese texto. Usa *${usedPrefix}edit mimg off* para quitarla.`, m)
+  }
+  try {
+    const image = await media.download()
+    await saveMenuImage(conn, image)
+    return conn.reply(m.chat, 'Imagen del menú guardada para este socket. Desde ahora se adjunta a los menús de texto.', m)
+  } catch (error) {
+    return conn.reply(m.chat, `No pude guardar esa imagen.\n> ${error?.message || error}`, m)
+  }
 }
 const match = /^(pfp|image|status|bio|username|user)\s*([\s\S]*)$/i.exec(value)
 if (!match) return
@@ -76,7 +105,7 @@ break
 m.reply(`⚠︎ Se ha producido un problema.\n> Usa *${usedPrefix}report* para informarlo.\n\n${error.message}`)
 }}
 
-handler.help = ['editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit pfp', 'edit status', 'edit username', 'edit menucanal <enlace>', 'edit menugrupo <enlace>']
+handler.help = ['editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit pfp', 'edit status', 'edit username', 'edit menucanal <enlace>', 'edit menugrupo <enlace>', 'edit mimg (responde a una imagen)', 'edit mimg off']
 handler.tags = ['socket']
 handler.command = ['setpfp', 'setimage', 'setstatus', 'setbio', 'setusername', 'setuser', 'editpfp', 'editimage', 'editstatus', 'editbio', 'editusername', 'edituser', 'edit']
 

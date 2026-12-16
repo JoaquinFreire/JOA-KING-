@@ -1,5 +1,26 @@
 const updates = [
   {
+    date: '16/12/2026',
+    text: [
+      '🔗 *EvoGB × JOA-KING:* integración completa de la API gratuita de https://api.evogb.org (plan Free, 250 solicitudes disponibles). Se añadió adaptador central en lib/evogb-client.js con allowlist de endpoints y comando %uact actualizado.',
+      '▸ *%deezer <enlace|búsqueda>* — Descarga o busca tracks de Deezer.',
+      '▸ *%bingimg <búsqueda>* — Imágenes de Bing.',
+      '▸ *%clima <ciudad>* — Clima actual (auto).',
+      '▸ *%acortar <url> [alias]* — Acortador de enlaces.',
+      '▸ *%roblox <usuario>* — Perfil público de Roblox.',
+      '▸ *%convertimg <formato> [ancho] [alto]* — Convierte imagen adjunta/citada (jpeg, png, webp, avif, tiff, gif, bmp, ico).',
+      '▸ *%filtroimg <filtro> [nivel]* — Filtros de imagen: blur, pixelate, wave, glitch, sticker, gay, greyscale, invert, sepia.',
+      '▸ *%rank <usuario> [avatar] [currxp] [needxp] [level]* — Tarjeta de rango.',
+      '▸ *%iafree <pregunta>* — IA gratuita de EvoGB.',
+      '▸ *%copilot <pregunta>* — Copilot de EvoGB.',
+      '▸ *%ocr [url_imagen]* — OCR normal sobre imagen adjunta, citada o URL.',
+      '▸ *%wainfo <enlace o ID>* — Inspección de canal/grupo/comunidad de WhatsApp.',
+      '▸ *%pais <país>* — Información de país (modo resumen).',
+      '▸ *%checkban <número>* — Verifica si un número de WhatsApp está baneado.',
+      '⚠️ Todos los comandos EvoGB usan la clave guardada en .env (EVOGB_API_KEY). No compartir ni exponer en logs.',
+    ].join('\n'),
+  },
+  {
     date: '15/12/2026',
     text: [
       '🎨 *Sticker Studio:* nuevos stickers de texto estáticos y animados, además de 20 diseños con fotos disponibles como sticker WebP o imagen PNG. Usa una foto adjunta o citada, menciona usuarios o agrega texto. También se pueden crear stickers de texto con audio usando --vozarg, --loquendo o --loquendo2. Mira los comandos en %menu sticker.',
@@ -24,7 +45,7 @@ const updates = [
   {
     date: '09/12/2026',
     text: [
-      '*WhatsApp / dispositivos:* %infouser <numero o LID> consulta el directorio y los dispositivos que USync expone. %checkban consulta el estado mediante la API EvoGB configurada en el servidor.',
+      '*WhatsApp / dispositivos:* %infouser <numero o LID> consulta el directorio y los dispositivos que USync expone. %checkban indica que WhatsApp no expone desde el bot el estado de baneo de otra cuenta.',
       '*Economia de prueba:* %bonuspro suma 1 moneda y se puede reclamar una vez cada 24 horas; no aparece en el menu.',
       '*Mudae:* %ainfo2 <album> agrega un carrusel con hasta 10 personajes de mayor valor e indica quien los tiene. %pjs2 [pagina] [@usuario] muestra la coleccion normal y suma un carrusel con sus 10 personajes de mayor valor.',
       '*Menu Android:* %menu muestra una lista interactiva en un solo mensaje cuando el dispositivo se detecta como Android; en iPhone o si no se conoce se conserva el menu normal.',

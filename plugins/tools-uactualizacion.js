@@ -24,7 +24,7 @@ const updates = [
   {
     date: '09/12/2026',
     text: [
-      '*WhatsApp / dispositivos:* %infouser <numero o LID> consulta el directorio y los dispositivos que USync expone. %checkban muestra esos datos, pero WhatsApp no permite confirmar desde el bot si otra cuenta esta baneada.',
+      '*WhatsApp / dispositivos:* %infouser <numero o LID> consulta el directorio y los dispositivos que USync expone. %checkban consulta el estado mediante la API EvoGB configurada en el servidor.',
       '*Economia de prueba:* %bonuspro suma 1 moneda y se puede reclamar una vez cada 24 horas; no aparece en el menu.',
       '*Mudae:* %ainfo2 <album> agrega un carrusel con hasta 10 personajes de mayor valor e indica quien los tiene. %pjs2 [pagina] [@usuario] muestra la coleccion normal y suma un carrusel con sus 10 personajes de mayor valor.',
       '*Menu Android:* %menu muestra una lista interactiva en un solo mensaje cuando el dispositivo se detecta como Android; en iPhone o si no se conoce se conserva el menu normal.',

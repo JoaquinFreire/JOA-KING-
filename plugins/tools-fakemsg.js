@@ -351,6 +351,7 @@ handler.tags = ['tools']
 handler.command = ['fakemsg']
 
 handler.all = async function (m) {
+  if (process.env.DEBUG_FAKEMSG_CAPTURE !== 'true') return
   try {
     if (!m || m.key?.fromMe) return
     const pm = m.message?.protocolMessage || (m.mtype === 'protocolMessage' ? m.msg : null)

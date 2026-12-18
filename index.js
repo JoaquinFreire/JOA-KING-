@@ -52,7 +52,28 @@ const reportedErrors = new Map()
 const cryptoErrorLogs = new Map()
 global.latestQR = null
 enableSoundStickerProtocol()
+/** Fuerza la identidad Android en el handshake, como GhostSaver, sin tocar el emparejamiento. */
+function installAndroidClientPayloadHook() {
+	const clientPayload = proto?.ClientPayload
+	if (!clientPayload || clientPayload.__androidHook) return
+	const encodeFn = clientPayload.encode
+	if (typeof encodeFn !== 'function') return
 
+	clientPayload.encode = function (m, w) {
+		try {
+			if (m && !m.devicePairingData && !m.regData && (m.passive != null || m.username != null || m.device != null)) {
+				const u = (m.userAgent ??= {})
+				u.platform = 0
+				u.device = 'Android'
+				u.osVersion = '0.1'
+				u.osBuildNumber = '0.1'
+				delete m.webInfo
+			}
+		} catch { }
+		return encodeFn.call(this, m, w)
+	}
+	clientPayload.__androidHook = true
+}
 global.reportOwnerError = async function reportOwnerError(error, context = 'runtime') {
 	const message = error instanceof Error ? error.stack || error.message : String(error)
 	const key = `${context}:${message.split('\n')[0]}`
@@ -448,6 +469,7 @@ const connectionOptions = {
 };
 
 let lastWaVersionLog = ''
+if (useAndroidWhatsAppDevice) installAndroidClientPayloadHook()
 async function refreshWhatsAppWebVersion() {
 	let latest
 	try {
@@ -533,6 +555,15 @@ async function connectionUpdate(update) {
 		console.log(await QRCode.toString(update.qr, { type: 'terminal', small: true }))
 	}
 	if (connection === "open") {
+		if (useAndroidWhatsAppDevice && state.creds.registered && state.creds.platform !== 'android') {
+			try {
+				state.creds.platform = 'android'
+				await saveCreds()
+				console.log('[WhatsApp] creds.platform forzado a android.')
+			} catch (error) {
+				console.warn('[WhatsApp] No se pudo guardar creds.platform:', error?.message || error)
+			}
+		}
 		this.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 		global.latestQR = null
 		global.connectionOpenedAt = Date.now()

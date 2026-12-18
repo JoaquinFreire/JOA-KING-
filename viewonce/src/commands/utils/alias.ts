@@ -1,4 +1,4 @@
-import type { WASocket, WAMessage } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
 import type { Command, BotContext } from "../../types/index.js";
 import { Deco } from "../../utils/deco.js";
 

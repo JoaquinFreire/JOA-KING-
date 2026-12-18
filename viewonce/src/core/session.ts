@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { useMultiFileAuthState } from "ultra-baileys";
+import { useMultiFileAuthState } from "@whiskeysockets/baileys";
 import config from "../config.js";
 
 // ═════════════════════════════════════════════════════════════════
@@ -534,7 +534,7 @@ export async function printConnectedBanner(ownerNumber: string, prefixEnabled: b
     kv("STATUS", "ONLINE · PROTEGIDO", c.green),
     kv("OWNER", `+${ownerNumber}`, c.cyan),
     kv("PREFIX", pfxStr, c.gold),
-    kv("ENGINE", "ultra-baileys", c.white),
+    kv("ENGINE", "@whiskeysockets/baileys", c.white),
     kv("SECURITY", "AntiDelete [ON]", c.silver),
     kv("COMMANDS", cmdStr, c.white),
   ]);
@@ -565,6 +565,15 @@ export async function getOwnerNumber(): Promise<string> {
 export function clearSession(): void {
   const p = path.resolve(process.cwd(), config.sessionDir);
   if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
+}
+
+export function archiveRejectedSession(): string | null {
+  const sessionPath = path.resolve(process.cwd(), config.sessionDir);
+  if (!fs.existsSync(sessionPath)) return null;
+
+  const backupPath = `${sessionPath}.rejected-${Date.now()}`;
+  fs.renameSync(sessionPath, backupPath);
+  return backupPath;
 }
 
 export async function loadAuthState(): Promise<ReturnType<typeof useMultiFileAuthState>> {

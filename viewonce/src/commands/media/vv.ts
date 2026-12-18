@@ -1,67 +1,88 @@
-// ╔══════════════════════════════════════════════════════════════╗
-// ║              GhostSaver — Comando: vv                       ║
-// ║              Guarda un ViewOnce citado manualmente          ║
-// ╚══════════════════════════════════════════════════════════════╝
-
-import type { WASocket, WAMessage } from "ultra-baileys";
-import { normalizeMessageContent } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
+import { normalizeMessageContent } from "@whiskeysockets/baileys";
 import type { Command, BotContext } from "../../types/index.js";
 import {
-  getQuotedInfo,
   findAnyMedia,
+  findViewOnceMedia,
+  getQuotedInfo,
   processViewOnce,
   resolveSenderNumber,
 } from "../../utils/media.js";
+import { getVivoMessage } from "../../utils/vivoCache.js";
 import log from "../../logger.js";
-import { getPersistedVivoBuffer, getVivoMessage } from "../../utils/vivoCache.js";
 
 const command: Command = {
   name: "vv",
-  // Aliases limpios. Se pueden agregar/quitar con .alias
   aliases: ["viewonce", "vo", "ver"],
   cooldown: 0,
 
   async run(sock: WASocket, msg: WAMessage, _args: string[], ctx: BotContext): Promise<void> {
     const quotedInfo = getQuotedInfo(msg);
     if (!quotedInfo) {
-      log.warn("[vv] No hay mensaje citado.");
+      log.warn("[vv] Respondé al mensaje de una sola vista con vv.");
       return;
     }
 
     const chatJid = msg.key.remoteJid ?? "";
     const cached = getVivoMessage(chatJid, quotedInfo.key.id ?? "");
-    const persistedBuffer = await getPersistedVivoBuffer(chatJid, quotedInfo.key.id ?? "");
-    const sourceMessage = cached?.message ?? ({ key: quotedInfo.key, message: quotedInfo.quotedMessage } as WAMessage);
-    const normalized = normalizeMessageContent(sourceMessage.message) as Record<string, unknown>;
-    const media      = cached?.media ?? findAnyMedia(normalized) ?? findAnyMedia(quotedInfo.quotedMessage);
+    const sourceMessage =
+      cached?.message ?? ({ key: quotedInfo.key, message: quotedInfo.quotedMessage } as WAMessage);
+
+    const normalized = normalizeMessageContent(sourceMessage.message) as Record<string, unknown> | null;
+    const media =
+      findViewOnceMedia(normalized) ??
+      findViewOnceMedia(quotedInfo.quotedMessage) ??
+      findAnyMedia(normalized) ??
+      findAnyMedia(quotedInfo.quotedMessage);
+
     if (!media) {
-      log.warn("[vv] El mensaje citado no contiene media.");
+      await sock.sendMessage(ctx.botJid, {
+        text: "El mensaje citado no tiene foto, video ni audio recuperable.",
+      });
       return;
     }
 
-    // El sender real es quien mandó el viewOnce original
-    const ctxInfo = (msg?.message?.extendedTextMessage as {
+    const quotedContext = (msg.message?.extendedTextMessage as {
       contextInfo?: { participant?: string };
-    })?.contextInfo;
+    } | undefined)?.contextInfo;
 
-    const senderJids = [sourceMessage.key.participant, ctxInfo?.participant, sourceMessage.key.remoteJid];
-    const senderNumber = await resolveSenderNumber(sock, senderJids, chatJid);
+    const senderNumber = await resolveSenderNumber(
+      sock,
+      [
+        (sourceMessage.key as any).senderPn,
+        sourceMessage.key.participantAlt,
+        sourceMessage.key.participant,
+        quotedContext?.participant,
+        chatJid.endsWith("@g.us") ? undefined : sourceMessage.key.remoteJid,
+      ],
+      chatJid
+    );
 
-    const ok = await processViewOnce(
+    const senderJid = senderNumber ? `${senderNumber}@s.whatsapp.net` : "";
+
+    const result = await processViewOnce(
       sock,
       sourceMessage,
       media,
-      senderNumber || "desconocido",
+      senderJid,
       ctx.botJid,
       ctx.settings.saveMode,
-      ctx.settings.downloadDir,
-      persistedBuffer ?? undefined
+      ctx.settings.downloadDir
     );
 
-    if (!ok) {
-      log.warn("[vv] No se pudo procesar el media.");
+    if (!result) {
+      log.warn("[vv] No se pudo procesar el view-once.");
+      await sock.sendMessage(ctx.botJid, {
+        text: "No pude recuperar ese view-once. Revisá el log para ver el motivo (si es view_once_unavailable, abrilo en el teléfono vinculado y reintentá).",
+      });
+      return;
     }
-    // Sin respuesta al chat. Silencioso total.
+
+    await sock.sendMessage(ctx.botJid, {
+      text: typeof result === "string"
+        ? `Guardado: ${result}`
+        : "ViewOnce recuperado.",
+    });
   },
 };
 

@@ -3,7 +3,7 @@
 // ║              Verificación por JID + fromMe                  ║
 // ╚══════════════════════════════════════════════════════════════╝
 
-import type { WAMessage } from "ultra-baileys";
+import type { WAMessage } from "@whiskeysockets/baileys";
 
 // ─── Normaliza un JID quitando el sufijo de dispositivo (:X) ─────────────────
 export function normalizeJid(jid: string): string {

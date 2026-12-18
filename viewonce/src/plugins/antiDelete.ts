@@ -2,7 +2,7 @@
 // ║              GhostSaver — AntiDelete Plugin v2.0            ║
 // ╚══════════════════════════════════════════════════════════════╝
 
-import type { WASocket, WAMessage } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
 import type { BotSettings } from "../types/index.js";
 import { normalizeBotJid } from "../core/guardian.js";
 import log from "../logger.js";

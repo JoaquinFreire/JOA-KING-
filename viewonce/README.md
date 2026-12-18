@@ -2,14 +2,14 @@
 
 # 👻 GhostSaver
 
-**Bot de WhatsApp silencioso para capturar y guardar mensajes de una sola vista (ViewOnce).**
+**Bot de WhatsApp que solo guarda mensajes de una sola vista después de que su remitente lo autoriza.**
 
 ![Version](https://img.shields.io/badge/version-2.0-6f42c1?style=for-the-badge)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Termux%20%7C%20Windows%20%7C%20Linux-lightgrey?style=for-the-badge)
 
-Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Sin rastro.
+Solo el owner y el super owner pueden iniciar comandos. Para cada `vv`, el remitente recibe una solicitud privada y debe responder directamente a ese pedido con `OK`; sin autorización no se descarga ni se guarda el archivo.
 
 **GhostSaver funciona sin prefijo:** escribe `menu`, `vv` o `config`, sin punto al inicio.
 
@@ -37,9 +37,9 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 
 | | Función | Detalle |
 |---|---|---|
-| 🤫 | **Silencio total** | Nunca responde en grupos ni en chats ajenos |
-| 📷 | **Recuperación ViewOnce** | Responde al mensaje de una sola vista con `vv` para recuperarlo |
-| 🛟 | **Rescate de `vv`** | Conserva temporalmente el mensaje y guarda una copia local hasta 30 días para ayudar a recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie |
+| ✅ | **Autorización por archivo** | `vv` solicita permiso al remitente; solo un `OK` respondiendo a ese pedido habilita la descarga. `NO` o no responder no autoriza |
+| 📷 | **Guardado ViewOnce** | El owner responde al mensaje con `vv`; el remitente recibe una solicitud privada que vence en 10 minutos |
+| 🧹 | **Sin predescarga** | No conserva copias de medios antes de recibir autorización |
 | ✨ | **Interfaz renovada** | Menú y respuestas con un diseño compacto y uniforme |
 | 🖼️ | **Portada del menú** | Imagen original de GhostSaver incluida junto al listado de comandos |
 | 📂 | **Carpetas por número real** | Resuelve LID con el mapeo de WhatsApp o los participantes del grupo; usa `desconocido` si WhatsApp no revela el teléfono |
@@ -53,7 +53,7 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 
 ### 🧭 Secciones del menú
 
-- **MEDIA MENU:** `vv` recupera una foto, video o audio de una sola vista. Responde directamente a ese mensaje con `vv`.
+- **MEDIA MENU:** responde al mensaje de una sola vista con `vv`. El remitente recibe un pedido privado y debe responder a ese mensaje con `OK` dentro de 10 minutos; `NO` rechaza y no responder deja vencer la solicitud.
 - **OWNER MENU:** `restart` reinicia GhostSaver y `update` descarga la última versión del repositorio.
 - **TOOLS MENU:** `config` muestra el estado; `saveset` elige dónde guardar; `antidelete` activa avisos de mensajes borrados; `alias` administra nombres alternativos para `vv`; `prefix` activa o desactiva el uso opcional del punto.
 
@@ -339,11 +339,11 @@ pm2 save
 
 ## 📋 Comandos
 
-Todos los comandos responden **solo en el chat del bot** (el chat "Tú").
+Los comandos de control se envían desde el chat "Tú". La única excepción es la respuesta de consentimiento: el remitente responde `OK` o `NO` citando el pedido privado de GhostSaver.
 
 | Comando | Aliases | Descripción |
 |---------|---------|-------------|
-| `vv` | `viewonce`, `vo`, `ver` | Guarda el ViewOnce citado |
+| `vv` | `viewonce`, `vo`, `ver` | Pide autorización al remitente para guardar el mensaje citado |
 | `config` | `cfg`, `status` | Panel de estado del bot |
 | `saveset <modo>` | `modo`, `savemode` | Cambia el modo de guardado |
 | `antidelete <on/off>` | `ad` | Activa o desactiva el AntiDelete |
@@ -389,7 +389,7 @@ GhostSaver/
 
 - El bot **ignora en silencio** cualquier mensaje que no sea del owner o del super owner.
 - Las credenciales de sesión viven en `auth_info/`, excluido del repositorio con `.gitignore`.
-- La caché local de rescate de `/vv` se guarda en `.runtime/vivo-cache/`, se elimina tras 30 días o al superar 512 MB y también está excluida del repositorio.
+- Los metadatos temporales de una solicitud `vv` viven solo en memoria y vencen a los 10 minutos; el archivo no se descarga antes de recibir `OK` del remitente.
 - El `superOwner` está definido en `config.ts` para que siempre tenga acceso.
 
 ---

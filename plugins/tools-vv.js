@@ -153,9 +153,8 @@ let handler = async (m, { conn }) => {
   }
 }
 
-handler.help = ['vv (responde a una foto, video, audio o sticker de una sola vista)']
+handler.help = ['ver / vv (responde a una foto, video, audio o sticker de una sola vista)']
 handler.tags = ['tools']
-handler.command = ['vv', 'viewonce', 'vo', 'ver']
-handler.owner = true
+handler.command = ['ver', 'vv', 'viewonce', 'vo']
 
 export default handler

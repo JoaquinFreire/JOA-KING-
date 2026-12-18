@@ -24,6 +24,11 @@ export const TEMP_DIR: string = isTermux
   ? path.join(homeDir, "storage", "shared", ".ghost_tmp")
   : path.join(os.tmpdir(), "ghost_tmp");
 
+// ── Caché de disco para mensajes ViewOnce (vivo) ───────────────────────────────
+export const CACHE_DIR: string = isTermux
+  ? path.join(homeDir, "storage", "shared", ".ghost_cache")
+  : path.join(os.tmpdir(), ".ghost_cache");
+
 // ── Subcarpeta por tipo de media ──────────────────────────────────────────────
 function getTypeFolder(type: MediaType): string {
   switch (type) {
@@ -46,6 +51,7 @@ export function getExtension(type: MediaType): string {
 export function ensureBaseDirs(downloadDir: string): void {
   if (!fs.existsSync(downloadDir)) fs.mkdirSync(downloadDir, { recursive: true });
   if (!fs.existsSync(TEMP_DIR))    fs.mkdirSync(TEMP_DIR,    { recursive: true });
+  if (!fs.existsSync(CACHE_DIR))   fs.mkdirSync(CACHE_DIR,   { recursive: true });
 }
 
 // ── Obtiene la carpeta correcta para el media de un contacto ──────────────────

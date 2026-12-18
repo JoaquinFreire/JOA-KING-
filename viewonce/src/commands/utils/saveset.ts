@@ -3,7 +3,7 @@
 // ║              Elige el modo de guardado de ViewOnce          ║
 // ╚══════════════════════════════════════════════════════════════╝
 
-import type { WASocket, WAMessage } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
 import type { Command, BotContext, SaveMode } from "../../types/index.js";
 
 import { Deco } from "../../utils/deco.js";

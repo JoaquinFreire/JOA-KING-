@@ -5,20 +5,21 @@
   "type": "module",
   "main": "src/core/bot.ts",
   "scripts": {
-    "setup": "npm install --allow-git=root && npm run build",
+    "setup": "npm install && npm run build",
     "start": "tsx src/core/bot.ts",
     "dev": "tsx --watch src/core/bot.ts",
     "build": "tsc",
     "start:build": "node dist/core/bot.js"
   },
   "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.1",
     "pino": "^9.0.0",
-    "qrcode-terminal": "^0.12.0",
-    "ultra-baileys": "git+https://github.com/russellxz/ultra-baileys.git#2f1f2a4738e5ee54327900a4404ea5d685f84111"
+    "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/qrcode-terminal": "^0.12.2",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.15.0",
     "typescript": "^5.4.0"
   },
@@ -27,7 +28,6 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "protobufjs@7.6.6": true,
-    "github:russellxz/ultra-baileys#2f1f2a4738e5ee54327900a4404ea5d685f84111": true
+    "protobufjs@7.6.6": true
   }
 }

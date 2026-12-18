@@ -1,145 +1,165 @@
-import fs from "node:fs/promises";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import type { WASocket, WAMessage } from "ultra-baileys";
-import { downloadMediaMessage, normalizeMessageContent } from "ultra-baileys";
-import type { MediaResult } from "../types/index.js";
-import { findViewOnceMedia } from "./media.js";
+import type { WAMessage, WASocket } from "@whiskeysockets/baileys";
+
 import log from "../logger.js";
+import { downloadResilient, hasCred, isDownloadable } from "./viewonceFetch.js";
+import { getViewOnceMediaFromMessage } from "./media.js";
 
 const RAM_TTL_MS = 5 * 60 * 1000;
-const RAM_MAX_ENTRIES = 500;
 const DISK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+const MAX_DISK_BYTES = 512 * 1024 * 1024;
+const MAX_RAM_ENTRIES = 500;
+
 const CACHE_DIR = path.join(process.cwd(), ".runtime", "vivo-cache");
+const ram = new Map<string, { message: WAMessage; type: string; buffer: Buffer | null; caption?: string; expiresAt: number }>();
+const pending = new Map<string, Promise<unknown>>();
 
-interface VivoEntry {
-  message: WAMessage;
-  media: MediaResult;
-  expiresAt: number;
-}
-
-const ramCache = new Map<string, VivoEntry>();
-const pendingPrefetches = new Set<string>();
-
-function cacheKey(chatJid: string, messageId: string): string {
-  return `${chatJid}|${messageId}`;
-}
-
-function diskPath(chatJid: string, messageId: string): string {
-  const hash = crypto.createHash("sha256").update(cacheKey(chatJid, messageId)).digest("hex");
-  return path.join(CACHE_DIR, `${hash}.bin`);
-}
+const keyOf = (chat: string, id: string) => `${chat}|${id}`;
+const hashOf = (key: string) => crypto.createHash("sha256").update(key).digest("hex");
+const mediaPath = (key: string) => path.join(CACHE_DIR, `${hashOf(key)}.bin`);
+const metaPath = (key: string) => path.join(CACHE_DIR, `${hashOf(key)}.json`);
 
 export function rememberVivoMessage(message: WAMessage): void {
-  const chatJid = message.key.remoteJid;
-  const messageId = message.key.id;
-  if (!chatJid || !messageId || !message.message) return;
-
-  const normalized = normalizeMessageContent(message.message) as Record<string, unknown> | undefined;
-  const media = findViewOnceMedia(normalized) ?? findViewOnceMedia(message.message as Record<string, unknown>);
-  if (!media) return;
-
-  const key = cacheKey(chatJid, messageId);
-  ramCache.delete(key);
-  ramCache.set(key, { message, media, expiresAt: Date.now() + RAM_TTL_MS });
-  while (ramCache.size > RAM_MAX_ENTRIES) {
-    const oldest = ramCache.keys().next().value;
-    if (oldest === undefined) break;
-    ramCache.delete(oldest);
-  }
+  const chat = message?.key?.remoteJid;
+  const id = message?.key?.id;
+  if (!chat || !id) return;
+  const key = keyOf(chat, id);
+  ram.delete(key);
+  ram.set(key, { message, type: "", buffer: null, expiresAt: Date.now() + RAM_TTL_MS });
+  while (ram.size > MAX_RAM_ENTRIES) ram.delete(ram.keys().next().value!);
 }
 
-export function getVivoMessage(chatJid: string, messageId: string): VivoEntry | null {
-  const key = cacheKey(chatJid, messageId);
-  const entry = ramCache.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    ramCache.delete(key);
-    return null;
-  }
-  return entry;
-}
+export function getVivoMessage(chat: string, id: string): { message: WAMessage } | null {
+  if (!chat || !id) return null;
+  const entry = ram.get(keyOf(chat, id));
+  if (entry && entry.expiresAt > Date.now()) return { message: entry.message };
+  if (entry) ram.delete(keyOf(chat, id));
 
-/** Prefetch a ViewOnce while WhatsApp still provides its media key and URL. */
-export function persistVivoMessage(sock: WASocket, message: WAMessage): void {
-  const chatJid = message.key.remoteJid;
-  const messageId = message.key.id;
-  if (!chatJid || !messageId || !message.message || !findViewOnceMedia(message.message as Record<string, unknown>)) return;
-  const key = cacheKey(chatJid, messageId);
-  if (pendingPrefetches.has(key)) return;
-  pendingPrefetches.add(key);
-
-  void (async () => {
-    try {
-      const buffer = await downloadMediaMessage(
-        message,
-        "buffer",
-        {},
-        { logger: log as any, reuploadRequest: sock.updateMediaMessage }
-      ) as Buffer;
-      if (!Buffer.isBuffer(buffer) || buffer.length < 1000 || buffer.length > MAX_MEDIA_BYTES) return;
-
-      await fs.mkdir(CACHE_DIR, { recursive: true, mode: 0o700 });
-      const target = diskPath(chatJid, messageId);
-      const temporary = `${target}.${process.pid}.tmp`;
-      await fs.writeFile(temporary, buffer, { mode: 0o600 });
-      await fs.rename(temporary, target);
-      await pruneDiskCache();
-    } catch (error: any) {
-      log.warn(`[vv-cache] Prefetch falló para ${messageId}: ${error?.message || error}`);
-    } finally {
-      pendingPrefetches.delete(key);
-    }
-  })();
-}
-
-export async function getPersistedVivoBuffer(chatJid: string, messageId: string): Promise<Buffer | null> {
-  if (!chatJid || !messageId) return null;
-  const target = diskPath(chatJid, messageId);
+  const meta = metaPath(keyOf(chat, id));
   try {
-    const stat = await fs.stat(target);
-    if (Date.now() - stat.mtimeMs > DISK_TTL_MS || stat.size === 0 || stat.size > MAX_MEDIA_BYTES) {
-      await fs.unlink(target).catch(() => {});
+    const stat = fs.statSync(meta);
+    if (Date.now() - stat.mtimeMs > DISK_TTL_MS) {
+      fs.rmSync(meta, { force: true });
       return null;
     }
-    return await fs.readFile(target);
+    const message = JSON.parse(fs.readFileSync(meta, "utf8")) as WAMessage;
+    return { message };
   } catch {
     return null;
   }
 }
 
-async function pruneDiskCache(): Promise<void> {
-  const names = await fs.readdir(CACHE_DIR).catch(() => []);
-  const entries: Array<{ file: string; mtime: number; size: number }> = [];
+export async function getCachedVivoEntry(
+  chat: string,
+  id: string,
+): Promise<{ type: string; buffer: Buffer; caption?: string } | null> {
+  if (!chat || !id) return null;
+  const key = keyOf(chat, id);
+
+  const entry = ram.get(key);
+  if (entry?.buffer?.length && entry.expiresAt > Date.now()) {
+    return { type: entry.type, buffer: entry.buffer, caption: entry.caption };
+  }
+
+  try {
+    const stat = await fsp.stat(mediaPath(key));
+    if (!stat.size || stat.size > MAX_MEDIA_BYTES || Date.now() - stat.mtimeMs > DISK_TTL_MS) {
+      await fsp.rm(mediaPath(key), { force: true });
+      return null;
+    }
+    const buffer = await fsp.readFile(mediaPath(key));
+    const meta = JSON.parse(await fsp.readFile(metaPath(key), "utf8").catch(() => "{}"));
+    return { type: meta.type ?? "", buffer, caption: meta.caption };
+  } catch {
+    return null;
+  }
+}
+
+async function pruneDisk(): Promise<void> {
+  const names = await fsp.readdir(CACHE_DIR).catch(() => [] as string[]);
+  const entries: { file: string; mtime: number; size: number }[] = [];
   let total = 0;
+
   for (const name of names) {
     if (!name.endsWith(".bin")) continue;
     const file = path.join(CACHE_DIR, name);
     try {
-      const stat = await fs.stat(file);
+      const stat = await fsp.stat(file);
       if (Date.now() - stat.mtimeMs > DISK_TTL_MS) {
-        await fs.unlink(file).catch(() => {});
+        await fsp.rm(file, { force: true });
+        await fsp.rm(file.replace(/\.bin$/, ".json"), { force: true });
         continue;
       }
       entries.push({ file, mtime: stat.mtimeMs, size: stat.size });
       total += stat.size;
-    } catch { /* removed concurrently */ }
+    } catch { /* ignorar */ }
   }
 
-  const maxTotalBytes = 512 * 1024 * 1024;
   entries.sort((a, b) => a.mtime - b.mtime);
   for (const entry of entries) {
-    if (total <= maxTotalBytes) break;
-    await fs.unlink(entry.file).catch(() => {});
+    if (total <= MAX_DISK_BYTES) break;
+    await fsp.rm(entry.file, { force: true });
+    await fsp.rm(entry.file.replace(/\.bin$/, ".json"), { force: true });
     total -= entry.size;
   }
 }
 
-const sweeper = setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of ramCache) {
-    if (now > entry.expiresAt) ramCache.delete(key);
-  }
-}, 60_000);
-sweeper.unref();
+/**
+ * Descarga y persiste el view-once apenas llega, para que vv funcione
+ * aunque WhatsApp después no entregue el archivo o el bot se reinicie.
+ */
+export async function persistVivoMessage(sock: WASocket, message: WAMessage): Promise<void> {
+  const chat = message?.key?.remoteJid;
+  const id = message?.key?.id;
+  if (!chat || !id) return;
+
+  const detected = getViewOnceMediaFromMessage(message);
+  if (!detected) return;
+  if (!isDownloadable(detected.media) && !hasCred(detected.media?.mediaKey)) return;
+
+  const key = keyOf(chat, id);
+  if (pending.has(key)) return;
+
+  const task = (async () => {
+    try {
+      const buffer = await downloadResilient(sock, message, detected.media, detected.type);
+      if (!buffer.length || buffer.length > MAX_MEDIA_BYTES) return;
+
+      const entry = ram.get(key);
+      if (entry) {
+        entry.type = detected.type;
+        entry.buffer = buffer;
+        entry.caption = detected.media?.caption;
+        entry.expiresAt = Date.now() + RAM_TTL_MS;
+      } else {
+        ram.set(key, {
+          message,
+          type: detected.type,
+          buffer,
+          caption: detected.media?.caption,
+          expiresAt: Date.now() + RAM_TTL_MS,
+        });
+      }
+
+      await fsp.mkdir(CACHE_DIR, { recursive: true, mode: 0o700 });
+      await fsp.writeFile(mediaPath(key), buffer, { mode: 0o600 });
+      await fsp.writeFile(
+        metaPath(key),
+        JSON.stringify({ message, type: detected.type, caption: detected.media?.caption ?? "" }),
+        { mode: 0o600 },
+      );
+      await pruneDisk();
+      log.ok(`ViewOnce precargado (${buffer.length} bytes, id ${id})`);
+    } catch (error) {
+      log.warn(`No se pudo precargar ${id}:`, (error as Error)?.message ?? error);
+    } finally {
+      pending.delete(key);
+    }
+  })();
+
+  pending.set(key, task);
+}

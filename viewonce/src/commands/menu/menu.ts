@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
-import type { WASocket, WAMessage } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
 import type { Command, BotContext } from "../../types/index.js";
 import config from "../../config.js";
 
@@ -50,7 +50,7 @@ const command: Command = {
         ` ├─ ▢ *Prefix*: *${prefixLabel}*`,
         ` ├─ ▢ *Action*: ${total} comandos disponibles`,
         " ├─ ▢ *Type*: ( *TypeScript* )",
-        " ├─ ▢ *Library*: *ultra-baileys*",
+        " ├─ ▢ *Library*: *@whiskeysockets/baileys*",
         " │",
         " ├─./ThàñkTó.js_",
         " │  ├─ Recuperación y bóveda privada",

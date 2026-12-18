@@ -3,7 +3,7 @@
 // ║              by Brayan / bytebot                            ║
 // ╚══════════════════════════════════════════════════════════════╝
 
-import type { WASocket, WAMessage } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
 
 // ─── Modos de guardado de ViewOnce ────────────────────────────────────────────
 export type SaveMode =

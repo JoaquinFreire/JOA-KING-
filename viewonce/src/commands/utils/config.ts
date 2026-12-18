@@ -3,7 +3,7 @@
 // ║              Panel de estado ÚNICO — todo en uno             ║
 // ╚══════════════════════════════════════════════════════════════╝
 
-import type { WASocket, WAMessage } from "ultra-baileys";
+import type { WASocket, WAMessage } from "@whiskeysockets/baileys";
 import type { Command, BotContext } from "../../types/index.js";
 import { isTermux } from "../../utils/paths.js";
 import config from "../../config.js";

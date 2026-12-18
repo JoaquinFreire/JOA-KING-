@@ -1,4 +1,4 @@
-import { evoGet, EvoGBError } from '../lib/evogb-client.js'
+import { evoGet, EvoGBError, sendEvoResult } from '../lib/evogb-client.js'
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
   const query = String(text || '').trim()
@@ -10,23 +10,16 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 
   try {
     const result = await evoGet('/search/bingimage', { query })
-    if (result.kind === 'media') {
-      return conn.sendMessage(m.chat, { image: result.buffer, caption: `🔍 Bing Image: ${query}` }, { quoted: m })
+    if (result.kind === 'media' || result.kind === 'json') {
+      return sendEvoResult(conn, m.chat, result, {
+        caption: `🔍 Bing Image: ${query}`,
+        quoted: m,
+      })
     }
-    if (result.kind === 'json') {
-      const data = result.data
-      const images = Array.isArray(data) ? data : data?.results || data?.images || []
-      if (!images.length) {
-        return conn.reply(m.chat, `❌ No se encontraron imágenes para: ${query}`, m)
-      }
-      const first = images[0]
-      const url = first.url || first.link || first.thumbnail || first.contentUrl
-      if (url) {
-        return conn.sendMessage(m.chat, { image: { url }, caption: `🔍 Bing Image: ${query}` }, { quoted: m })
-      }
-      return conn.reply(m.chat, `✅ Bing Image: ${JSON.stringify(images.slice(0, 3)).slice(0, 800)}`, m)
+    if (result.kind === 'text') {
+      return conn.sendMessage(m.chat, { text: `🔍 *Bing Image: ${query}*\n\n${result.data}` }, { quoted: m })
     }
-    return conn.reply(m.chat, `✅ Bing Image: ${JSON.stringify(result.data).slice(0, 800)}`, m)
+    return conn.reply(m.chat, `✅ Bing Image: ${JSON.stringify(result.data || result).slice(0, 800)}`, m)
   } catch (error) {
     console.error('[BingImg]', error)
     await m.react('❌')

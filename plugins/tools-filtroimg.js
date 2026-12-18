@@ -1,4 +1,4 @@
-import { evoGet, EvoGBError } from '../lib/evogb-client.js'
+import { evoGet, EvoGBError, sendEvoResult } from '../lib/evogb-client.js'
 
 const FILTERS = ['blur', 'pixelate', 'wave', 'glitch', 'sticker', 'gay', 'greyscale', 'invert', 'sepia']
 
@@ -37,18 +37,13 @@ let handler = async (m, { conn, text, usedPrefix, command, quoted }) => {
     }
     const result = await evoGet('/generate/filters', params)
 
-    if (result.kind === 'media') {
-      return conn.sendMessage(m.chat, { image: result.buffer, caption: `🎨 Filtro: ${filterType} (${level})` }, { quoted: m })
+    if (result.kind === 'media' || result.kind === 'json') {
+      return sendEvoResult(conn, m.chat, result, {
+        caption: `🎨 Filtro: ${filterType} (${level})`,
+        quoted: m,
+      })
     }
-    if (result.kind === 'json') {
-      const d = result.data
-      const url = d.url || d.result_url || d.download_url || d.link
-      if (url) {
-        return conn.sendMessage(m.chat, { image: { url }, caption: `🎨 Filtro: ${filterType} (${level})` }, { quoted: m })
-      }
-      return conn.reply(m.chat, `✅ Filtro: ${JSON.stringify(d).slice(0, 800)}`, m)
-    }
-    return conn.reply(m.chat, `✅ Filtro aplicado: ${JSON.stringify(result.data).slice(0, 800)}`, m)
+    return conn.reply(m.chat, `✅ Filtro aplicado: ${JSON.stringify(result.data || result).slice(0, 800)}`, m)
   } catch (error) {
     console.error('[FiltroImg]', error)
     await m.react('❌')

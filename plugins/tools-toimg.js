@@ -39,11 +39,16 @@ const collectStream = async (media, type) => {
   return Buffer.concat(chunks)
 }
 
-const convertStickerToVideo = async (buffer) => {
-  // FFmpeg builds vary in their animated WebP demuxer support. Sharp decodes
-  // the sticker animation reliably, so pass it to FFmpeg as an animated GIF.
-  const gifBuffer = await sharp(buffer, { animated: true }).gif({ loop: 0 }).toBuffer()
-  return toVideo(gifBuffer, 'gif')
+const convertStickerToVideo = async (buffer, audioBuffer = null) => {
+  // Intenta pasar el WebP directamente a FFmpeg para conservar audio si lo tiene.
+  // Si falla (build de FFmpeg sin WebP), cae a Sharp -> GIF (sin audio).
+  try {
+    return await toVideo(buffer, 'webp')
+  } catch (webpError) {
+    console.warn('[TOVIDEO] FFmpeg no leyó el WebP directamente, usando Sharp->GIF:', webpError?.message || webpError)
+    const gifBuffer = await sharp(buffer, { animated: true }).gif({ loop: 0 }).toBuffer()
+    return toVideo(gifBuffer, 'gif')
+  }
 }
 
 const handler = async (m, { conn, usedPrefix, command }) => {

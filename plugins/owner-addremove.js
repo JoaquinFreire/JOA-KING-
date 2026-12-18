@@ -71,7 +71,6 @@ await m.react('✔️')
 return conn.reply(m.chat, textList, m, { mentions })
 }
 case 'addcoin': {
-case 'addcoin': {
 if (!who) return m.reply('❀ Por favor, menciona al usuario o cita un mensaje.')
 const coinTxt = text.replace(/^@\S+\s*/, '').trim().split(' ')[0]
 if (!coinTxt) return m.reply(`ꕥ Por favor, ingresa la cantidad que deseas añadir.`)
@@ -151,9 +150,9 @@ break
 m.reply(`⚠︎ Se ha producido un problema.\n> Usa ${command} report para informarlo.\n\n${error.message}`)
 }}
 
-handler.help = ['addcoin', 'addxp', 'addprem', 'delprem', 'listprem']
+handler.help = ['addowner', 'delowner', 'listowner', 'addcoin', 'addxp', 'addprem', 'delprem', 'listprem']
 handler.tags = ['owner']
-handler.command = ['addcoin', 'addxp', 'addprem', 'delprem', 'listprem']
+handler.command = ['addowner', 'delowner', 'listowner', 'addcoin', 'addxp', 'addprem', 'delprem', 'listprem']
 
 export default handler
 

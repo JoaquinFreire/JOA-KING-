@@ -4661,10 +4661,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 ▸ *%excluiralb <album>*
 > Excluí un álbum por 76 monedas al día. Máximo 3 activos; repetir el comando acumula tiempo.${imageSection}${adminSection}${ownerSection}`
 
-  return sendMenuMessage(conn, m.chat, formatMudaeMenu(menuText), {
-    quoted: m,
-    options: withNewsletterForwardOptions(),
-  })
+  return conn.sendMessage(m.chat, { text: formatMudaeMenu(menuText) }, { quoted: m })
 }
 
 

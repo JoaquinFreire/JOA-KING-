@@ -1,5 +1,7 @@
 import {
   addAdditionalOwner,
+  clearAdditionalOwners,
+  parseHhMm,
   getPrimaryOwnerNumber,
   removeAdditionalOwner,
 } from '../lib/owner-management.js'
@@ -7,14 +9,13 @@ import {
 const getPhoneNumber = (value) => {
   const candidate = String(value || '').trim()
   if (candidate.includes('@') && !candidate.endsWith('@s.whatsapp.net')) return ''
-  const number = candidate.replace(/\D/g, '')
+  const number = candidate.replace(/:\d+(?=@)/, '').replace(/\D/g, '')
   return /^\d{8,15}$/.test(number) ? number : ''
 }
 
-const getTargetNumber = async (m, conn, text, participants) => {
-  const mentions = await m.mentionedJid
-  let target = (Array.isArray(mentions) ? mentions[0] : mentions) || m.quoted?.sender || ''
-  if (!target) target = String(text || '').match(/@?(\+?[\d\s().-]{8,25})/)?.[1] || ''
+const getTargetNumber = async (m, mentions, text, participants) => {
+  const target = mentions[0] || text.replace(/^@/, '') || await m.quoted?.sender
+  if (!target) return ''
   const directNumber = getPhoneNumber(target)
   if (directNumber) return directNumber
 
@@ -41,19 +42,31 @@ const handler = async (m, { conn, text, command, usedPrefix, isPrimaryOwner, par
   if (!isPrimaryOwner) {
     return conn.reply(m.chat, 'Solo el owner principal puede agregar o quitar owners.', m)
   }
-  const targetNumber = await getTargetNumber(m, conn, text, participants)
-  if (!targetNumber) {
-    return conn.reply(m.chat, `Menciona a un usuario con ${usedPrefix}${command} @usuario o escribe su número con código de país.`, m)
-  }
-
+  const input = String(text || '').trim()
   try {
+    if (command === 'delowner' && /^all$/i.test(input)) {
+      const count = await clearAdditionalOwners()
+      return conn.reply(m.chat, `✅ Se quitaron ${count} owners adicionales. El owner principal conserva sus permisos.`, m)
+    }
+    const time = input.match(/(?:^|\s)(\d{1,2}:\d{2})$/)?.[1]
+    const duration = time && parseHhMm(time)
+    const numberText = time ? input.slice(0, -time.length).trim() : input
+    if (numberText.includes(':') || (time && (!duration || command !== 'addowner'))) {
+      return conn.reply(m.chat, 'Duración inválida. Usá HH:MM, por ejemplo 1:00 o 00:30.', m)
+    }
+    const mentions = await m.mentionedJid || []
+    if (numberText && !/^@?\+?[\d ().-]+$/.test(numberText) && !mentions.length) {
+      return conn.reply(m.chat, 'Indicá un número con código de país o mencioná a una persona.', m)
+    }
+    const targetNumber = await getTargetNumber(m, mentions, numberText, participants)
+    if (!targetNumber) {
+      return conn.reply(m.chat, `Mencioná a alguien, citá su mensaje o usá ${usedPrefix}${command} con su número y código de país.`, m)
+    }
     if (command === 'addowner') {
-      const result = await addAdditionalOwner(targetNumber)
+      await addAdditionalOwner(targetNumber, duration ? Date.now() + duration : null)
       return conn.reply(
         m.chat,
-        result.added
-          ? `✅ @${targetNumber} ahora es owner y puede usar los comandos de owner.`
-          : `@${targetNumber} ya era owner.`,
+        `✅ @${targetNumber} ahora es owner. Duración: ${time ? time + ' (horas:minutos)' : 'permanente'}.`,
         m,
         { mentions: [`${targetNumber}@s.whatsapp.net`] }
       )
@@ -75,7 +88,7 @@ const handler = async (m, { conn, text, command, usedPrefix, isPrimaryOwner, par
   }
 }
 
-handler.help = ['addowner @usuario', 'delowner @usuario']
+handler.help = ['addowner @usuario o número [HH:MM]', 'delowner @usuario o número', 'delowner all']
 handler.tags = ['owner']
 handler.command = ['addowner', 'delowner']
 

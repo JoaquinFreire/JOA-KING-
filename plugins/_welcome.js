@@ -1,3 +1,5 @@
+import { rememberMembers } from '../lib/birthdays.js'
+
 const timeZone = 'America/Argentina/Buenos_Aires'
 const participantUpdateListenerKey = Symbol.for('joa-king.welcome.participant-update-listener')
 const dateFormatter = new Intl.DateTimeFormat('es-AR', {
@@ -188,6 +190,9 @@ const processParticipantUpdate = async (conn, update) => {
   const identities = participants.map(({ userId }) => userId.split('@')[0]).join(',')
   console.info(`[GROUP-MEMBER] action=${action} group=${subject} (${groupId}) affected=${identities || 'unknown'}`)
   if (!participants.length) return
+  if (action === 'remove' || action === 'add') {
+    rememberMembers(global.db?.data, groupId, participants.map(entry => entry.participant))
+  }
 
   const botJid = conn.user?.jid || conn.user?.id
   const scopedChat = global.db?.data?.chats?.[`${botJid}::${groupId}`]

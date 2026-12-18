@@ -5,6 +5,7 @@ process.env.TZ = process.env.BOT_TIME_ZONE || 'America/Argentina/Buenos_Aires'
 await import('./scripts/install-loquendo.mjs')
 await import('./settings.js')
 await import('./plugins/_allfake.js')
+import { checkBirthdays } from './lib/birthdays.js'
 import cfonts from 'cfonts'
 import { createRequire } from 'module'
 import { fileURLToPath, pathToFileURL } from 'url'
@@ -535,7 +536,11 @@ if (!hasWhatsAppSession) {
 conn.isInit = false;
 conn.well = false;
 conn.logger.info(`[ ✿ ]  H E C H O\n`)
+const sendBirthdays = () => checkBirthdays([global.conn, ...(global.conns || [])], global.db?.data)
+  .catch(error => console.error('[Cumpleaños]', error.message))
+
 if (!opts['test']) {
+	setInterval(sendBirthdays, 30 * 60 * 1000).unref()
 	if (global.db) setInterval(async () => {
 		if (global.db.data) await global.db.write()
 		const subBotTmpDir = global.jadi || 'Sessions/SubBot'
@@ -567,6 +572,7 @@ async function connectionUpdate(update) {
 		this.ignoreMessagesBefore = Math.floor(Date.now() / 1000)
 		global.latestQR = null
 		global.connectionOpenedAt = Date.now()
+		if (!opts['test']) setTimeout(sendBirthdays, 15000).unref()
 		const userJid = jidNormalizedUser(conn.user.id)
 		const userName = conn.user.name || conn.user.verifiedName || "Desconocido"
 		if (!global.__newsletterFollowStarted) {

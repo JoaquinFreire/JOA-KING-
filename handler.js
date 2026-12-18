@@ -627,6 +627,12 @@ chat.primaryBot = null
 }
 
 if (!isAccept) continue
+// La expulsión requiere el "+" explícito. Una reacción nunca debe expulsar a nadie.
+if (command === 'kick') {
+  const moderation = /^\+/.test(String(text || '').trim())
+  if (name !== (moderation ? 'group-kick.js' : 'anime-reactions.js')) continue
+}
+if (command === 'edit' && /^tiempo\s+(?:impg|imgp)\b/i.test(String(text || '').trim()) && name !== 'mudae.js') continue
 const normalizedPluginTags = (Array.isArray(plugin.tags) ? plugin.tags : [plugin.tags])
   .filter(Boolean)
   .map(tag => String(tag).toLowerCase())

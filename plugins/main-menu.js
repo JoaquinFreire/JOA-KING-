@@ -1,3 +1,4 @@
+import { animeCommands, adultCommands } from '../lib/anime-actions.js'
 import fs from 'fs/promises'
 import path from 'path'
 import { withNewsletterForwardContext } from '../lib/newsletter-forward.js'
@@ -5,6 +6,10 @@ import { formatMenuCopy } from '../lib/menu-typography.js'
 import { getDevice } from '@whiskeysockets/baileys'
 import { sendAndroidMenu } from '../lib/android-menu.js'
 import { sendMenuMessage } from '../lib/menu-image.js'
+
+const reactionList = commands => Object.values(commands)
+  .map(names => `▸ *${names.map(name => '#' + name).join(' · ')}*`)
+  .join('\n')
 
 const toRegionalText = (text) => text
 .split(' ')
@@ -22,10 +27,10 @@ const requestedSection = invokedCommand === 'allmenu'
   ? 'all'
   : Array.isArray(args) ? args.join(' ').trim().toLowerCase() : ''
 if (['vercatagorias', 'vercategorias', 'categorias', 'categorías'].includes(requestedSection)) {
-  return sendAndroidMenu(conn, m)
+  return sendAndroidMenu(conn, m, chat)
 }
 if (!requestedSection && (getDevice(m.key?.id || '') === 'android' || user?.observedDevicePlatform === 'android')) {
-  return sendAndroidMenu(conn, m)
+  return sendAndroidMenu(conn, m, chat)
 }
 let mentionedJid = await m.mentionedJid
 let userId = mentionedJid && mentionedJid[0] ? mentionedJid[0] : m.sender
@@ -350,10 +355,10 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Recibir los contactos de todos los owners del bot.
 ▸ *%gruposbot · %botgrupos*
 > Consultar los grupos donde esta el bot (owner).
-▸ *%addowner @usuario*
-> Agregar un owner (solo owner principal).
-▸ *%delowner @usuario*
-> Quitar un owner (solo owner principal).
+▸ *%addowner @usuario o número [HH:MM]*
+> El owner principal puede agregar owners permanentes o temporales.
+▸ *%delowner @usuario o número · %delowner all*
+> El owner principal puede quitar uno o todos los owners adicionales.
 ▸ *%edit canalmsg <link> + <nombre>*
 > Elegir el canal que aparecerá como origen en RW, fichas de personajes y menús (owner).
 
@@ -463,8 +468,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Realizar búsquedas por Google.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
-╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('EVOGB')}✰*.:｡✧*.｡:｡*.｡✱ ───
-> Comandos gratuitos de https://api.evogb.org (plan Free).
+╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('EXTRAS')}✰*.:｡✧*.｡:｡*.｡✱ ───
+> Herramientas y búsquedas.
 ▸ *%deezer <enlace|búsqueda>* — Descarga o busca tracks de Deezer.
 ▸ *%bingimg <búsqueda>* — Imágenes de Bing.
 ▸ *%clima <ciudad>* — Clima actual.
@@ -473,8 +478,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 ▸ *%convertimg <formato> [ancho] [alto]* — Convierte imagen adjunta/citada.
 ▸ *%filtroimg <filtro> [nivel]* — Filtros de imagen (blur, pixelate, wave, glitch, etc.).
 ▸ *%rank <usuario> [avatar] [currxp] [needxp] [level]* — Tarjeta de rango.
-▸ *%iafree <pregunta>* — IA gratuita de EvoGB.
-▸ *%copilot <pregunta>* — Copilot de EvoGB.
+▸ *%iafree <pregunta>* — IA gratuita.
+▸ *%copilot <pregunta>* — Copilot.
 ▸ *%ocr [url_imagen]* — OCR normal sobre imagen.
 ▸ *%wainfo <enlace o ID>* — Inspección de WhatsApp (canal/grupo/comunidad).
 ▸ *%pais <país>* — Información de país (modo resumen).
@@ -718,7 +723,7 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 ▸ *%edit pais auto*
 > Detectar el país por el prefijo de tu número.
 ▸ *#editbirth · #edit birth + [fecha]*
-> Establecer tu fecha de cumpleaños.
+> Registrá tu cumpleaños para recibir un saludo en tus grupos y en los que dejaste hace 15 días o menos.
 ▸ *#editdescription · #editdesc · #edit description + [Descripcion]*
 > Establecer tu descripcion.
 ▸ *#editgenre · #edit genre + Hombre | Mujer*
@@ -823,7 +828,7 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Consultar mensajes y horarios.
 
 ◈ *GESTIÓN DE INTEGRANTES*
-▸ *#kick + <@usuario> | {mencion}*
+▸ *#echar @usuario · #kick + @usuario*
 > Expulsar a un usuario del grupo.
 ▸ *%ban + <@usuario> | {responder mensaje}*
 > Impedir que un usuario use los comandos del bot.
@@ -1025,6 +1030,8 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Listar personajes pendientes de imagen.
 ▸ *%pjsimg + <álbum>*
 > Listar pendientes de imagen de un álbum.
+▸ *%edit tiempo impg + bajar/subir*
+> Ajustar en 10 segundos la espera de %imgp y %addimg (admin u owner).
 ▸ *%imgpj [nombre] · %imgp [nombre]*
 > Buscar una imagen aleatoria o para ese personaje; reaccioná ❤️ para guardar cualquiera de las imágenes mostradas o 😂 para ver otra durante 1 minuto.
 ▸ *%addimg <nombre>*
@@ -1077,103 +1084,9 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 ╰ׅ───✱*.｡:｡✱*.:｡✧*.｡✰*.:｡✧*.｡:｡*.｡✱ ───
 
 ╭───✱*.｡:｡✱*.:｡✧*✰${toRegionalText('ANIME')}✰*.:｡✧*.｡:｡*.｡✱ ───
-> Comandos de reacciones de anime.
-▸ *#angry · #enojado + <mencion>*
-> Estar enojado
-▸ *#bath · #bañarse + <mencion>*
-> Bañarse
-▸ *#bite · #morder + <mencion>*
-> Muerde a alguien
-▸ *#bleh · #lengua + <mencion>*
-> Sacar la lengua
-▸ *#blush · #sonrojarse + <mencion>*
-> Sonrojarte
-▸ *#bored · #aburrido + <mencion>*
-> Estar aburrido
-▸ *#clap · #aplaudir + <mencion>*
-> Aplaudir
-▸ *#coffee · #cafe · #café + <mencion>*
-> Tomar café
-▸ *#cry · #llorar + <mencion>*
-> Llorar por algo o alguien
-▸ *#cuddle · #acurrucarse + <mencion>*
-> Acurrucarse
-▸ *#dance · #bailar + <mencion>*
-> Sacate los pasitos prohíbidos
-▸ *#dramatic · #drama + <mencion>*
-> Drama
-▸ *#drunk · #borracho + <mencion>*
-> Estar borracho
-▸ *#eat · #comer + <mencion>*
-> Comer algo delicioso
-▸ *#facepalm · #palmada + <mencion>*
-> Darte una palmada en la cara
-▸ *#happy · #feliz + <mencion>*
-> Salta de felicidad
-▸ *#hug · #abrazar + <mencion>*
-> Dar un abrazo
-▸ *#impregnate · #preg · #preñar · #embarazar + <mencion>*
-> Embarazar a alguien
-▸ *#kill · #matar + <mencion>*
-> Toma tu arma y mata a alguien
-▸ *#kiss · #muak + <mencion>*
-> Dar un beso
-▸ *#kisscheek · #beso + <mencion>*
-> Beso en la mejilla
-▸ *#laugh · #reirse + <mencion>*
-> Reírte de algo o alguien
-▸ *#lick · #lamer + <mencion>*
-> Lamer a alguien
-▸ *#love · #amor · #enamorado · #enamorada + <mencion>*
-> Sentirse enamorado
-▸ *#pat · #palmadita · #palmada + <mencion>*
-> Acaricia a alguien
-▸ *#poke · #picar + <mencion>*
-> Picar a alguien
-▸ *#pout · #pucheros + <mencion>*
-> Hacer pucheros
-▸ *#punch · #pegar · #golpear + <mencion>*
-> Dar un puñetazo
-▸ *#run · #correr + <mencion>*
-> Correr
-▸ *#sad · #triste + <mencion>*
-> Expresar tristeza
-▸ *#scared · #asustado · #asustada + <mencion>*
-> Estar asustado
-▸ *#seduce · #seducir + <mencion>*
-> Seducir a alguien
-▸ *#shy · #timido · #timida + <mencion>*
-> Sentir timidez
-▸ *#slap · #bofetada + <mencion>*
-> Dar una bofetada
-▸ *#sleep · #dormir + <mencion>*
-> Tumbarte a dormir
-▸ *#smoke · #fumar + <mencion>*
-> Fumar
-▸ *#spit · #escupir + <mencion>*
-> Escupir
-▸ *#step · #pisar + <mencion>*
-> Pisar a alguien
-▸ *#think · #pensar + <mencion>*
-> Pensar en algo
-▸ *#walk · #caminar + <mencion>*
-> Caminar
-▸ *#wink · #guiñar + <mencion>*
-> Guiñar el ojo
-▸ *#cringe · #avergonzarse + <mencion>*
-> Sentir vergüenza ajena
-▸ *#smug · #presumir + <mencion>*
-> Presumir con estilo
-▸ *#smile · #sonreir + <mencion>*
-> Sonreír con ternura
-▸ *#highfive · #5 + <mencion>*
-> Chocar los cinco
-▸ *#bully · #bullying + <mencion>*
-> Molestar a alguien
-▸ *#handhold · #mano + <mencion>*
-> Tomarse de la mano
-▸ *#wave · #ola · #hola + <mencion>*
-> Saludar con la mano
+> Respondé a un mensaje o mencioná a alguien. Sin destinatario, la reacción es tuya.
+> Usá #kick o #patada para la reacción. Para expulsar usá #echar.
+${reactionList(animeCommands)}
 ▸ *#ppcouple · #ppcp*
 > Genera imágenes para amistades o parejas.
 ╰ׅ͜─֟͜─͜─ٞ͜─͜─๊͜─͜─๋͜─⃔═̶፝֟͜═̶⃔─๋͜─͜─͜─๊͜─ٞ͜─͜─֟͜┈ࠢ͜╯
@@ -1238,22 +1151,28 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 \u2570\u2500\u2500\u2500\u2500\u2500\u2500`.trim()
 const nsfwSection = `\u256d--- ${toRegionalText('NSFW')}\u2730---
 > Contenido para adultos; aparece al activar *${usedPrefix}on nsfw*.
-▸ *%xvideos <búsqueda>* — Xvideos Search (EvoGB).
-▸ *%danbooru <keyword>* — Danbooru (EvoGB).
-▸ *%gelbooru <keyword> [json]* — Gelbooru (EvoGB).
-▸ *%safebooru <keyword>* — Safebooru (EvoGB).
-▸ *%femboy* — Femboy Anime aleatorio (EvoGB).
-▸ *%furro [type]* — Furro aleatorio (EvoGB).
-▸ *%hentai [type]* — Hentai aleatorio (EvoGB).
-▸ *%yuri [type]* — Yuri aleatorio (EvoGB).
-▸ *%yuri2 [type]* — Yuri V2 aleatorio (EvoGB).
-▸ *%nsfwinteraction <type>* — Interacción NSFW (EvoGB).
-▸ *%porngay [type]* — Imagen Porn Gay (EvoGB).
-▸ *%pornvideo* — Video Porn Gay aleatorio (EvoGB).
-▸ *%detectnsfw [url_imagen]* — Detector NSFW Lite (EvoGB).
+▸ *%xvideos <búsqueda>* — Xvideos Search.
+▸ *%danbooru <keyword>* — Danbooru.
+▸ *%gelbooru <keyword> [json]* — Gelbooru.
+▸ *%safebooru <keyword>* — Safebooru.
+▸ *%femboy* — Femboy Anime aleatorio.
+▸ *%furro [type]* — Furro aleatorio.
+▸ *%hentaiimg [tipo] · %yuriimg [tipo]* — Imágenes.
+▸ *%yuri2 [type]* — Yuri V2 aleatorio.
+▸ *%nsfwinteraction <type>* — Interacción NSFW.
+▸ *%porngay [type]* — Imagen Porn Gay.
+▸ *%pornvideo* — Video Porn Gay aleatorio.
+▸ *%detectnsfw [url_imagen]* — Detector NSFW Lite.
+
+◈ *REACCIONES DE ANIME*
+> Respondé a un mensaje o mencioná a alguien.
+${reactionList(adultCommands)}
 \u2570\u2500\u2500\u2500\u2500\u2500`.trim()
 
-if (chat?.nsfw === true) {
+if (requestedSection === 'nsfw' && m.isGroup && chat?.nsfw !== true) {
+  return conn.reply(m.chat, `ꕥ El contenido *NSFW* está desactivado en este grupo.\n\nUn administrador puede activarlo con *${usedPrefix}on nsfw*.`, m)
+}
+if (chat?.nsfw === true || (!m.isGroup && requestedSection === 'nsfw')) {
   const gachaHeading = txt.indexOf('GACHA')
   const gachaStart = gachaHeading >= 0 ? txt.lastIndexOf('\n', gachaHeading) : -1
   if (gachaStart >= 0) txt = `${txt.slice(0, gachaStart)}\n\n${nsfwSection}${txt.slice(gachaStart)}`
@@ -1288,13 +1207,15 @@ groups: 'GROUPS',
 mudae: 'MUDAE',
 gacha: 'GACHA',
 impostor: 'IMPOSTOR',
+anime: 'ANIME',
+reacciones: 'ANIME',
 nsfw: 'NSFW',
 }
 const sectionName = sectionAliases[requestedSection]
 if (!sectionName) {
 return conn.reply(
   m.chat,
-  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sticker*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor*, *${usedPrefix}menu mudae* o *${usedPrefix}menu nsfw* (si est? activado).`,
+  `Sección no encontrada. Probá: *${usedPrefix}menu descargar*, *${usedPrefix}menu sticker*, *${usedPrefix}menu sockets*, *${usedPrefix}menu games*, *${usedPrefix}menu fun*, *${usedPrefix}menu perfiles*, *${usedPrefix}menu grupos*, *${usedPrefix}menu impostor*, *${usedPrefix}menu mudae*, *${usedPrefix}menu anime* o *${usedPrefix}menu nsfw* (si está activado).`,
   m
 )
 }

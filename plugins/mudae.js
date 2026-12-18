@@ -231,6 +231,8 @@ const MUDAE_GROUP_LOCK_MAX_MS = 60 * 1000
 const MUDAE_GROUP_LOCK_WARN_MS = 10 * 1000
 const addCharacterCooldowns = new Map()
 const imageSearchCooldowns = new Map()
+const getImageCooldownMs = state => state.imageCooldownMs ?? MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN
+const imageCooldownKey = (state, jid) => `${state.groupId}:${jid}`
 const pendingSearchedCharacterImports = new Map()
 const stateCache = new Map()
 const stateLoads = new Map()
@@ -2729,11 +2731,13 @@ const formatImageContributionReward = (contribution, contributor) => {
       : `\n🖼️ Aporte de imágenes de ${tag}: ${contribution.progress}/${MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD}; faltan ${MUDAE_CONFIG.CONTRIBUTION_IMAGE_RW_THRESHOLD - contribution.progress} para sumar 1 RW.`
 }
 
-const getImageCooldownRemaining = (jid, now = Date.now()) => {
-  for (const [userJid, availableAt] of imageSearchCooldowns) {
-    if (availableAt <= now) imageSearchCooldowns.delete(userJid)
-  }
-  return Math.max(0, (imageSearchCooldowns.get(jid) || 0) - now)
+const getImageCooldownRemaining = (state, jid, now = Date.now()) => {
+  const key = imageCooldownKey(state, jid)
+  const lastUse = imageSearchCooldowns.get(key)
+  if (!lastUse) return 0
+  const remaining = lastUse + getImageCooldownMs(state) - now
+  if (remaining <= 0) imageSearchCooldowns.delete(key)
+  return Math.max(0, remaining)
 }
 
 const clearImageSearchSession = (session) => {
@@ -2794,11 +2798,14 @@ const formatCharacterDisplayName = (state, character, rankEmojis = getCharacterR
   return `${character?.name || ''}${rankEmoji ? ` ${rankEmoji}` : ''}${mascot ? ` ${mascot.emoji}` : ''}`
 }
 
-const buildCharacterInfo = async (conn, character, state) => {
-  const owner = character.owner ? await getDisplayName(conn, character.owner) : 'Disponible'
+const resolveCharacterOwner = async (conn, state, groupMetadata, jid) => {
+  const phone = [...getIdentityAliases(state, jid, groupMetadata)].map(getPhoneNumber).find(Boolean)
+  return createGroupUserDisplayResolver(conn, state.groupId, groupMetadata)(jid, phone)
+}
+
+const buildCharacterInfo = (character, state, ownerLabel) => {
   const mascot = getCharacterMascot(state, character)
-  const rankEmojis = getCharacterRankEmojis(state)
-  return `🎴 *${formatCharacterDisplayName(state, character, rankEmojis)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}\n👑 *Dueño:* ${character.owner ? `@${character.owner.split('@')[0]}` : 'Disponible'}${mascot ? `\n🐾 Mascota de @${mascot.owner.split('@')[0]}` : ''}`
+  return `🎴 *${formatCharacterDisplayName(state, character)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}\n${mascot ? '🐾 Mascota de' : '👑 *Dueño:*'} ${ownerLabel}`
 }
 
 const sendCharacterValueCarousel = async (conn, m, state, characters, title, groupMetadata) => {
@@ -3005,12 +3012,12 @@ const processReaction = async (conn, update) => {
           imageSession.images[imageIndex]?.image_small_url
         const uploaded = await uploadRemoteMudaeImage(imageUrl, `${imageSession.album}-${imageSession.name}`)
         await savePendingCharacterImage(state, pending.id, uploaded, userJid)
-        imageSearchCooldowns.set(userJid, Date.now() + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
+        imageSearchCooldowns.set(imageCooldownKey(state, userJid), Date.now())
         const contribution = recordAcceptedImageContribution(state, userJid)
         await saveState(state)
         clearImageSearchSession(imageSession)
         await conn.sendMessage(groupId, {
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %imgp o %addimg.${formatImageContributionReward(contribution, userJid)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá ${formatSpellWait(getImageCooldownMs(state))} para volver a usar %imgp o %addimg.${formatImageContributionReward(contribution, userJid)}`,
           mentions: [userJid],
         })
       } catch (error) {
@@ -3939,6 +3946,18 @@ const handler = async (m, { conn, text, command, isOwner, isROwner, isAdmin, use
 
   if (action === 'edit') {
     if (/^canal(?:\s*\+|msg\b)/i.test(String(text || '').trim())) return
+    if (/^tiempo\s+(?:impg|imgp)\b/i.test(String(text || '').trim())) {
+      if (!isAdmin && !(await hasOwnerAccess())) return conn.reply(m.chat, 'Solo admins y owners pueden cambiar la espera de imágenes.', m)
+      const match = /^tiempo\s+(?:impg|imgp)\s*\+\s*(bajar|subir)$/i.exec(text.trim())
+      if (!match) return conn.reply(m.chat, `Usá ${usedPrefix}edit tiempo impg + bajar o subir.`, m)
+      return withGroupLock(m.chat, async () => {
+        const current = await loadState(m.chat)
+        const delta = match[1].toLowerCase() === 'subir' ? 10000 : -10000
+        current.imageCooldownMs = Math.max(0, getImageCooldownMs(current) + delta)
+        await saveState(current)
+        return conn.reply(m.chat, `⏳ Espera de %imgp y %addimg en este grupo: ${current.imageCooldownMs / 1000} s.`, m)
+      })
+    }
     const resetTextEdit = /^mudae\s+reinicio\s*\+\s*([\s\S]+)$/i.exec(String(text || '').trim())
     if (String(text || '').trim().toLowerCase().startsWith('mudae reinicio') && !resetTextEdit) {
       return conn.reply(m.chat, `Uso: ${usedPrefix}edit mudae reinicio + <texto>`, m)
@@ -4498,7 +4517,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
 ▸ *%pjsimg + <álbum>*
 > Filtrá los personajes sin imagen por álbum.
 ▸ *%imgpj [nombre] · %imgp*
-> Buscá una imagen al azar o de un personaje sin foto. Esperá 1,5 minutos después de agregar una imagen para volver a usarlo.
+> Buscá una imagen al azar o de un personaje sin foto. Espera actual de ${formatSpellWait(getImageCooldownMs(current))}.
+▸ *%edit tiempo impg + bajar/subir*
+> Ajustá la espera de imágenes en 10 segundos (admin u owner).
 > Reaccioná 😂 para ver otra o ❤️ para guardar cualquiera de las imágenes mostradas durante 1 minuto.
 ▸ *%buscarpjs <serie>*
 > Buscá hasta 100 personajes de una serie.
@@ -5186,19 +5207,19 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
   if (action === 'imgpj' || action === 'imgp') {
     if (!actor) return conn.reply(m.chat, 'No pude identificarte para registrar quién agrega la imagen.', m)
     const now = Date.now()
-    const cooldownRemaining = getImageCooldownRemaining(actor, now)
+    const cooldownRemaining = getImageCooldownRemaining(state, actor, now)
     if (cooldownRemaining > 0) {
       await m.react?.('⏳')
       return conn.reply(m.chat, `⏳ Ya usaste %imgp recientemente. Esperá ${formatSpellWait(cooldownRemaining)} para volver a buscar una imagen.`, m)
     }
-    imageSearchCooldowns.set(actor, now + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
+    imageSearchCooldowns.set(imageCooldownKey(state, actor), now)
     const catalog = await loadCatalog()
     const input = String(text || '').trim()
     let pending
     if (!input) {
       const candidates = catalog.pendingImageCharacters
       if (!candidates.length) {
-        imageSearchCooldowns.delete(actor)
+        imageSearchCooldowns.delete(imageCooldownKey(state, actor))
         return conn.reply(m.chat, 'No hay personajes pendientes de imagen.', m)
       }
       pending = candidates[Math.floor(Math.random() * candidates.length)]
@@ -5212,7 +5233,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
           normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(input)
         )
       if (matches.length > 1) {
-        imageSearchCooldowns.delete(actor)
+        imageSearchCooldowns.delete(imageCooldownKey(state, actor))
         return replyAmbiguous(conn, m, matches)
       }
       pending = matches[0]
@@ -5220,7 +5241,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         const alreadyAdded = catalog.characters.find((character) =>
           normalizeUnparenthesizedName(character.name) === normalizeUnparenthesizedName(input)
         )
-        imageSearchCooldowns.delete(actor)
+        imageSearchCooldowns.delete(imageCooldownKey(state, actor))
         return conn.reply(m.chat, alreadyAdded
           ? `*${alreadyAdded.name}* ya tiene una imagen.`
           : 'No encontré ese personaje entre los que no tienen imagen. Revisa %pjsimg.', m)
@@ -5234,7 +5255,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         result?.image_large_url || result?.image_medium_url || result?.image_small_url
       )
       if (!images.length) {
-        imageSearchCooldowns.delete(actor)
+        imageSearchCooldowns.delete(imageCooldownKey(state, actor))
         return conn.reply(m.chat, `No encontré imágenes para *${query}* en Pinterest.`, m)
       }
       const session = {
@@ -5249,7 +5270,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
       await sendImageSearchResult(conn, session, m)
     } catch (error) {
-      imageSearchCooldowns.delete(actor)
+      imageSearchCooldowns.delete(imageCooldownKey(state, actor))
       console.error('[MUDAE] No se pudo buscar una imagen en Pinterest:', error?.stack || error)
       return conn.reply(m.chat, `No se pudo buscar una imagen.\n> ${error.message}`, m)
     }
@@ -5262,7 +5283,7 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const imageMessage = getMudaeImage(m)
     if (!imageMessage) return conn.reply(m.chat, `No detecté una imagen. Responde a una imagen o envíala con ${usedPrefix}addimg <nombre>.`, m)
     if (!actor) return conn.reply(m.chat, 'No pude identificarte para aplicar el tiempo de espera de imágenes.', m)
-    const cooldownRemaining = getImageCooldownRemaining(actor)
+    const cooldownRemaining = getImageCooldownRemaining(state, actor)
     if (cooldownRemaining > 0) {
       await m.react?.('⏳')
       return conn.reply(m.chat, `⏳ Esperá ${formatSpellWait(cooldownRemaining)} antes de volver a usar %addimg o %imgp.`, m)
@@ -5295,9 +5316,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         await savePendingCharacterImage(current, pending.id, uploaded, actor)
         const contribution = recordAcceptedImageContribution(current, actor)
         await saveState(current)
-        imageSearchCooldowns.set(actor, Date.now() + MUDAE_CONFIG.IMAGE_SEARCH_COOLDOWN)
+        imageSearchCooldowns.set(imageCooldownKey(current, actor), Date.now())
         return conn.sendMessage(m.chat, withNewsletterForwardContext({
-          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá 1,5 minutos para volver a usar %addimg o %imgp.${formatImageContributionReward(contribution, actor)}`,
+          text: `✅ *IMAGEN AGREGADA*\n🎴 *${pending.name}* · ${pending.album}\nYa aparece en el catálogo y puede salir en los rolls. Esperá ${formatSpellWait(getImageCooldownMs(current))} para volver a usar %addimg o %imgp.${formatImageContributionReward(contribution, actor)}`,
           mentions: actor ? [actor] : [],
         }), { quoted: m })
       })
@@ -6709,8 +6730,8 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const mutedOwner = Boolean(owner && Object.entries(current.mutedRw || {}).some(([jid, muted]) =>
         muted && [...getIdentityAliases(current, jid, groupMetadata)].some((alias) => ownerAliases.has(alias))
       ))
-      const ownerDisplay = mutedOwner
-        ? await createGroupUserDisplayResolver(conn, m.chat, groupMetadata)(owner)
+      const ownerDisplay = owner
+        ? await resolveCharacterOwner(conn, current, groupMetadata, owner)
         : null
       const isMutedOwnerAlias = (jid) => mutedOwner &&
         [...getIdentityAliases(current, jid, groupMetadata)].some((alias) => ownerAliases.has(alias))
@@ -6720,10 +6741,13 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       const wishLine = visibleWishers.length
         ? `\n✨💖 *Deseado por:* ${visibleWishers.join(' · ')} 💖✨`
         : ''
+      const mentionOwner = !mutedOwner && ownerDisplay?.mentionJid
+      const ownerLabel = mentionOwner ? `@${ownerDisplay.phoneNumber}` : ownerDisplay?.label
+      const mascot = getCharacterMascot(current, character)
       const ownershipLine = owner
-        ? `\n👑 *Reclamado por:* ${mutedOwner ? ownerDisplay.label : `@${owner.split('@')[0]}`}\n🚫 Personaje ya reclamado.`
+        ? `\n${mascot ? '🐾 Mascota de' : '👑 *Reclamado por:*'} ${ownerLabel}\n🚫 Personaje ya reclamado.`
         : '\nReaccioná con ❤️ para reclamarlo.'
-      const mentions = [...new Set([...wishers.filter((jid) => !isMutedOwnerAlias(jid)), ...(owner && !mutedOwner ? [owner] : [])])]
+      const mentions = [...new Set([...wishers.filter((jid) => !isMutedOwnerAlias(jid)), ...(mentionOwner ? [mentionOwner] : [])])]
       let sent
       try {
       const diamondLine = diamondDrop
@@ -6731,11 +6755,9 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         : ''
       const isSpell = isSpellCard(character)
       const rankEmojis = getCharacterRankEmojis(current)
-      const mascot = getCharacterMascot(current, character)
-      const mascotLine = mascot ? `\n🐾 Mascota de @${mascot.owner.split('@')[0]}` : ''
       const rollInfo = isSpell
         ? `✨ *${character.name}*\n📜 *Efecto:* ${character.effect}\n💰 *Reclamo:* ${MUDAE_CONFIG.SPELL_CLAIM_COST} ${current.currency.emoji} ${current.currency.name}\nReaccioná con ❤️ para reclamarlo.`
-        : `🎴 *${formatCharacterDisplayName(current, character, rankEmojis)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}${wishLine}${ownershipLine}${mascotLine}`
+        : `🎴 *${formatCharacterDisplayName(current, character, rankEmojis)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}${wishLine}${ownershipLine}`
       const durationLabel = rollDuration >= 60 * 1000 ? '1 minuto' : `${Math.round(rollDuration / 1000)} segundos`
       const availabilityLine = isSpell || !owner ? `\n\n⏳ *Disponible por:* ${durationLabel}.` : ''
       const characterTitle = !isSpell && !owner && visibleWishers.length
@@ -7106,7 +7128,10 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
       }
     }
     if (!character) return conn.reply(m.chat, 'No encontre ese personaje en este grupo.', m)
-    const info = await buildCharacterInfo(conn, character, state)
+    const owner = character.owner && await resolveCharacterOwner(conn, state, groupMetadata, character.owner)
+    const ownerLabel = owner?.mentionJid ? `@${owner.phoneNumber}` : owner?.label || 'Disponible'
+    const info = buildCharacterInfo(character, state, ownerLabel)
+    const mentions = owner?.mentionJid ? [owner.mentionJid] : []
     const isGift = character.isGift || character.mediaType === 'video'
     if (isGift && !character.owner && !ownerView) {
       return conn.reply(m.chat, `🎁 *PERSONAJE ESPECIAL*\n\n🎴 *${formatCharacterDisplayName(state, character)}*\n📚 *Álbum:* ${character.album}\n💰 *Valor:* ${formatMoney(character.value)}\n🔒 Su GIF está oculto hasta que alguien lo reclame.`, m, withNewsletterForwardOptions())
@@ -7117,13 +7142,13 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
         mimetype: 'video/mp4',
         gifPlayback: true,
         caption: info,
-        mentions: character.owner ? [character.owner] : [],
+        mentions,
       }), { quoted: m })
     }
     const sent = await conn.sendMessage(m.chat, withNewsletterForwardContext({
       image: await getCharacterMedia(character),
       caption: info,
-      mentions: character.owner ? [character.owner] : [],
+      mentions,
     }), { quoted: m })
     return sent
   }
@@ -7156,23 +7181,24 @@ Personajes sin imagen: *${withoutImage.toLocaleString('es-AR')}* (${total ? ((wi
     const claimedBy = normalizeJid(character.owner)
     const addedByPhone = await formatPhoneLabel(conn, m.chat, addedBy)
     const imageAddedByPhone = imageAddedBy ? await formatPhoneLabel(conn, m.chat, imageAddedBy) : ''
-    const claimedByPhone = claimedBy ? await formatPhoneLabel(conn, m.chat, claimedBy) : ''
+    const owner = claimedBy && await resolveCharacterOwner(conn, state, groupMetadata, claimedBy)
+    const ownerLabel = owner?.mentionJid ? `@${owner.phoneNumber}` : owner?.label || 'Usuario'
     const mediaType = character.mediaType === 'video' || character.isGift ? 'GIF especial' : 'imagen'
+    const mascot = getCharacterMascot(state, character)
     const lines = [
       `🎴 *${character.name}*`,
       `📚 Álbum: ${character.album}`,
       `💰 Valor: ${formatMoney(character.value)}`,
-      `🔐 Estado: ${claimedBy ? `reclamado por +${getPhoneNumber(claimedByPhone) || claimedByPhone.replace(/^\+/, '')}` : 'disponible'}`,
+      mascot ? `🐾 Mascota de ${ownerLabel}` : `🔐 Estado: ${claimedBy ? `reclamado por ${ownerLabel}` : 'disponible'}`,
       `🖼️ Medio: ${mediaType}`,
       `✍️ Agregado por: ${addedByPhone}`,
       `📅 Fecha de alta: ${addedAt ? new Date(addedAt).toLocaleString('es-AR') : 'No registrada'}`,
     ]
     lines[0] = lines[0].replace(character.name, formatCharacterDisplayName(state, character))
-    const mascot = getCharacterMascot(state, character)
-    if (mascot) lines.push(`🐾 Mascota de @${mascot.owner.split('@')[0]}`)
     if (imageAddedBy) lines.splice(6, 0, 'Imagen agregada por: ' + imageAddedByPhone)
     return conn.sendMessage(m.chat, withNewsletterForwardContext({
       text: `ℹ️ *FICHA DEL PERSONAJE*\n\n${lines.join('\n')}`,
+      mentions: owner?.mentionJid ? [owner.mentionJid] : [],
     }), { quoted: m })
   }
 
@@ -7283,7 +7309,7 @@ handler.processReaction = processReaction
 handler.hasQuotedImage = hasQuotedMudaeImage
 handler.hasQuotedGif = hasQuotedMudaeGif
 handler.help = [
-  'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'edit mudae reinicio + <texto> (admin)', 'edit mudae inactividad + HH:MM (admin)', 'borrarjugador @usuario|número|ID (owner)',
+  'onmudae', 'offmudae', 'mudae jugadores [página] (admin)', 'mudae fecha <texto> (admin)', 'edit tiempo impg + bajar/subir (admin)', 'edit mudae reinicio + <texto> (admin)', 'edit mudae inactividad + HH:MM (admin)', 'borrarjugador @usuario|número|ID (owner)',
   'menumudae', 'adivinarpj (responde a la imagen para adivinar)', 'adivinarpj terminar', 'addalbum <nombre>', 'addpj <álbum> + <nombre> (con imagen o respondiendo; 15 s por usuario; si se acepta, suma 1 RW de aporte hasta un maximo de 10 guardados)', 'buscarpjs <serie> (hasta 100 personajes; si hay varias series, elegir con + número)', 'ingresarpjs <álbum> + <cantidad> (owner; responde a la lista de buscarpjs; confirma álbum nuevo con ❤️)', 'nuevoalbum [nombre] (owner; responde al resultado de buscarpjs)', 'pjsimg [página] / pjsimg + <álbum> [página]', 'imgpj [nombre sin imagen] / imgp [nombre sin imagen] (al azar si se omite; 1,5 min tras agregar imagen)', 'addimg <nombre> (cada 3 imagenes agregadas suma 1 RW de aporte hasta un maximo de 10)',
   'sugpj (owner)', 'aprobarpj <nombre> (owner; alias: aceptarpj)', 'denegarpj <nombre> (owner)',
   'sugalb (owner)', 'aprobaralb <nombre> (owner)', 'denegaralb <nombre> (owner)',

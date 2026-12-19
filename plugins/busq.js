@@ -245,9 +245,9 @@ async function yandexImages(query, limit) {
   const urls = []
   let browser
   try {
-    const puppeteer = require('puppeteer-core')
+    const puppeteer = await import('puppeteer-core')
     const executablePath = await findChromeExecutable()
-    browser = await puppeteer.launch({
+    browser = await puppeteer.default.launch({
       headless: true,
       executablePath,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled']
@@ -268,7 +268,6 @@ async function yandexImages(query, limit) {
     const results = await page.evaluate(() => {
       const items = []
       const seen = new Set()
-      // Buscar imágenes en los resultados de Yandex
       const imgs = document.querySelectorAll('img[src*="http"]')
       for (const img of imgs) {
         if (items.length >= 30) break
@@ -278,7 +277,6 @@ async function yandexImages(query, limit) {
           items.push({ type: 'image', url: src })
         }
       }
-      // Buscar en data-src
       const dataImgs = document.querySelectorAll('[data-src*="http"]')
       for (const img of dataImgs) {
         if (items.length >= 30) break

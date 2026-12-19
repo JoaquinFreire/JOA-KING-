@@ -446,6 +446,10 @@ Hola, @${userId.split('@')[0]}! Soy *${botname}*.
 > Consultar un perfil de Instagram.
 ▸ *#ignofollow + [usuario]*
 > Comparar seguidores y seguidos de Instagram.
+▸ *%busq <búsqueda>*
+> Buscar imágenes en varios motores (Bing, DuckDuckGo, Yahoo, Yandex, Sogou) hasta encontrar resultados. Máximo 3. Cooldown: 1 min por usuario (excepto owners).
+▸ *%busqy <búsqueda>*
+> Buscar imágenes específicamente en Yandex (sin censura). Máximo 3. Cooldown: 1 min por usuario (excepto owners).
 
 ◈ *INTELIGENCIA ARTIFICIAL*
 ▸ *#ia*

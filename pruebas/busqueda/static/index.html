@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JOA-KING MultiSearch</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><main class="shell">
+<header><div class="mark">JK</div><div><h1>JOA-KING MultiSearch</h1><p>Un buscador, varios motores, sin clave API.</p></div></header>
+<form id="form"><input id="q" placeholder="Ej.: Leo Messi River Plate" minlength="2" required>
+<select id="limit"><option value="8">8 resultados por motor</option><option value="12" selected>12 resultados por motor</option><option value="20">20 resultados por motor</option></select><button id="go">Buscar</button></form>
+<div class="engines"><label><input type="checkbox" id="google" checked> Google</label><label><input type="checkbox" id="bing" checked> Bing</label><label><input type="checkbox" id="ddg" checked> DuckDuckGo</label><label><input type="checkbox" id="yahoo" checked> Yahoo</label><label><input type="checkbox" id="yandex" checked> Yandex</label><label><input type="checkbox" id="sogou"> Sogou</label></div>
+<details class="adult"><summary>Fuentes adultas (solo mayores de 18 años)</summary><label class="confirm"><input type="checkbox" id="adult"> Confirmo que soy mayor de 18 años y que solo buscaré contenido adulto legal.</label><p>Activa fuentes de comunidades de ilustración para adultos. No se permiten búsquedas de menores ni contenido sexual no consentido.</p></details>
+<div id="status" aria-live="polite"></div><section id="results" class="grid"></section>
+<footer>Las búsquedas dependen de cada motor y pueden fallar por CAPTCHA, cambios o bloqueos. Comprueba los derechos de uso de cada imagen.</footer>
+</main><script src="/static/app.js"></script></body></html>

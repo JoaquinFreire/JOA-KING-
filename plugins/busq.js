@@ -45,32 +45,48 @@ const handler = async (m, { conn, text, usedPrefix, command, isOwner, isROwner }
     const valid = []
     for (const item of candidates) {
       if (valid.length >= MAX_RESULTS) break
-      try {
-        const isVideo = /\.(mp4|webm|mov|avi|mkv)(\?|$)/i.test(item.url) || item.type === 'video'
-        const res = await axios.get(item.url, {
-          responseType: 'arraybuffer',
-          timeout: 15000,
-          maxContentLength: 15 * 1024 * 1024,
-          headers: {
-            'User-Agent': UA,
-            'Accept': isVideo ? 'video/*,*/*;q=0.8' : 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-            'Referer': 'https://www.google.com/',
-            'Accept-Language': 'es-ES,es;q=0.9',
-            'Cache-Control': 'no-cache'
+      let lastErr = null
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const isVideo = item.type === 'video' || /\.(mp4|webm|mov|avi|mkv)(\?|$)/i.test(item.url)
+          const parsedUrl = new URL(item.url)
+          const res = await axios.get(item.url, {
+            responseType: 'arraybuffer',
+            timeout: 15000,
+            maxContentLength: 15 * 1024 * 1024,
+            headers: {
+              'User-Agent': UA,
+              'Accept': isVideo ? 'video/*,*/*;q=0.8' : 'image/avif,image/webp,image/apng,image/png,image/svg+xml,image/*,*/*;q=0.8',
+              'Referer': parsedUrl.origin + '/',
+              'Origin': parsedUrl.origin,
+              'Accept-Language': 'es-ES,es;q=0.9',
+              'Accept-Encoding': 'gzip, deflate, br',
+              'Cache-Control': 'no-cache',
+              'Sec-Fetch-Dest': isVideo ? 'video' : 'image',
+              'Sec-Fetch-Mode': 'no-cors',
+              'Sec-Fetch-Site': 'cross-site'
+            }
+          })
+          const ct = (res.headers['content-type'] || '').toLowerCase()
+          const isImage = ct.startsWith('image/')
+          const isVideoCt = ct.startsWith('video/')
+          const minBytes = isVideo ? 5000 : 1500
+          if ((isImage || isVideoCt || isVideo) && res.data && res.data.length > minBytes) {
+            valid.push({ type: isVideo || isVideoCt ? 'video' : 'image', data: { url: item.url } })
+            break
+          } else {
+            console.warn(`[BUSQ] Descargado pero no válido (${ct}, ${res.data?.length || 0} bytes): ${item.url}`)
+            break
           }
-        })
-        const ct = (res.headers['content-type'] || '').toLowerCase()
-        const isImage = ct.startsWith('image/')
-        const isVideoCt = ct.startsWith('video/')
-        const minBytes = isVideo ? 5000 : 1500
-        if ((isImage || isVideoCt || isVideo) && res.data && res.data.length > minBytes) {
-          valid.push({ type: isVideo || isVideoCt ? 'video' : 'image', data: { url: item.url } })
-        } else {
-          console.warn(`[BUSQ] Descargado pero no válido (${ct}, ${res.data?.length || 0} bytes): ${item.url}`)
+        } catch (err) {
+          lastErr = err
+          if (attempt === 0) {
+            console.warn(`[BUSQ] Reintentando descarga (${err.response?.status || err.message}): ${item.url}`)
+            await new Promise(r => setTimeout(r, 1000))
+          } else {
+            console.warn(`[BUSQ] Elemento descartado (${err.response?.status || err.message}): ${item.url}`)
+          }
         }
-      } catch (err) {
-        console.warn(`[BUSQ] Elemento descartado (${err.response?.status || err.message}): ${item.url}`)
-        continue
       }
     }
 
@@ -227,37 +243,95 @@ async function duckDuckGoImages(query, limit) {
 
 async function yandexImages(query, limit) {
   const urls = []
-  const yandex = await axios.get('https://yandex.com/images/search', {
-    params: { text: query },
-    headers: {
-      'User-Agent': UA,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  let browser
+  try {
+    const puppeteer = require('puppeteer-core')
+    const executablePath = await findChromeExecutable()
+    browser = await puppeteer.launch({
+      headless: true,
+      executablePath,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled']
+    })
+    const page = await browser.newPage()
+    await page.setUserAgent(UA)
+    await page.setExtraHTTPHeaders({
       'Accept-Language': 'es-ES,es;q=0.9',
       'Referer': 'https://yandex.com/'
-    },
-    timeout: 20000
-  })
+    })
+    const searchUrl = new URL('https://yandex.com/images/search')
+    searchUrl.searchParams.set('text', query)
+    await page.goto(searchUrl.href, { waitUntil: 'domcontentloaded', timeout: 30000 })
 
-  const html = yandex.data
+    // Esperar a que carguen los resultados
+    await page.waitForTimeout(3000)
 
-  const imgRegex = /img_url["']?\s*:\s*["']([^"']+)["']/g
-  let match
-  while ((match = imgRegex.exec(html)) !== null && urls.length < limit) {
-    const u = match[1].replace(/\\u0026/g, '&').replace(/\\/g, '')
-    if (u.startsWith('http') && !urls.some(x => x.url === u)) {
-      urls.push({ type: 'image', url: u })
+    const results = await page.evaluate(() => {
+      const items = []
+      const seen = new Set()
+      // Buscar imágenes en los resultados de Yandex
+      const imgs = document.querySelectorAll('img[src*="http"]')
+      for (const img of imgs) {
+        if (items.length >= 30) break
+        const src = img.src
+        if (src && src.startsWith('http') && !src.includes('yandex') && !src.includes('yastatic') && !src.includes('captcha') && !seen.has(src)) {
+          seen.add(src)
+          items.push({ type: 'image', url: src })
+        }
+      }
+      // Buscar en data-src
+      const dataImgs = document.querySelectorAll('[data-src*="http"]')
+      for (const img of dataImgs) {
+        if (items.length >= 30) break
+        const src = img.getAttribute('data-src')
+        if (src && src.startsWith('http') && !src.includes('yandex') && !src.includes('yastatic') && !src.includes('captcha') && !seen.has(src)) {
+          seen.add(src)
+          items.push({ type: 'image', url: src })
+        }
+      }
+      return items
+    })
+
+    for (const item of results) {
+      if (urls.length >= limit) break
+      urls.push(item)
     }
-  }
-
-  const srcRegex = /<img[^>]+src=["']([^"']+)["']/gi
-  while ((match = srcRegex.exec(html)) !== null && urls.length < limit) {
-    const u = match[1]
-    if (u.startsWith('http') && !u.includes('yandex') && !u.includes('yastatic') && !urls.some(x => x.url === u)) {
-      urls.push({ type: 'image', url: u })
+  } catch (e) {
+    console.warn('[BUSQ] Yandex falló:', e.message)
+  } finally {
+    if (browser) {
+      try { await browser.close() } catch {}
     }
   }
 
   return urls
+}
+
+async function findChromeExecutable() {
+  const { access } = await import('node:fs/promises')
+  const path = await import('node:path')
+  const candidates = [
+    process.env.GOOGLE_CHROME_PATH,
+    process.env.CHROME_PATH,
+    process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge',
+    '/opt/google/chrome/chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+  ].filter(Boolean)
+
+  for (const candidate of candidates) {
+    try {
+      await access(candidate)
+      return candidate
+    } catch {}
+  }
+  throw new Error('No encontré Google Chrome ni Microsoft Edge. Instala uno o configura GOOGLE_CHROME_PATH.')
 }
 
 async function sogouImages(query, limit) {

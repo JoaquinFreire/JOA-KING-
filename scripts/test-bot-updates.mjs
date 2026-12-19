@@ -9,6 +9,7 @@ import menu from '../plugins/main-menu.js'
 import anime from '../plugins/anime-reactions.js'
 import adult from '../plugins/tools-nsfw-reactions.js'
 import { resolveGif } from '../lib/anime-reactions.js'
+import { nsfwMedia, sfwMedia } from '../lib/anime-reaction-media.js'
 import { checkBirthdays, rememberMembers } from '../lib/birthdays.js'
 import owners from '../plugins/owner-management.js'
 import { getAdditionalOwners, getAllOwnerNumbers } from '../lib/owner-management.js'
@@ -74,6 +75,50 @@ test('fallback, validación y caché de las API sin red', async () => {
   assert.equal(calls.length, 4)
   global.fetch = async () => new Response('wrong', { headers: { 'content-type': 'text/html' } })
   await assert.rejects(resolveGif('shrug'), /Ningún proveedor/)
+})
+
+test('MP4 con tipo genérico en ambos catálogos, sin consultar otras API', async () => {
+  const header = Buffer.from('00000018667479706d703432000000006d70343269736f6d', 'hex')
+  for (const [command, handler, urls] of [
+    ['suckboobs', adult, nsfwMedia.suckboobs],
+    ['fuck', adult, nsfwMedia.fuck],
+    ['sonreir', anime, sfwMedia.smile],
+  ]) {
+    const calls = []
+    global.fetch = async url => {
+      calls.push(url)
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(header.subarray(0, 5))
+          controller.enqueue(header.subarray(5))
+          controller.enqueue(Buffer.alloc(128))
+          controller.close()
+        },
+      })
+      return new Response(body, { headers: { 'content-type': 'application/octet-stream' } })
+    }
+    await handler({ ...m, mentionedJid: [target] }, { ...ctx, command })
+    const payload = sent.at(-1)
+    assert.equal(payload.mimetype, 'video/mp4')
+    assert.equal(payload.gifPlayback, true)
+    assert.ok(urls.includes(payload.video.url))
+    assert.deepEqual(calls, [payload.video.url])
+    assert.deepEqual(payload.mentions, [sender, target])
+  }
+})
+
+test('un archivo inválido con extensión mp4 da paso al siguiente enlace del JSON', async () => {
+  const calls = []
+  global.fetch = async url => {
+    calls.push(url)
+    return calls.length === 1
+      ? new Response('<html>error</html>', { headers: { 'content-type': 'application/octet-stream' } })
+      : new Response('test', { headers: { 'content-type': 'video/mp4' } })
+  }
+  const url = await resolveGif('kiss')
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every(item => sfwMedia.kiss.includes(item)))
+  assert.equal(url, calls[1])
 })
 
 test('cita antes que mención, GIF como MP4, reacciones y errores', async () => {
